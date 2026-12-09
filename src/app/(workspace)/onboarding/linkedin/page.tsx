@@ -6,6 +6,7 @@ export default async function OnboardingLinkedInPage() {
 
   return (
     <GetStartedView
+      userId={state.userId}
       fullName={state.fullName}
       firstName={state.firstName}
       initial={state.initial}

@@ -2,6 +2,7 @@
 
 import {
   getConfiguredOAuthProviders,
+  getPublicSupabaseEnv,
   isPublicSupabaseConfigured,
 } from "@/lib/env";
 import { createClient } from "@/lib/supabase/client";
@@ -134,6 +135,16 @@ export async function loginWithPassword(input: {
     });
 
     if (error || !data.user) {
+      const lowered = (error?.message ?? "").toLowerCase();
+      if (lowered.includes("email not confirmed")) {
+        const normalizedEmail = parsed.data.email.toLowerCase();
+        return {
+          ok: false,
+          formError: "Please verify your email address before signing in.",
+          needsVerificationEmail: normalizedEmail,
+        };
+      }
+
       return {
         ok: false,
         fieldErrors: { password: "Incorrect Password" },
@@ -231,6 +242,9 @@ export async function resendVerificationOtp(email: string): Promise<AuthActionRe
     const { error } = await supabase.auth.resend({
       type: "signup",
       email: trimmed,
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=/onboarding/welcome`,
+      },
     });
 
     if (error) {
@@ -361,22 +375,48 @@ export async function signInWithOAuthProvider(
   }
 
   try {
+    const { url, publishableKey } = getPublicSupabaseEnv();
+    const settingsRes = await fetch(`${url}/auth/v1/settings`, {
+      headers: { apikey: publishableKey },
+    }).catch(() => null);
+
+    if (settingsRes?.ok) {
+      const settings = (await settingsRes.json()) as {
+        external?: Record<string, boolean>;
+      };
+      const externalKey =
+        provider === "linkedin_oidc" ? "linkedin_oidc" : provider;
+      if (settings.external && settings.external[externalKey] === false) {
+        const providerLabel =
+          provider === "google"
+            ? "Google"
+            : provider === "apple"
+              ? "Apple"
+              : "LinkedIn";
+        return {
+          ok: false,
+          formError: `${providerLabel} sign-in is not enabled in Supabase Auth yet. Enable the ${providerLabel} provider in your Supabase Dashboard under Authentication -> Providers.`,
+        };
+      }
+    }
+
     const supabase = createClient();
-    const { error } = await supabase.auth.signInWithOAuth({
+    const { data, error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
         redirectTo: `${window.location.origin}/auth/callback?next=/onboarding/welcome`,
       },
     });
 
-    if (error) {
+    if (error || !data?.url) {
       return {
         ok: false,
-        formError: "Unable to start social sign-in. Please try again.",
+        formError:
+          error?.message || "Unable to start social sign-in. Please try again.",
       };
     }
 
-    return { ok: true, redirectTo: "/auth/callback" };
+    return { ok: true, redirectTo: data.url };
   } catch {
     return {
       ok: false,

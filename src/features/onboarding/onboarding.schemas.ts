@@ -1,30 +1,35 @@
 import { z } from "zod";
-import type { ResumeValidationResult } from "./onboarding.types";
+import type {
+  ResumeDocumentType,
+  ResumeValidationResult,
+} from "./onboarding.types";
 
-export const MAX_RESUME_BYTES = 50 * 1024 * 1024;
+export const MAX_RESUME_BYTES = 10 * 1024 * 1024; // 10 MB
 
-export const ALLOWED_RESUME_EXTENSIONS = [
+export const ALLOWED_RESUME_EXTENSIONS = [".pdf", ".docx", ".txt"] as const;
+
+export const ALLOWED_RESUME_MIME_TYPES = [
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "text/plain",
+] as const;
+
+const EXTENSION_TO_BADGE: Record<string, ResumeDocumentType> = {
+  ".pdf": "PDF",
+  ".docx": "DOCX",
+  ".txt": "TXT",
+};
+
+const NON_PARSEABLE_MEDIA_EXTENSIONS = [
+  ".mp4",
+  ".mov",
+  ".avi",
   ".jpg",
   ".jpeg",
   ".png",
-  ".pdf",
-  ".mp4",
-] as const;
-
-export const ALLOWED_RESUME_MIME_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "application/pdf",
-  "video/mp4",
-] as const;
-
-const EXTENSION_TO_BADGE: Record<string, string> = {
-  ".jpg": "IMG",
-  ".jpeg": "IMG",
-  ".png": "PNG",
-  ".pdf": "PDF",
-  ".mp4": "MP4",
-};
+  ".webp",
+  ".gif",
+];
 
 /**
  * Formats byte lengths using readable KB/MB strings matching Avtive.pdf Page 33.
@@ -42,27 +47,58 @@ export function formatFileSize(bytes: number): string {
 }
 
 /**
- * Validates resume/media selection against Page 23 rules (JPEG, PNG, PDF, MP4 <= 50 MB).
+ * Produces a safe storage object filename stripped of traversal sequences.
+ */
+export function sanitizeStorageFilename(rawName: string): string {
+  const baseName = rawName.split(/[\\/]/).pop() ?? "resume";
+  const match = baseName.toLowerCase().match(/\.(pdf|docx|txt)$/);
+  const ext = match ? match[0] : ".pdf";
+  const stem = baseName
+    .replace(/\.[^.]+$/, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+
+  return `${stem || "resume"}${ext}`;
+}
+
+/**
+ * Validates resume selection rules (PDF, DOCX, or TXT up to 10 MB; rejects MP4/images).
  */
 export function validateResumeFile(
   file: { name: string; size: number; type: string } | null | undefined
 ): ResumeValidationResult {
   if (!file) {
-    return { ok: false, error: "Please select a file to continue." };
+    return { ok: false, error: "Please select a resume file to upload." };
   }
 
   const lowerName = file.name.trim().toLowerCase();
+  const lowerMime = file.type.trim().toLowerCase();
+
+  if (
+    NON_PARSEABLE_MEDIA_EXTENSIONS.some((ext) => lowerName.endsWith(ext)) ||
+    lowerMime.startsWith("video/") ||
+    lowerMime.startsWith("image/")
+  ) {
+    return {
+      ok: false,
+      error:
+        "Video and image files (such as MP4, JPG, or PNG) cannot be parsed as resumes. Upload a PDF, DOCX, or TXT file instead.",
+    };
+  }
+
   const matchedExt = ALLOWED_RESUME_EXTENSIONS.find((ext) =>
     lowerName.endsWith(ext)
   );
   const mimeAllowed = (ALLOWED_RESUME_MIME_TYPES as readonly string[]).includes(
-    file.type.toLowerCase()
+    lowerMime
   );
 
   if (!matchedExt && !mimeAllowed) {
     return {
       ok: false,
-      error: "Only JPEG, PNG, PDF, and MP4 files are supported.",
+      error: "Only PDF, DOCX, and TXT resume files are supported.",
     };
   }
 
@@ -76,27 +112,87 @@ export function validateResumeFile(
   if (file.size > MAX_RESUME_BYTES) {
     return {
       ok: false,
-      error: "File exceeds the 50 MB maximum size limit.",
+      error: "File exceeds the 10 MB maximum size limit.",
     };
   }
 
-  const extensionLabel =
+  const extensionLabel: ResumeDocumentType =
     (matchedExt && EXTENSION_TO_BADGE[matchedExt]) ||
-    (file.type === "application/pdf"
-      ? "PDF"
-      : file.type === "video/mp4"
-        ? "MP4"
-        : "IMG");
+    (lowerMime ===
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      ? "DOCX"
+      : lowerMime === "text/plain"
+        ? "TXT"
+        : "PDF");
 
   return {
     ok: true,
     file: {
       name: file.name,
       size: file.size,
-      type: file.type,
+      type: lowerMime || mimeForDocumentType(extensionLabel),
       extensionLabel,
     },
   };
+}
+
+export function mimeForDocumentType(docType: ResumeDocumentType): string {
+  switch (docType) {
+    case "PDF":
+      return "application/pdf";
+    case "DOCX":
+      return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    case "TXT":
+      return "text/plain";
+  }
+}
+
+/**
+ * Verifies magic bytes and structure on the server to prevent spoofed file extensions.
+ */
+export function verifyServerResumeBuffer(
+  buffer: Buffer,
+  docType: ResumeDocumentType
+): { valid: true } | { valid: false; error: string } {
+  if (!buffer || buffer.byteLength === 0) {
+    return { valid: false, error: "Uploaded file is empty." };
+  }
+
+  if (docType === "PDF") {
+    const header = buffer.subarray(0, 1024).toString("latin1");
+    if (!header.includes("%PDF-")) {
+      return {
+        valid: false,
+        error: "Invalid PDF file signature. Please upload a valid PDF document.",
+      };
+    }
+    return { valid: true };
+  }
+
+  if (docType === "DOCX") {
+    const hasZipSignature =
+      buffer.byteLength >= 4 &&
+      buffer[0] === 0x50 &&
+      buffer[1] === 0x4b &&
+      (buffer[2] === 0x03 || buffer[2] === 0x05);
+    if (!hasZipSignature) {
+      return {
+        valid: false,
+        error: "Invalid DOCX file signature. Please upload a valid Word (.docx) document.",
+      };
+    }
+    return { valid: true };
+  }
+
+  // TXT validation: reject null bytes or binary payloads
+  if (buffer.includes(0x00)) {
+    return {
+      valid: false,
+      error: "File appears to contain binary data rather than UTF-8 text.",
+    };
+  }
+
+  return { valid: true };
 }
 
 /**
@@ -150,4 +246,44 @@ export const workDetailsSchema = z.object({
     .max(160, "Organization must be 160 characters or fewer"),
 });
 
+export const reviewedOnboardingSchema = workDetailsSchema.extend({
+  fullName: z.string().trim().max(100).optional(),
+  email: z.string().trim().max(160).optional(),
+  countryCode: z.string().trim().max(8).optional(),
+  phone: z.string().trim().max(32).optional(),
+  about: z.string().trim().max(200).optional(),
+  websiteUrl: z.string().trim().max(255).optional(),
+  skills: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1),
+        name: z.string().trim().min(1).max(60),
+        featured: z.boolean(),
+      })
+    )
+    .max(20)
+    .optional(),
+  services: z.array(z.string().trim().min(1).max(80)).max(15).optional(),
+  socialLinks: z
+    .array(
+      z.object({
+        platform: z.string().trim().min(1).max(40),
+        username: z.string().trim().min(1).max(255),
+      })
+    )
+    .max(15)
+    .optional(),
+  portfolioLinks: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1),
+        platform: z.string().trim().min(1).max(120),
+        username: z.string().trim().min(1).max(255),
+      })
+    )
+    .max(15)
+    .optional(),
+});
+
 export type WorkDetailsInput = z.infer<typeof workDetailsSchema>;
+export type ReviewedOnboardingInput = z.infer<typeof reviewedOnboardingSchema>;

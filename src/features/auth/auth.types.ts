@@ -12,4 +12,9 @@ export type PasswordStrengthChecks = {
 
 export type AuthActionResult =
   | { ok: true; redirectTo: string; message?: string }
-  | { ok: false; fieldErrors?: Record<string, string>; formError: string };
+  | {
+      ok: false;
+      fieldErrors?: Record<string, string>;
+      formError: string;
+      needsVerificationEmail?: string;
+    };

@@ -9,6 +9,7 @@ import { OnboardingShell } from "./OnboardingShell";
 import { ResumeUploadModal } from "./ResumeUploadModal";
 
 type GetStartedViewProps = {
+  userId: string;
   fullName: string;
   firstName: string;
   initial: string;
@@ -21,6 +22,7 @@ type GetStartedViewProps = {
  * Step 1 onboarding import screen matching Avtive.pdf Page 6.
  */
 export function GetStartedView({
+  userId,
   fullName,
   firstName,
   initial,
@@ -106,7 +108,11 @@ export function GetStartedView({
         </Link>
       </div>
 
-      <ResumeUploadModal open={resumeOpen} onOpenChange={setResumeOpen} />
+      <ResumeUploadModal
+        open={resumeOpen}
+        onOpenChange={setResumeOpen}
+        userId={userId}
+      />
       <LinkedInImportModal
         open={linkedInOpen}
         onOpenChange={setLinkedInOpen}

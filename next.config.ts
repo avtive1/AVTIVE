@@ -18,6 +18,7 @@ function isSvgRule(rule: unknown): rule is WebpackRule {
 }
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["unpdf", "mammoth"],
   webpack(config) {
     const fileLoaderRule = config.module.rules.find(isSvgRule);
 

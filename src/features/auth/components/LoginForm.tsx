@@ -14,10 +14,14 @@ import { loginSchema } from "../auth.schemas";
 import { AuthSplitLayout } from "./AuthSplitLayout";
 import { SocialLoginButtons } from "./SocialLoginButtons";
 
+type LoginFormProps = {
+  initialError?: string;
+};
+
 /**
  * Login view matching Avtive.pdf Pages 3, 20, and 32.
  */
-export function LoginForm() {
+export function LoginForm({ initialError = "" }: LoginFormProps) {
   const router = useRouter();
 
   const [email, setEmail] = useState("");
@@ -26,7 +30,8 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState("");
+  const [formError, setFormError] = useState(initialError);
+  const [unverifiedEmail, setUnverifiedEmail] = useState("");
   const [loading, setLoading] = useState(false);
 
   const supabaseConfigured = isPublicSupabaseConfigured();
@@ -35,6 +40,7 @@ export function LoginForm() {
     e.preventDefault();
     setFieldErrors({});
     setFormError("");
+    setUnverifiedEmail("");
 
     const clientCheck = loginSchema.safeParse({
       email,
@@ -60,6 +66,7 @@ export function LoginForm() {
       if (!result.ok) {
         setFieldErrors(result.fieldErrors ?? {});
         setFormError(result.formError);
+        setUnverifiedEmail(result.needsVerificationEmail ?? "");
         return;
       }
 
@@ -116,7 +123,15 @@ export function LoginForm() {
             role="alert"
             className="w-full rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-600"
           >
-            {formError}
+            <p>{formError}</p>
+            {unverifiedEmail ? (
+              <Link
+                href={`/verify-email?email=${encodeURIComponent(unverifiedEmail)}`}
+                className="mt-1 inline-block font-semibold text-[#335CFF] underline underline-offset-4"
+              >
+                Enter verification code
+              </Link>
+            ) : null}
           </div>
         ) : null}
 

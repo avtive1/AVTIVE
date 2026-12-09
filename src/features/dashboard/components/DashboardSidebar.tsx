@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   ChevronRight,
@@ -36,12 +37,15 @@ export function DashboardSidebar({
   mobileOpen = false,
   onCloseMobile,
 }: DashboardSidebarProps) {
+  const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
 
   const handleSignOut = async () => {
     setSigningOut(true);
     try {
       await signOutUser();
+      router.push("/login");
+      router.refresh();
     } finally {
       setSigningOut(false);
     }
