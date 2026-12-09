@@ -1,0 +1,2 @@
+-- Non-production seed data placeholder.
+-- Populate only after SQL migrations and approved schema are committed.

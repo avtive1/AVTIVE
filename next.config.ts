@@ -1,0 +1,38 @@
+import type { NextConfig } from "next";
+
+type WebpackRule = {
+  test?: { test?: (value: string) => boolean };
+  exclude?: RegExp;
+};
+
+function isSvgRule(rule: unknown): rule is WebpackRule {
+  if (typeof rule !== "object" || rule === null || !("test" in rule)) {
+    return false;
+  }
+
+  const candidate = rule as WebpackRule;
+  return (
+    typeof candidate.test?.test === "function" &&
+    candidate.test.test(".svg") === true
+  );
+}
+
+const nextConfig: NextConfig = {
+  webpack(config) {
+    const fileLoaderRule = config.module.rules.find(isSvgRule);
+
+    if (fileLoaderRule) {
+      fileLoaderRule.exclude = /\.svg$/i;
+    }
+
+    config.module.rules.push({
+      test: /\.svg$/i,
+      issuer: /\.[jt]sx?$/,
+      use: ["@svgr/webpack"],
+    });
+
+    return config;
+  },
+};
+
+export default nextConfig;
