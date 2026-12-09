@@ -6,7 +6,8 @@ Modular Next.js App Router + TypeScript + Supabase application following the app
 
 - **Stage 1 (Foundation):** Initialized with Next.js App Router (`16.2.7`), React (`19.2.4`), TypeScript, Tailwind CSS v4, `@supabase/ssr`, `@supabase/supabase-js`, Zod, Vitest, shared UI primitives (`src/components/ui/`), and original brand assets (`public/images/brand/`).
 - **Milestone 1 (Authentication, Account Selection & Onboarding, Dashboard Foundation):** Implemented against verified `Avtive.pdf` screens without fake auth or out-of-scope modules.
-- **Not yet implemented (subsequent milestones):** Profile settings, company settings, digital card customization/builder, sharing & public digital profiles, lead capture/connection analytics, event-attendee card workflow, marketing landing page integration, and Supabase SQL migrations.
+- **Milestone 2A (Database Migrations, Local Resume Parsing & Google OAuth):** Added versioned SQL + Storage RLS migrations under `supabase/migrations/` (pending owner review/application), real server-side PDF/DOCX/TXT upload + local text extraction (`POST /api/onboarding/resume` with `unpdf` and `mammoth`), reviewable onboarding auto-fill, SSR session refresh (`src/proxy.ts`), and Google OAuth support.
+- **Not yet implemented (subsequent milestones):** Profile settings, company settings, digital card customization/builder, sharing & public digital profiles, lead capture/connection analytics, event-attendee card workflow, and marketing landing page integration.
 
 ## Route Map (Milestone 1)
 
@@ -31,7 +32,7 @@ Protected server-side by `src/app/(workspace)/layout.tsx` (`requireAuthenticated
 | --- | --- | --- |
 | `/onboarding/welcome` | Page 9 | Post-auth `"Welcome to the Virtual World !"` screen |
 | `/onboarding` | Page 6 | Step 1 (`Get Started`) import hub (`Upload Resume`, `Import from LinkedIn`, `Enter Manually`) |
-| `/onboarding/resume` | Pages 23, 33 | Opens the Resume Upload modal (`JPEG`, `PNG`, `PDF`, `MP4` <= 50 MB local validation) |
+| `/onboarding/resume` | Pages 23, 33 | Opens the Resume Upload modal (`PDF`, `DOCX`, `TXT` <= 10 MB -> `POST /api/onboarding/resume` private storage + local parsing) |
 | `/onboarding/linkedin` | Page 34 | Opens the LinkedIn URL validation & import modal |
 | `/onboarding/details` | Page 7 | Step 3 (`Where do you work?`) saving `Title` and `Organization` to Supabase |
 | `/dashboard` | Page 10 | Workspace sidebar, genuine completion header, My Cards & V-Card panels, empty Connection History, and non-enabled feature tile placeholders |
@@ -61,6 +62,7 @@ npm run build
 ## Design & Architecture Documentation
 
 - Screen categorization (all 91 PDF pages): [`docs/design-reference/avtive-screen-inventory.md`](docs/design-reference/avtive-screen-inventory.md)
+- Database schema, RLS & private storage spec: [`docs/development/database-schema-and-rls.md`](docs/development/database-schema-and-rls.md)
 - Milestone 1 architecture validation & discrepancies: [`docs/development/milestone-1-architecture-validation.md`](docs/development/milestone-1-architecture-validation.md)
 - Product workflow: [`docs/development/Avtive_Product_Workflow_v0.2.md`](docs/development/Avtive_Product_Workflow_v0.2.md)
 - Approved folder structure: [`docs/development/folder-structure.md`](docs/development/folder-structure.md)

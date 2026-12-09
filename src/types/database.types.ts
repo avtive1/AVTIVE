@@ -1,7 +1,8 @@
 /**
- * Baseline TypeScript database types inferred from Architecture Document AVT-ARCH-001.
- * Regenerate from the official Supabase project via Supabase CLI once schema and RLS
- * policies are confirmed.
+ * TypeScript database schema aligned with the versioned SQL migrations in
+ * supabase/migrations/202612090001_core_application_tables.sql.
+ * Regenerate with Supabase CLI (`supabase gen types typescript`) after applying
+ * approved migrations to verify exact live parity.
  */
 export type Json =
   | string
@@ -11,7 +12,11 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[];
 
-type TableDef<Row extends Record<string, unknown>, Insert extends Record<string, unknown>, Update extends Record<string, unknown>> = {
+type TableDef<
+  Row extends Record<string, unknown>,
+  Insert extends Record<string, unknown>,
+  Update extends Record<string, unknown>,
+> = {
   Row: Row;
   Insert: Insert;
   Update: Update;
@@ -29,8 +34,8 @@ export type Database = {
           about: string | null;
           avatar_url: string | null;
           cover_url: string | null;
-          created_at: string | null;
-          updated_at: string | null;
+          created_at: string;
+          updated_at: string;
         },
         {
           id: string;
@@ -39,8 +44,8 @@ export type Database = {
           about?: string | null;
           avatar_url?: string | null;
           cover_url?: string | null;
-          created_at?: string | null;
-          updated_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
         },
         {
           id?: string;
@@ -49,34 +54,40 @@ export type Database = {
           about?: string | null;
           avatar_url?: string | null;
           cover_url?: string | null;
-          created_at?: string | null;
-          updated_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
         }
       >;
       contact_information: TableDef<
         {
+          id: string;
           user_id: string;
           email: string | null;
           country_code: string | null;
           phone: string | null;
           address: string | null;
-          updated_at: string | null;
+          created_at: string;
+          updated_at: string;
         },
         {
+          id?: string;
           user_id: string;
           email?: string | null;
           country_code?: string | null;
           phone?: string | null;
           address?: string | null;
-          updated_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
         },
         {
+          id?: string;
           user_id?: string;
           email?: string | null;
           country_code?: string | null;
           phone?: string | null;
           address?: string | null;
-          updated_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
         }
       >;
       social_links: TableDef<
@@ -85,125 +96,152 @@ export type Database = {
           user_id: string;
           platform: string;
           username: string;
-          updated_at: string | null;
+          created_at: string;
+          updated_at: string;
         },
         {
           id?: string;
           user_id: string;
           platform: string;
           username: string;
-          updated_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
         },
         {
           id?: string;
           user_id?: string;
           platform?: string;
           username?: string;
-          updated_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
         }
       >;
       profile_expertise_skills: TableDef<
         {
+          id: string;
           user_id: string;
-          services: Json | null;
-          portfolio_links: Json | null;
+          services: Json;
+          portfolio_links: Json;
           cover_letter: string | null;
-          skills: Json | null;
-          updated_at: string | null;
+          skills: Json;
+          created_at: string;
+          updated_at: string;
         },
         {
+          id?: string;
           user_id: string;
-          services?: Json | null;
-          portfolio_links?: Json | null;
+          services?: Json;
+          portfolio_links?: Json;
           cover_letter?: string | null;
-          skills?: Json | null;
-          updated_at?: string | null;
+          skills?: Json;
+          created_at?: string;
+          updated_at?: string;
         },
         {
+          id?: string;
           user_id?: string;
-          services?: Json | null;
-          portfolio_links?: Json | null;
+          services?: Json;
+          portfolio_links?: Json;
           cover_letter?: string | null;
-          skills?: Json | null;
-          updated_at?: string | null;
+          skills?: Json;
+          created_at?: string;
+          updated_at?: string;
         }
       >;
       user_settings: TableDef<
         {
+          id: string;
           user_id: string;
-          language: string | null;
-          subscription_theme: string | null;
-          vcard_theme: string | null;
-          updated_at: string | null;
+          language: string;
+          subscription_theme: string;
+          vcard_theme: string;
+          created_at: string;
+          updated_at: string;
         },
         {
+          id?: string;
           user_id: string;
-          language?: string | null;
-          subscription_theme?: string | null;
-          vcard_theme?: string | null;
-          updated_at?: string | null;
+          language?: string;
+          subscription_theme?: string;
+          vcard_theme?: string;
+          created_at?: string;
+          updated_at?: string;
         },
         {
+          id?: string;
           user_id?: string;
-          language?: string | null;
-          subscription_theme?: string | null;
-          vcard_theme?: string | null;
-          updated_at?: string | null;
+          language?: string;
+          subscription_theme?: string;
+          vcard_theme?: string;
+          created_at?: string;
+          updated_at?: string;
         }
       >;
       company_profiles: TableDef<
         {
+          id: string;
           user_id: string;
           company_name: string | null;
           website_url: string | null;
           title: string | null;
           description: string | null;
           logo_url: string | null;
-          updated_at: string | null;
+          created_at: string;
+          updated_at: string;
         },
         {
+          id?: string;
           user_id: string;
           company_name?: string | null;
           website_url?: string | null;
           title?: string | null;
           description?: string | null;
           logo_url?: string | null;
-          updated_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
         },
         {
+          id?: string;
           user_id?: string;
           company_name?: string | null;
           website_url?: string | null;
           title?: string | null;
           description?: string | null;
           logo_url?: string | null;
-          updated_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
         }
       >;
       company_contacts: TableDef<
         {
+          id: string;
           user_id: string;
           email: string | null;
           country_code: string | null;
           phone: string | null;
           address: string | null;
-          updated_at: string | null;
+          created_at: string;
+          updated_at: string;
         },
         {
+          id?: string;
           user_id: string;
           email?: string | null;
           country_code?: string | null;
           phone?: string | null;
           address?: string | null;
-          updated_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
         },
         {
+          id?: string;
           user_id?: string;
           email?: string | null;
           country_code?: string | null;
           phone?: string | null;
           address?: string | null;
-          updated_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
         }
       >;
       company_social_links: TableDef<
@@ -212,21 +250,24 @@ export type Database = {
           user_id: string;
           platform: string;
           username: string;
-          updated_at: string | null;
+          created_at: string;
+          updated_at: string;
         },
         {
           id?: string;
           user_id: string;
           platform: string;
           username: string;
-          updated_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
         },
         {
           id?: string;
           user_id?: string;
           platform?: string;
           username?: string;
-          updated_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
         }
       >;
     };

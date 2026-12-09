@@ -6,6 +6,7 @@ export default async function OnboardingGetStartedPage() {
 
   return (
     <GetStartedView
+      userId={state.userId}
       fullName={state.fullName}
       firstName={state.firstName}
       initial={state.initial}

@@ -1,17 +1,31 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { FileText, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { saveWorkDetails } from "../onboarding.actions";
-import { workDetailsSchema } from "../onboarding.schemas";
+import { saveReviewedOnboardingDetails } from "../onboarding.actions";
+import { reviewedOnboardingSchema } from "../onboarding.schemas";
+import type {
+  ExtractedPortfolioLink,
+  ExtractedSkillItem,
+  ExtractedSocialLink,
+  PendingResumeDraft,
+} from "../onboarding.types";
+import {
+  clearPendingResumeDraft,
+  loadPendingResumeDraft,
+  subscribePendingResumeDraft,
+} from "../resume-draft";
 import { OnboardingShell } from "./OnboardingShell";
 
 type AddDetailsFormProps = {
+  userId: string;
   fullName: string;
+  initialEmail: string;
   initial: string;
   avatarUrl?: string | null;
   initialTitle?: string;
@@ -19,11 +33,324 @@ type AddDetailsFormProps = {
   linkedinUrl?: string;
 };
 
+type ReviewedSectionProps = {
+  draft: PendingResumeDraft;
+  initialFullName: string;
+  initialEmail: string;
+  onDiscard: () => void;
+  reviewedFullName: string;
+  setReviewedFullName: (v: string) => void;
+  reviewedEmail: string;
+  setReviewedEmail: (v: string) => void;
+  reviewedCountryCode: string;
+  setReviewedCountryCode: (v: string) => void;
+  reviewedPhone: string;
+  setReviewedPhone: (v: string) => void;
+  reviewedWebsite: string;
+  setReviewedWebsite: (v: string) => void;
+  reviewedAbout: string;
+  setReviewedAbout: (v: string) => void;
+  reviewedSkills: ExtractedSkillItem[];
+  setReviewedSkills: React.Dispatch<React.SetStateAction<ExtractedSkillItem[]>>;
+  reviewedServices: string[];
+  setReviewedServices: React.Dispatch<React.SetStateAction<string[]>>;
+  reviewedSocialLinks: ExtractedSocialLink[];
+  setReviewedSocialLinks: React.Dispatch<
+    React.SetStateAction<ExtractedSocialLink[]>
+  >;
+  reviewedPortfolioLinks: ExtractedPortfolioLink[];
+  setReviewedPortfolioLinks: React.Dispatch<
+    React.SetStateAction<ExtractedPortfolioLink[]>
+  >;
+};
+
+function ReviewedSectionPanel({
+  draft,
+  onDiscard,
+  reviewedFullName,
+  setReviewedFullName,
+  reviewedEmail,
+  setReviewedEmail,
+  reviewedCountryCode,
+  setReviewedCountryCode,
+  reviewedPhone,
+  setReviewedPhone,
+  reviewedWebsite,
+  setReviewedWebsite,
+  reviewedAbout,
+  setReviewedAbout,
+  reviewedSkills,
+  setReviewedSkills,
+  reviewedServices,
+  setReviewedServices,
+  reviewedSocialLinks,
+  setReviewedSocialLinks,
+  reviewedPortfolioLinks,
+  setReviewedPortfolioLinks,
+}: ReviewedSectionProps) {
+  return (
+    <section
+      aria-label="Review extracted resume details"
+      className="space-y-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-5"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+        <div className="flex items-center gap-2">
+          <FileText className="size-4 text-[#335CFF]" />
+          <div>
+            <h2 className="text-sm font-semibold text-gray-900">
+              Review Extracted Resume Details
+            </h2>
+            <p className="text-xs text-gray-500">
+              From <span className="font-medium">{draft.fileName}</span>. Edit or
+              remove any field before saving.
+            </p>
+          </div>
+        </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onDiscard}
+          className="h-8 gap-1 rounded-lg border-gray-200 px-2.5 text-xs text-gray-600 hover:text-red-600"
+        >
+          <Trash2 className="size-3.5" />
+          <span>Discard Extracted Data</span>
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <div className="space-y-1">
+          <Label
+            htmlFor="reviewed-full-name"
+            className="text-xs font-medium text-gray-700"
+          >
+            Full Name (profiles.name)
+          </Label>
+          <Input
+            id="reviewed-full-name"
+            value={reviewedFullName}
+            onChange={(e) => setReviewedFullName(e.target.value)}
+            placeholder="Full name"
+            className="h-10 rounded-lg border-gray-200 bg-white text-sm"
+          />
+        </div>
+
+        <div className="space-y-1">
+          <Label
+            htmlFor="reviewed-email"
+            className="text-xs font-medium text-gray-700"
+          >
+            Contact Email (contact_information.email)
+          </Label>
+          <Input
+            id="reviewed-email"
+            type="email"
+            value={reviewedEmail}
+            onChange={(e) => setReviewedEmail(e.target.value)}
+            placeholder="Work email"
+            className="h-10 rounded-lg border-gray-200 bg-white text-sm"
+          />
+        </div>
+
+        <div className="space-y-1">
+          <Label
+            htmlFor="reviewed-phone"
+            className="text-xs font-medium text-gray-700"
+          >
+            Phone (contact_information.phone)
+          </Label>
+          <div className="flex gap-2">
+            <Input
+              aria-label="Country code"
+              value={reviewedCountryCode}
+              onChange={(e) => setReviewedCountryCode(e.target.value)}
+              placeholder="+1"
+              className="h-10 w-20 rounded-lg border-gray-200 bg-white text-sm"
+            />
+            <Input
+              id="reviewed-phone"
+              value={reviewedPhone}
+              onChange={(e) => setReviewedPhone(e.target.value)}
+              placeholder="Phone number"
+              className="h-10 flex-1 rounded-lg border-gray-200 bg-white text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <Label
+            htmlFor="reviewed-website"
+            className="text-xs font-medium text-gray-700"
+          >
+            Website (company_profiles.website_url)
+          </Label>
+          <Input
+            id="reviewed-website"
+            value={reviewedWebsite}
+            onChange={(e) => setReviewedWebsite(e.target.value)}
+            placeholder="https://company.com"
+            className="h-10 rounded-lg border-gray-200 bg-white text-sm"
+          />
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <div className="flex items-center justify-between">
+          <Label
+            htmlFor="reviewed-about"
+            className="text-xs font-medium text-gray-700"
+          >
+            About / Summary (profiles.about)
+          </Label>
+          <span className="text-[11px] text-gray-400">
+            {reviewedAbout.length}/200
+          </span>
+        </div>
+        <textarea
+          id="reviewed-about"
+          rows={3}
+          maxLength={200}
+          value={reviewedAbout}
+          onChange={(e) => setReviewedAbout(e.target.value)}
+          placeholder="Short professional bio"
+          className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-[#335CFF]"
+        />
+      </div>
+
+      {reviewedSkills.length > 0 ? (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-gray-700">
+            Skills (profile_expertise_skills.skills)
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {reviewedSkills.map((skill) => (
+              <span
+                key={skill.id}
+                className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs text-gray-700"
+              >
+                <span>{skill.name}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove skill ${skill.name}`}
+                  onClick={() =>
+                    setReviewedSkills((prev) =>
+                      prev.filter((item) => item.id !== skill.id)
+                    )
+                  }
+                  className="text-gray-400 hover:text-red-600"
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {reviewedServices.length > 0 ? (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-gray-700">
+            Services (profile_expertise_skills.services)
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {reviewedServices.map((service) => (
+              <span
+                key={service}
+                className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs text-[#335CFF]"
+              >
+                <span>{service}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove service ${service}`}
+                  onClick={() =>
+                    setReviewedServices((prev) =>
+                      prev.filter((item) => item !== service)
+                    )
+                  }
+                  className="text-[#335CFF]/70 hover:text-red-600"
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {reviewedSocialLinks.length > 0 ? (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-gray-700">
+            Social Links (social_links)
+          </p>
+          <div className="space-y-1.5">
+            {reviewedSocialLinks.map((link) => (
+              <div
+                key={link.platform}
+                className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-gray-50 px-2.5 py-1.5 text-xs"
+              >
+                <span className="truncate text-gray-700">
+                  <strong className="uppercase">{link.platform}:</strong>{" "}
+                  {link.username}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${link.platform} link`}
+                  onClick={() =>
+                    setReviewedSocialLinks((prev) =>
+                      prev.filter((item) => item.platform !== link.platform)
+                    )
+                  }
+                  className="text-gray-400 hover:text-red-600"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {reviewedPortfolioLinks.length > 0 ? (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-gray-700">
+            Portfolio Links (profile_expertise_skills.portfolio_links)
+          </p>
+          <div className="space-y-1.5">
+            {reviewedPortfolioLinks.map((link) => (
+              <div
+                key={link.id}
+                className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-gray-50 px-2.5 py-1.5 text-xs"
+              >
+                <span className="truncate text-gray-700">{link.username}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove portfolio link ${link.username}`}
+                  onClick={() =>
+                    setReviewedPortfolioLinks((prev) =>
+                      prev.filter((item) => item.id !== link.id)
+                    )
+                  }
+                  className="text-gray-400 hover:text-red-600"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 /**
- * Step 3 onboarding work details form matching Avtive.pdf Page 7 ("Where do you work?").
+ * Step 3 onboarding work details form matching Avtive.pdf Page 7 ("Where do you work?")
+ * with an explicit review-before-save panel for parsed resume fields.
  */
 export function AddDetailsForm({
-  fullName,
+  userId,
+  fullName: initialFullName,
+  initialEmail,
   initial,
   avatarUrl,
   initialTitle = "",
@@ -31,18 +358,90 @@ export function AddDetailsForm({
   linkedinUrl = "",
 }: AddDetailsFormProps) {
   const router = useRouter();
-  const [title, setTitle] = useState(initialTitle);
-  const [organization, setOrganization] = useState(initialOrganization);
+  const draft = useSyncExternalStore(
+    subscribePendingResumeDraft,
+    () => loadPendingResumeDraft(userId),
+    () => null
+  );
+
+  // Manual overrides stay independent of draft so discarding never erases manual input
+  const [titleInput, setTitleInput] = useState<string | null>(null);
+  const [organizationInput, setOrganizationInput] = useState<string | null>(
+    null
+  );
+
+  const effectiveTitle =
+    titleInput !== null ? titleInput : initialTitle || draft?.parsed.jobTitle || "";
+  const effectiveOrganization =
+    organizationInput !== null
+      ? organizationInput
+      : initialOrganization || draft?.parsed.organization || "";
+
+  // Draft review edits tracked by draft key
+  const draftKey = draft?.createdAt ?? "";
+  const [editsKey, setEditsKey] = useState<string>("");
+  const [reviewedFullName, setReviewedFullName] = useState(initialFullName);
+  const [reviewedEmail, setReviewedEmail] = useState(initialEmail);
+  const [reviewedCountryCode, setReviewedCountryCode] = useState("");
+  const [reviewedPhone, setReviewedPhone] = useState("");
+  const [reviewedWebsite, setReviewedWebsite] = useState("");
+  const [reviewedAbout, setReviewedAbout] = useState("");
+  const [reviewedSkills, setReviewedSkills] = useState<ExtractedSkillItem[]>([]);
+  const [reviewedServices, setReviewedServices] = useState<string[]>([]);
+  const [reviewedSocialLinks, setReviewedSocialLinks] = useState<
+    ExtractedSocialLink[]
+  >([]);
+  const [reviewedPortfolioLinks, setReviewedPortfolioLinks] = useState<
+    ExtractedPortfolioLink[]
+  >([]);
+
+  if (draft && editsKey !== draftKey) {
+    setEditsKey(draftKey);
+    setReviewedFullName(draft.parsed.fullName || initialFullName);
+    setReviewedEmail(draft.parsed.email || initialEmail || "");
+    setReviewedCountryCode(draft.parsed.countryCode);
+    setReviewedPhone(draft.parsed.phone);
+    setReviewedWebsite(draft.parsed.websiteUrl);
+    setReviewedAbout(draft.parsed.about);
+    setReviewedSkills(draft.parsed.skills);
+    setReviewedServices(draft.parsed.services);
+    setReviewedSocialLinks(draft.parsed.socialLinks);
+    setReviewedPortfolioLinks(draft.parsed.portfolioLinks);
+  }
+
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const handleDiscardDraft = () => {
+    clearPendingResumeDraft();
+  };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFieldErrors({});
     setFormError("");
 
-    const parsed = workDetailsSchema.safeParse({ title, organization });
+    const payload = {
+      title: effectiveTitle,
+      organization: effectiveOrganization,
+      ...(draft
+        ? {
+            fullName: reviewedFullName,
+            email: reviewedEmail,
+            countryCode: reviewedCountryCode,
+            phone: reviewedPhone,
+            about: reviewedAbout,
+            websiteUrl: reviewedWebsite,
+            skills: reviewedSkills,
+            services: reviewedServices,
+            socialLinks: reviewedSocialLinks,
+            portfolioLinks: reviewedPortfolioLinks,
+          }
+        : {}),
+    };
+
+    const parsed = reviewedOnboardingSchema.safeParse(payload);
     if (!parsed.success) {
       const nextErrors: Record<string, string> = {};
       for (const issue of parsed.error.issues) {
@@ -57,13 +456,14 @@ export function AddDetailsForm({
 
     setLoading(true);
     try {
-      const result = await saveWorkDetails(parsed.data);
+      const result = await saveReviewedOnboardingDetails(parsed.data);
       if (!result.ok) {
         setFieldErrors(result.fieldErrors ?? {});
         setFormError(result.formError);
         return;
       }
 
+      clearPendingResumeDraft();
       router.push(result.redirectTo);
       router.refresh();
     } finally {
@@ -75,11 +475,11 @@ export function AddDetailsForm({
     <OnboardingShell
       currentStep={3}
       initial={initial}
-      fullName={fullName}
+      fullName={initialFullName}
       avatarUrl={avatarUrl}
       backFallbackHref="/onboarding"
     >
-      <div className="w-full max-w-[380px]">
+      <div className={`w-full ${draft ? "max-w-[680px]" : "max-w-[380px]"}`}>
         <div className="space-y-1.5">
           <h1 className="text-2xl font-semibold tracking-tight text-gray-900 sm:text-[26px]">
             Where do you work?
@@ -96,70 +496,105 @@ export function AddDetailsForm({
           </div>
         ) : null}
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
-          <div className="space-y-1.5">
-            <Label
-              htmlFor="onboarding-title"
-              className="text-xs font-medium text-gray-800"
-            >
-              Title <span className="text-[#335CFF]">*</span>
-            </Label>
-            <Input
-              id="onboarding-title"
-              type="text"
-              placeholder="Enter your title"
-              value={title}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                if (fieldErrors.title) {
-                  setFieldErrors((prev) => ({ ...prev, title: "" }));
-                }
-              }}
-              aria-invalid={Boolean(fieldErrors.title)}
-              className={`h-11 rounded-lg bg-white text-sm ${
-                fieldErrors.title
-                  ? "border-red-500 focus-visible:ring-red-200"
-                  : "border-gray-200 focus-visible:ring-blue-100"
-              }`}
-            />
-            {fieldErrors.title ? (
-              <p role="alert" className="text-xs font-medium text-red-600">
-                {fieldErrors.title}
-              </p>
-            ) : null}
+        <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
+          <div
+            className={
+              draft ? "grid grid-cols-1 gap-4 sm:grid-cols-2" : "space-y-4"
+            }
+          >
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="onboarding-title"
+                className="text-xs font-medium text-gray-800"
+              >
+                Title <span className="text-[#335CFF]">*</span>
+              </Label>
+              <Input
+                id="onboarding-title"
+                type="text"
+                placeholder="Enter your title"
+                value={effectiveTitle}
+                onChange={(e) => {
+                  setTitleInput(e.target.value);
+                  if (fieldErrors.title) {
+                    setFieldErrors((prev) => ({ ...prev, title: "" }));
+                  }
+                }}
+                aria-invalid={Boolean(fieldErrors.title)}
+                className={`h-11 rounded-lg bg-white text-sm ${
+                  fieldErrors.title
+                    ? "border-red-500 focus-visible:ring-red-200"
+                    : "border-gray-200 focus-visible:ring-blue-100"
+                }`}
+              />
+              {fieldErrors.title ? (
+                <p role="alert" className="text-xs font-medium text-red-600">
+                  {fieldErrors.title}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="onboarding-organization"
+                className="text-xs font-medium text-gray-800"
+              >
+                Organization <span className="text-[#335CFF]">*</span>
+              </Label>
+              <Input
+                id="onboarding-organization"
+                type="text"
+                placeholder="Enter organization name"
+                value={effectiveOrganization}
+                onChange={(e) => {
+                  setOrganizationInput(e.target.value);
+                  if (fieldErrors.organization) {
+                    setFieldErrors((prev) => ({ ...prev, organization: "" }));
+                  }
+                }}
+                aria-invalid={Boolean(fieldErrors.organization)}
+                className={`h-11 rounded-lg bg-white text-sm ${
+                  fieldErrors.organization
+                    ? "border-red-500 focus-visible:ring-red-200"
+                    : "border-gray-200 focus-visible:ring-blue-100"
+                }`}
+              />
+              {fieldErrors.organization ? (
+                <p role="alert" className="text-xs font-medium text-red-600">
+                  {fieldErrors.organization}
+                </p>
+              ) : null}
+            </div>
           </div>
 
-          <div className="space-y-1.5">
-            <Label
-              htmlFor="onboarding-organization"
-              className="text-xs font-medium text-gray-800"
-            >
-              Organization <span className="text-[#335CFF]">*</span>
-            </Label>
-            <Input
-              id="onboarding-organization"
-              type="text"
-              placeholder="Enter organization name"
-              value={organization}
-              onChange={(e) => {
-                setOrganization(e.target.value);
-                if (fieldErrors.organization) {
-                  setFieldErrors((prev) => ({ ...prev, organization: "" }));
-                }
-              }}
-              aria-invalid={Boolean(fieldErrors.organization)}
-              className={`h-11 rounded-lg bg-white text-sm ${
-                fieldErrors.organization
-                  ? "border-red-500 focus-visible:ring-red-200"
-                  : "border-gray-200 focus-visible:ring-blue-100"
-              }`}
+          {draft ? (
+            <ReviewedSectionPanel
+              draft={draft}
+              initialFullName={initialFullName}
+              initialEmail={initialEmail}
+              onDiscard={handleDiscardDraft}
+              reviewedFullName={reviewedFullName}
+              setReviewedFullName={setReviewedFullName}
+              reviewedEmail={reviewedEmail}
+              setReviewedEmail={setReviewedEmail}
+              reviewedCountryCode={reviewedCountryCode}
+              setReviewedCountryCode={setReviewedCountryCode}
+              reviewedPhone={reviewedPhone}
+              setReviewedPhone={setReviewedPhone}
+              reviewedWebsite={reviewedWebsite}
+              setReviewedWebsite={setReviewedWebsite}
+              reviewedAbout={reviewedAbout}
+              setReviewedAbout={setReviewedAbout}
+              reviewedSkills={reviewedSkills}
+              setReviewedSkills={setReviewedSkills}
+              reviewedServices={reviewedServices}
+              setReviewedServices={setReviewedServices}
+              reviewedSocialLinks={reviewedSocialLinks}
+              setReviewedSocialLinks={setReviewedSocialLinks}
+              reviewedPortfolioLinks={reviewedPortfolioLinks}
+              setReviewedPortfolioLinks={setReviewedPortfolioLinks}
             />
-            {fieldErrors.organization ? (
-              <p role="alert" className="text-xs font-medium text-red-600">
-                {fieldErrors.organization}
-              </p>
-            ) : null}
-          </div>
+          ) : null}
 
           {formError ? (
             <div
@@ -170,7 +605,7 @@ export function AddDetailsForm({
             </div>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-3 pt-8">
+          <div className="grid grid-cols-2 gap-3 pt-4">
             <Link href="/onboarding" className="w-full">
               <Button
                 type="button"

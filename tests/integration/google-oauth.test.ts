@@ -1,0 +1,134 @@
+import { NextRequest } from "next/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const mockExchangeCodeForSession = vi.fn();
+const mockVerifyOtp = vi.fn();
+const mockSignInWithOAuth = vi.fn();
+
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: vi.fn(async () => ({
+    auth: {
+      exchangeCodeForSession: mockExchangeCodeForSession,
+      verifyOtp: mockVerifyOtp,
+    },
+  })),
+}));
+
+vi.mock("@/lib/supabase/client", () => ({
+  createClient: vi.fn(() => ({
+    auth: {
+      signInWithOAuth: mockSignInWithOAuth,
+    },
+  })),
+}));
+
+import { GET } from "@/app/(auth)/auth/callback/route";
+import { signInWithOAuthProvider } from "@/features/auth/auth.actions";
+
+describe("Google OAuth client action & callback route", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    mockExchangeCodeForSession.mockReset();
+    mockVerifyOtp.mockReset();
+    mockSignInWithOAuth.mockReset();
+  });
+
+  it("blocks Google OAuth safely when disabled in Supabase Auth settings", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_123");
+    vi.stubEnv("NEXT_PUBLIC_AUTH_GOOGLE_ENABLED", "true");
+    vi.stubGlobal("window", { location: { origin: "http://localhost:3000" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ external: { google: false } }),
+      }))
+    );
+
+    const result = await signInWithOAuthProvider("google");
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.formError).toContain("not enabled in Supabase Auth yet");
+    }
+    expect(mockSignInWithOAuth).not.toHaveBeenCalled();
+  });
+
+  it("starts PKCE OAuth with http://localhost:3000/auth/callback when Google is enabled", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_123");
+    vi.stubEnv("NEXT_PUBLIC_AUTH_GOOGLE_ENABLED", "true");
+    vi.stubGlobal("window", { location: { origin: "http://localhost:3000" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ external: { google: true } }),
+      }))
+    );
+    mockSignInWithOAuth.mockResolvedValue({
+      data: {
+        provider: "google",
+        url: "https://example.supabase.co/auth/v1/authorize?provider=google",
+      },
+      error: null,
+    });
+
+    const result = await signInWithOAuthProvider("google");
+    expect(result).toEqual({
+      ok: true,
+      redirectTo:
+        "https://example.supabase.co/auth/v1/authorize?provider=google",
+    });
+    expect(mockSignInWithOAuth).toHaveBeenCalledWith({
+      provider: "google",
+      options: {
+        redirectTo:
+          "http://localhost:3000/auth/callback?next=/onboarding/welcome",
+      },
+    });
+  });
+
+  it("exchanges OAuth code and routes returning vs new users correctly", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_123");
+
+    mockExchangeCodeForSession.mockResolvedValueOnce({
+      data: { user: { id: "u1", user_metadata: { onboarding_completed: false } } },
+      error: null,
+    });
+    const newRes = await GET(
+      new NextRequest(
+        "http://localhost:3000/auth/callback?code=pkce-code&next=/onboarding/welcome"
+      )
+    );
+    expect(newRes.headers.get("location")).toBe(
+      "http://localhost:3000/onboarding/welcome"
+    );
+
+    mockExchangeCodeForSession.mockResolvedValueOnce({
+      data: { user: { id: "u2", user_metadata: { onboarding_completed: true } } },
+      error: null,
+    });
+    const returningRes = await GET(
+      new NextRequest(
+        "http://localhost:3000/auth/callback?code=pkce-code&next=//evil.com"
+      )
+    );
+    expect(returningRes.headers.get("location")).toBe(
+      "http://localhost:3000/dashboard"
+    );
+  });
+
+  it("maps disabled-provider OAuth errors cleanly to /login", async () => {
+    const errRes = await GET(
+      new NextRequest(
+        "http://localhost:3000/auth/callback?error=validation_failed&error_description=Unsupported+provider:+provider+is+not+enabled"
+      )
+    );
+    expect(errRes.headers.get("location")).toBe(
+      "http://localhost:3000/login?error=google_not_configured"
+    );
+  });
+});

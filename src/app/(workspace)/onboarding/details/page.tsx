@@ -6,7 +6,9 @@ export default async function OnboardingDetailsPage() {
 
   return (
     <AddDetailsForm
+      userId={state.userId}
       fullName={state.fullName}
+      initialEmail={state.email}
       initial={state.initial}
       avatarUrl={state.avatarUrl}
       initialTitle={state.title}
