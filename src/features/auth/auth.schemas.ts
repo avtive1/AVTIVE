@@ -1,0 +1,109 @@
+import { z } from "zod";
+import type { PasswordStrengthChecks } from "./auth.types";
+
+export const accountTypeSchema = z.enum(["self", "team"]).default("self");
+
+export const emailSchema = z
+  .string()
+  .trim()
+  .min(1, "Email address is required.")
+  .email("Incorrect Email");
+
+export const passwordPolicySchema = z
+  .string()
+  .min(8, "Password must be at least 8 characters.")
+  .regex(/[A-Z]/, "Password must contain at least 1 uppercase letter.")
+  .regex(/[0-9]/, "Password must contain at least 1 number.");
+
+export const registerSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Please enter your full name.")
+    .max(100, "Full name must be 100 characters or fewer."),
+  email: emailSchema,
+  password: passwordPolicySchema,
+  accountType: accountTypeSchema,
+});
+
+export const loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, "Please enter your password."),
+  keepLoggedIn: z.boolean().default(false),
+});
+
+export const verifyOtpSchema = z.object({
+  email: emailSchema,
+  token: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Please enter the complete 6-digit verification code."),
+});
+
+export const referralCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{4}$/, "Please enter the 4-digit referral code."),
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(1, "Please enter your email address.")
+    .email("Please enter a valid email address."),
+});
+
+export const updatePasswordSchema = z
+  .object({
+    password: passwordPolicySchema,
+    confirmPassword: z.string().min(1, "Please confirm your new password."),
+  })
+  .refine((values) => values.password === values.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
+/**
+ * Evaluates password strength against the three rules shown in Avtive.pdf Page 31:
+ * 1 uppercase letter, 1 number, minimum 8 characters.
+ */
+export function evaluatePasswordStrength(
+  password: string
+): PasswordStrengthChecks {
+  const hasUppercase = /[A-Z]/.test(password);
+  const hasNumber = /[0-9]/.test(password);
+  const hasMinLength = password.length >= 8;
+
+  const metCount =
+    Number(hasUppercase) + Number(hasNumber) + Number(hasMinLength);
+
+  return {
+    hasUppercase,
+    hasNumber,
+    hasMinLength,
+    score: metCount as 0 | 1 | 2 | 3,
+    isStrong: metCount === 3,
+  };
+}
+
+/**
+ * Validates that an OAuth or post-auth redirect target is a safe relative path,
+ * blocking open-redirect vectors like //evil.com or absolute external URLs.
+ */
+export function sanitizeRedirectPath(
+  next: string | null | undefined,
+  fallback = "/dashboard"
+): string {
+  if (!next || typeof next !== "string") {
+    return fallback;
+  }
+
+  const trimmed = next.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return fallback;
+  }
+
+  return trimmed;
+}
