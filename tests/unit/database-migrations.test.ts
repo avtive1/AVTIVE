@@ -225,4 +225,32 @@ describe("Versioned SQL migrations & RLS policies", () => {
     expect(stage4Sql).toContain("create or replace function public.get_connection_invite_summary(");
     expect(stage4Sql).toContain("'lead_capture', jsonb_build_object(");
   });
+
+  it("defines Stage 5 meeting_notes, linked_accounts, and server-only linked_account_secrets with strict RLS", () => {
+    const stage5Sql = fs.readFileSync(
+      path.join(
+        ROOT,
+        "supabase",
+        "migrations",
+        "20261210102522_individual_dashboard_integrations.sql"
+      ),
+      "utf8"
+    );
+
+    for (const table of ["meeting_notes", "linked_accounts"]) {
+      expect(stage5Sql).toContain(`create table if not exists public.${table}`);
+      expect(stage5Sql).toContain(`alter table public.${table} enable row level security;`);
+      expect(stage5Sql).toContain(`revoke all on public.${table} from public, anon;`);
+      expect(stage5Sql).toContain(`create policy "${table}_select_own"`);
+      expect(stage5Sql).toContain(`create policy "${table}_insert_own"`);
+      expect(stage5Sql).toContain(`create policy "${table}_update_own"`);
+      expect(stage5Sql).toContain(`create policy "${table}_delete_own"`);
+    }
+
+    // Server-only OAuth secrets table has ZERO client grants (service_role only)
+    expect(stage5Sql).toContain("create table if not exists public.linked_account_secrets");
+    expect(stage5Sql).toContain("alter table public.linked_account_secrets enable row level security;");
+    expect(stage5Sql).toContain("revoke all on public.linked_account_secrets from public, anon, authenticated;");
+    expect(stage5Sql).not.toMatch(/grant .* on public\.linked_account_secrets to (?:anon|authenticated|public)/i);
+  });
 });

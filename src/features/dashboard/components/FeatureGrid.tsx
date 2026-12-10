@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   BellRing,
   CreditCard,
@@ -11,51 +12,66 @@ import {
 type FeatureTile = {
   id: string;
   label: string;
+  href: string;
   icon: LucideIcon;
   accentClass: string;
+  subtitle?: string;
 };
 
 const DASHBOARD_TILES: FeatureTile[] = [
   {
     id: "effortless-sharing",
     label: "Effortless Sharing",
+    href: "/dashboard/nfc",
     icon: Share2,
     accentClass: "text-rose-500 bg-rose-50",
+    subtitle: "NFC & Tap",
   },
   {
     id: "smart-notes",
     label: "Smart Notes",
+    href: "/dashboard/notes",
     icon: FileText,
     accentClass: "text-sky-600 bg-sky-50",
+    subtitle: "Meeting AI",
   },
   {
     id: "card-scanner",
     label: "Card Scanner",
+    href: "/dashboard/scanner",
     icon: CreditCard,
     accentClass: "text-amber-600 bg-amber-50",
+    subtitle: "OCR Scan",
   },
   {
     id: "chatbot",
     label: "Chatbot",
+    href: "/dashboard/assistant",
     icon: MessageSquare,
     accentClass: "text-emerald-600 bg-emerald-50",
+    subtitle: "Avtive AI",
   },
   {
     id: "auto-reminder",
     label: "Auto-Reminder",
+    href: "/dashboard/reminders",
     icon: BellRing,
     accentClass: "text-violet-600 bg-violet-50",
+    subtitle: "Scheduled",
   },
   {
     id: "linked-accounts",
     label: "Linked Accounts",
+    href: "/dashboard/linked-accounts",
     icon: Link2,
     accentClass: "text-pink-600 bg-pink-50",
+    subtitle: "OAuth",
   },
 ];
 
 /**
- * Non-interactive preview tiles mirroring Avtive.pdf Page 10 layout without claiming functionality.
+ * Interactive 6-tile dashboard feature grid matching Avtive.pdf Page 10.
+ * Every tile links directly to its implemented Individual User module.
  */
 export function FeatureGrid() {
   return (
@@ -64,21 +80,25 @@ export function FeatureGrid() {
         {DASHBOARD_TILES.map((tile) => {
           const Icon = tile.icon;
           return (
-            <div
+            <Link
               key={tile.id}
-              aria-disabled="true"
-              className="flex flex-col items-center justify-center rounded-2xl border border-gray-200 bg-white px-4 py-6 text-center opacity-80"
+              href={tile.href}
+              className="group flex flex-col items-center justify-center rounded-2xl border border-gray-200 bg-white px-4 py-6 text-center shadow-2xs transition-all hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-sm"
             >
               <span
-                className={`mb-2.5 flex size-9 items-center justify-center rounded-lg ${tile.accentClass}`}
+                className={`mb-2.5 flex size-10 items-center justify-center rounded-xl transition-transform group-hover:scale-105 ${tile.accentClass}`}
               >
-                <Icon className="size-4" />
+                <Icon className="size-5" />
               </span>
-              <p className="text-sm font-medium text-gray-800">{tile.label}</p>
-              <span className="mt-1.5 rounded bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-500">
-                Not enabled
-              </span>
-            </div>
+              <p className="text-sm font-medium text-gray-900 group-hover:text-[#335CFF]">
+                {tile.label}
+              </p>
+              {tile.subtitle ? (
+                <span className="mt-1 text-[11px] text-gray-400">
+                  {tile.subtitle}
+                </span>
+              ) : null}
+            </Link>
           );
         })}
       </div>

@@ -1,0 +1,19 @@
+import { SmartNotesWorkspace } from "@/features/dashboard/components/SmartNotesWorkspace";
+import { getSmartNotesBundle } from "@/features/dashboard/integrations.queries";
+
+export const dynamic = "force-dynamic";
+
+export default async function DashboardSmartNotesPage() {
+  const bundle = await getSmartNotesBundle();
+
+  return (
+    <SmartNotesWorkspace
+      profile={bundle.profile}
+      initialNotes={bundle.notes}
+      connections={bundle.connections}
+      aiStatus={bundle.aiStatus}
+      tablesReady={bundle.tablesReady}
+      notifications={bundle.notifications}
+    />
+  );
+}

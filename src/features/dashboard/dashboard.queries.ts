@@ -1,14 +1,18 @@
 import { getUserConnectionsAndMetrics } from "@/features/leads/leads.queries";
 import { getFullUserProfile } from "@/features/profile/profile.queries";
 import type { DashboardOverview } from "./dashboard.types";
+import { getUserNotifications } from "./integrations.queries";
 
 /**
- * Loads authenticated individual user dashboard metrics, connections, and card summary from Supabase.
+ * Loads authenticated individual user dashboard metrics, connections, notifications, and card summary from Supabase.
  */
 export async function getDashboardOverview(): Promise<DashboardOverview> {
   const profile = await getFullUserProfile();
-  const { connections, metrics, tablesReady } =
-    await getUserConnectionsAndMetrics(profile.userId);
+  const [{ connections, metrics, tablesReady }, notifications] =
+    await Promise.all([
+      getUserConnectionsAndMetrics(profile.userId),
+      getUserNotifications(profile.userId),
+    ]);
 
   return {
     userId: profile.userId,
@@ -30,5 +34,6 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
     connectionMetrics: metrics,
     connections,
     connectionsTableReady: tablesReady,
+    notifications,
   };
 }

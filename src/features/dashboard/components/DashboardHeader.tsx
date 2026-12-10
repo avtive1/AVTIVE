@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import {
+  Bell,
+  CheckCheck,
   CheckCircle2,
   CreditCard,
   Eye,
@@ -13,38 +15,73 @@ import {
   UserPen,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  markAllNotificationsReadAction,
+  markNotificationReadAction,
+} from "../integrations.actions";
+import type { NotificationRecord } from "../integrations.types";
 
 type DashboardHeaderProps = {
   fullName: string;
   profileCompletionPercent: number;
   publicSlug?: string;
+  notifications?: NotificationRecord[];
   onOpenMobileMenu: () => void;
 };
 
 /**
  * Workspace top bar matching Avtive.pdf Pages 10–16 with real user completion,
- * live public card preview link, and individual quick-action menu (no company creation).
+ * notification bell, live public card preview link, and individual quick-action menu (no company creation).
  */
 export function DashboardHeader({
   fullName,
   profileCompletionPercent,
   publicSlug,
+  notifications: initialNotifications = [],
   onOpenMobileMenu,
 }: DashboardHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] =
+    useState<NotificationRecord[]>(initialNotifications);
+  const [isPending, startTransition] = useTransition();
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const notifRef = useRef<HTMLDivElement | null>(null);
   const isComplete = profileCompletionPercent >= 100;
+  const unreadCount = notifications.filter((n) => !n.readAt).length;
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen && !notifOpen) return;
     const handleOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
       }
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
     };
     document.addEventListener("mousedown", handleOutside);
     return () => document.removeEventListener("mousedown", handleOutside);
-  }, [menuOpen]);
+  }, [menuOpen, notifOpen]);
+
+  const handleMarkRead = (id: string) => {
+    startTransition(async () => {
+      await markNotificationReadAction(id);
+      setNotifications((prev) =>
+        prev.map((n) =>
+          n.id === id ? { ...n, readAt: new Date().toISOString() } : n
+        )
+      );
+    });
+  };
+
+  const handleMarkAllRead = () => {
+    startTransition(async () => {
+      await markAllNotificationsReadAction();
+      const now = new Date().toISOString();
+      setNotifications((prev) => prev.map((n) => ({ ...n, readAt: n.readAt || now })));
+    });
+  };
 
   return (
     <header className="border-b border-gray-200 bg-white px-4 py-4 sm:px-7">
@@ -105,6 +142,98 @@ export function DashboardHeader({
         </div>
 
         <div className="flex items-center gap-2.5">
+          {/* Notification Bell matching PDF Page 10 */}
+          <div className="relative" ref={notifRef}>
+            <button
+              type="button"
+              onClick={() => setNotifOpen((prev) => !prev)}
+              aria-label="Notifications"
+              aria-expanded={notifOpen}
+              className="relative inline-flex size-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
+            >
+              <Bell className="size-4" />
+              {unreadCount > 0 ? (
+                <span className="absolute -top-1 -right-1 flex min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold text-white">
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
+              ) : null}
+            </button>
+
+            {notifOpen ? (
+              <div
+                role="dialog"
+                aria-label="Notifications panel"
+                className="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white p-3 shadow-lg"
+              >
+                <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+                  <p className="text-xs font-semibold text-gray-900">
+                    Notifications
+                  </p>
+                  {unreadCount > 0 ? (
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={handleMarkAllRead}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#335CFF] hover:underline"
+                    >
+                      <CheckCheck className="size-3" />
+                      <span>Mark all read</span>
+                    </button>
+                  ) : null}
+                </div>
+
+                {notifications.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-gray-500">
+                    No notifications yet. Reminders and new connections appear
+                    here.
+                  </p>
+                ) : (
+                  <div className="mt-2 max-h-72 space-y-1.5 overflow-y-auto">
+                    {notifications.map((item) => (
+                      <div
+                        key={item.id}
+                        className={`rounded-lg border p-2.5 text-xs ${
+                          item.readAt
+                            ? "border-gray-100 bg-white text-gray-600"
+                            : "border-blue-100 bg-blue-50/60 text-gray-800"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-semibold text-gray-900">
+                            {item.title}
+                          </p>
+                          {!item.readAt ? (
+                            <button
+                              type="button"
+                              disabled={isPending}
+                              onClick={() => handleMarkRead(item.id)}
+                              className="shrink-0 text-[10px] font-medium text-[#335CFF] hover:underline"
+                            >
+                              Read
+                            </button>
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 text-[11px] leading-relaxed text-gray-600">
+                          {item.body}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="mt-2 border-t border-gray-100 pt-2 text-center">
+                  <Link
+                    href="/dashboard/reminders"
+                    onClick={() => setNotifOpen(false)}
+                    className="text-[11px] font-medium text-[#335CFF] hover:underline"
+                  >
+                    Manage Auto-Reminders
+                  </Link>
+                </div>
+              </div>
+            ) : null}
+          </div>
+
           {publicSlug ? (
             <Link
               href={`/p/${encodeURIComponent(publicSlug)}`}
