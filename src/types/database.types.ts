@@ -737,6 +737,111 @@ export type Database = {
           hit_count?: number;
         }
       >;
+      meeting_notes: TableDef<
+        {
+          id: string;
+          user_id: string;
+          connection_id: string | null;
+          title: string;
+          meeting_date: string;
+          raw_input: string;
+          structured_notes: Json;
+          provider_used: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          user_id: string;
+          connection_id?: string | null;
+          title: string;
+          meeting_date?: string;
+          raw_input: string;
+          structured_notes?: Json;
+          provider_used?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          user_id?: string;
+          connection_id?: string | null;
+          title?: string;
+          meeting_date?: string;
+          raw_input?: string;
+          structured_notes?: Json;
+          provider_used?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      linked_accounts: TableDef<
+        {
+          id: string;
+          user_id: string;
+          provider: string;
+          provider_account_id: string;
+          account_handle: string | null;
+          profile_url: string | null;
+          status: string;
+          connected_at: string;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          user_id: string;
+          provider: string;
+          provider_account_id: string;
+          account_handle?: string | null;
+          profile_url?: string | null;
+          status?: string;
+          connected_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          user_id?: string;
+          provider?: string;
+          provider_account_id?: string;
+          account_handle?: string | null;
+          profile_url?: string | null;
+          status?: string;
+          connected_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      linked_account_secrets: TableDef<
+        {
+          id: string;
+          linked_account_id: string;
+          encrypted_access_token: string;
+          encrypted_refresh_token: string | null;
+          expires_at: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          linked_account_id: string;
+          encrypted_access_token: string;
+          encrypted_refresh_token?: string | null;
+          expires_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          linked_account_id?: string;
+          encrypted_access_token?: string;
+          encrypted_refresh_token?: string | null;
+          expires_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
     };
     Views: Record<string, never>;
     Functions: {

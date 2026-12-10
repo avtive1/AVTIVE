@@ -37,6 +37,7 @@ export function DashboardShell({ overview }: DashboardShellProps) {
           fullName={overview.fullName}
           profileCompletionPercent={overview.profileCompletionPercent}
           publicSlug={overview.publicSlug}
+          notifications={overview.notifications}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 

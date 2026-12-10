@@ -1,0 +1,313 @@
+import { getFullUserProfile } from "@/features/profile/profile.queries";
+import type { UserProfileBundle } from "@/features/profile/profile.types";
+import { getUserConnectionsAndMetrics } from "@/features/leads/leads.queries";
+import type { ConnectionRecord } from "@/features/leads/leads.types";
+import {
+  getConfiguredOAuthProviders,
+  getSiteUrl,
+  isServerSupabaseAdminConfigured,
+} from "@/lib/env";
+import {
+  getAiProviderStatus,
+  type AiProviderStatus,
+  type StructuredMeetingNotes,
+} from "@/lib/providers/ai";
+import { isTokenEncryptionConfigured } from "@/lib/security/token-crypto";
+import { createClient } from "@/lib/supabase/server";
+import {
+  LINKED_PLATFORM_CATALOG,
+  type LinkedAccountDisplay,
+  type LinkedPlatformId,
+  type MeetingNoteRecord,
+  type NotificationRecord,
+  type ReminderRecord,
+} from "./integrations.types";
+
+function isMissingTableError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return (
+    error.code === "PGRST205" ||
+    error.code === "42P01" ||
+    error.message?.includes("schema cache") === true
+  );
+}
+
+function parseStructuredNotes(raw: unknown): StructuredMeetingNotes {
+  const obj =
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+  const list = (val: unknown) =>
+    Array.isArray(val)
+      ? val.map((v) => (typeof v === "string" ? v.trim() : "")).filter(Boolean)
+      : [];
+  return {
+    summary: typeof obj.summary === "string" ? obj.summary : "",
+    keyPoints: list(obj.keyPoints),
+    actionItems: list(obj.actionItems),
+    decisions: list(obj.decisions),
+    followUpQuestions: list(obj.followUpQuestions),
+  };
+}
+
+export function resolvePublicProfileUrl(slug: string): string {
+  try {
+    return `${getSiteUrl()}/p/${encodeURIComponent(slug)}`;
+  } catch {
+    return `/p/${encodeURIComponent(slug)}`;
+  }
+}
+
+export async function getUserNotifications(
+  userId: string
+): Promise<NotificationRecord[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("notifications")
+    .select("id, type, title, body, connection_id, read_at, created_at")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(20);
+
+  if (error || !data) {
+    return [];
+  }
+
+  return data.map((row) => ({
+    id: row.id,
+    type: row.type as NotificationRecord["type"],
+    title: row.title,
+    body: row.body,
+    connectionId: row.connection_id,
+    readAt: row.read_at,
+    createdAt: row.created_at,
+  }));
+}
+
+export async function getSmartNotesBundle(): Promise<{
+  profile: UserProfileBundle;
+  notes: MeetingNoteRecord[];
+  connections: ConnectionRecord[];
+  aiStatus: AiProviderStatus;
+  tablesReady: boolean;
+  notifications: NotificationRecord[];
+}> {
+  const profile = await getFullUserProfile();
+  const supabase = await createClient();
+
+  const [notesRes, connectionsBundle, notifications] = await Promise.all([
+    supabase
+      .from("meeting_notes")
+      .select(
+        "id, connection_id, title, meeting_date, raw_input, structured_notes, provider_used, created_at, updated_at"
+      )
+      .eq("user_id", profile.userId)
+      .order("meeting_date", { ascending: false })
+      .limit(50),
+    getUserConnectionsAndMetrics(profile.userId),
+    getUserNotifications(profile.userId),
+  ]);
+
+  const connectionNameById = new Map(
+    connectionsBundle.connections.map((c) => [c.id, c.contactName])
+  );
+
+  const notes: MeetingNoteRecord[] = (notesRes.data ?? []).map((row) => ({
+    id: row.id,
+    connectionId: row.connection_id,
+    connectionName: row.connection_id
+      ? connectionNameById.get(row.connection_id) ?? null
+      : null,
+    title: row.title,
+    meetingDate: row.meeting_date,
+    rawInput: row.raw_input,
+    structuredNotes: parseStructuredNotes(row.structured_notes),
+    providerUsed: row.provider_used,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }));
+
+  return {
+    profile,
+    notes,
+    connections: connectionsBundle.connections,
+    aiStatus: getAiProviderStatus(),
+    tablesReady: !isMissingTableError(notesRes.error),
+    notifications,
+  };
+}
+
+export async function getAutoReminderBundle(): Promise<{
+  profile: UserProfileBundle;
+  reminders: ReminderRecord[];
+  pendingConnections: ConnectionRecord[];
+  pendingEnabled: boolean;
+  pendingDelayMinutes: number;
+  cronConfigured: boolean;
+  tablesReady: boolean;
+  notifications: NotificationRecord[];
+}> {
+  const profile = await getFullUserProfile();
+  const supabase = await createClient();
+
+  const [remindersRes, settingsRes, connectionsBundle, notifications] =
+    await Promise.all([
+      supabase
+        .from("reminders")
+        .select(
+          "id, reminder_type, connection_id, person_name, title, remind_at, status, error_message, created_at"
+        )
+        .eq("user_id", profile.userId)
+        .order("remind_at", { ascending: true })
+        .limit(50),
+      supabase
+        .from("user_settings")
+        .select(
+          "pending_connection_reminder_enabled, pending_connection_reminder_delay_minutes"
+        )
+        .eq("user_id", profile.userId)
+        .maybeSingle(),
+      getUserConnectionsAndMetrics(profile.userId),
+      getUserNotifications(profile.userId),
+    ]);
+
+  const reminders: ReminderRecord[] = (remindersRes.data ?? []).map((row) => ({
+    id: row.id,
+    reminderType: row.reminder_type as ReminderRecord["reminderType"],
+    connectionId: row.connection_id,
+    personName: row.person_name,
+    title: row.title,
+    remindAt: row.remind_at,
+    status: row.status as ReminderRecord["status"],
+    errorMessage: row.error_message,
+    createdAt: row.created_at,
+  }));
+
+  return {
+    profile,
+    reminders,
+    pendingConnections: connectionsBundle.connections.filter(
+      (c) => c.status === "pending"
+    ),
+    pendingEnabled: settingsRes.data?.pending_connection_reminder_enabled ?? true,
+    pendingDelayMinutes:
+      settingsRes.data?.pending_connection_reminder_delay_minutes ?? 30,
+    cronConfigured: Boolean(process.env.CRON_SECRET?.trim()),
+    tablesReady: !isMissingTableError(remindersRes.error),
+    notifications,
+  };
+}
+
+export function isExternalOAuthProviderConfigured(
+  provider: LinkedPlatformId
+): { configured: boolean; missing: string[] } {
+  if (provider === "google") {
+    const authProviders = getConfiguredOAuthProviders();
+    return {
+      configured: authProviders.google,
+      missing: authProviders.google ? [] : ["NEXT_PUBLIC_AUTH_GOOGLE_ENABLED"],
+    };
+  }
+
+  const missing: string[] = [];
+  if (!isTokenEncryptionConfigured()) missing.push("OAUTH_TOKEN_ENCRYPTION_KEY");
+  if (!isServerSupabaseAdminConfigured()) missing.push("SUPABASE_SECRET_KEY");
+
+  if (provider === "linkedin") {
+    if (!process.env.LINKEDIN_CLIENT_ID?.trim()) missing.push("LINKEDIN_CLIENT_ID");
+    if (!process.env.LINKEDIN_CLIENT_SECRET?.trim()) {
+      missing.push("LINKEDIN_CLIENT_SECRET");
+    }
+  } else if (provider === "instagram" || provider === "facebook") {
+    if (!process.env.META_APP_ID?.trim()) missing.push("META_APP_ID");
+    if (!process.env.META_APP_SECRET?.trim()) missing.push("META_APP_SECRET");
+  } else if (provider === "x") {
+    if (!process.env.X_CLIENT_ID?.trim()) missing.push("X_CLIENT_ID");
+    if (!process.env.X_CLIENT_SECRET?.trim()) missing.push("X_CLIENT_SECRET");
+  }
+
+  return { configured: missing.length === 0, missing };
+}
+
+export async function getLinkedAccountsBundle(): Promise<{
+  profile: UserProfileBundle;
+  accounts: LinkedAccountDisplay[];
+  tablesReady: boolean;
+  notifications: NotificationRecord[];
+}> {
+  const profile = await getFullUserProfile();
+  const supabase = await createClient();
+
+  const [authUserRes, linkedRes, notifications] = await Promise.all([
+    supabase.auth.getUser(),
+    supabase
+      .from("linked_accounts")
+      .select("provider, account_handle, profile_url, status, connected_at")
+      .eq("user_id", profile.userId),
+    getUserNotifications(profile.userId),
+  ]);
+
+  const identities = authUserRes.data.user?.identities ?? [];
+  const totalIdentities = identities.length;
+  const linkedByProvider = new Map(
+    (linkedRes.data ?? [])
+      .filter((row) => row.status === "connected")
+      .map((row) => [row.provider, row])
+  );
+
+  const accounts: LinkedAccountDisplay[] = LINKED_PLATFORM_CATALOG.map(
+    (entry) => {
+      const oauthConfig = isExternalOAuthProviderConfigured(entry.provider);
+      const linkedRow = linkedByProvider.get(entry.provider);
+      const supabaseIdentity = identities.find(
+        (id) =>
+          id.provider === entry.provider ||
+          (entry.provider === "linkedin" && id.provider === "linkedin_oidc")
+      );
+
+      const connected = Boolean(linkedRow || supabaseIdentity);
+      const identityData =
+        supabaseIdentity?.identity_data &&
+        typeof supabaseIdentity.identity_data === "object"
+          ? (supabaseIdentity.identity_data as Record<string, unknown>)
+          : null;
+
+      const identityHandle =
+        typeof identityData?.email === "string"
+          ? identityData.email
+          : typeof identityData?.user_name === "string"
+            ? identityData.user_name
+            : typeof identityData?.full_name === "string"
+              ? identityData.full_name
+              : null;
+
+      return {
+        provider: entry.provider,
+        label: entry.label,
+        description: entry.description,
+        connected,
+        verifiedSource: linkedRow
+          ? "oauth_link"
+          : supabaseIdentity
+            ? "supabase_identity"
+            : null,
+        accountHandle: linkedRow?.account_handle || identityHandle,
+        profileUrl: linkedRow?.profile_url || entry.defaultUrl,
+        connectedAt:
+          linkedRow?.connected_at || supabaseIdentity?.created_at || null,
+        oauthConfigured: oauthConfig.configured,
+        missingEnvVars: oauthConfig.missing,
+        canDisconnect: Boolean(
+          linkedRow || (supabaseIdentity && totalIdentities > 1)
+        ),
+      };
+    }
+  );
+
+  return {
+    profile,
+    accounts,
+    tablesReady: !isMissingTableError(linkedRes.error),
+    notifications,
+  };
+}

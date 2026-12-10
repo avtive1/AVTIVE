@@ -4,6 +4,7 @@ import type {
   VCardThemeId,
 } from "@/features/cards/cards.types";
 import type { ConnectionRecord } from "@/features/leads/leads.types";
+import type { NotificationRecord } from "./integrations.types";
 
 export type DashboardOverview = {
   userId: string;
@@ -29,6 +30,7 @@ export type DashboardOverview = {
   };
   connections: ConnectionRecord[];
   connectionsTableReady: boolean;
+  notifications: NotificationRecord[];
 };
 
 export type DashboardPeriod = "daily" | "weekly" | "monthly";
