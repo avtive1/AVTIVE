@@ -1,0 +1,181 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  clearPendingResumeDraft,
+  loadPendingResumeDraft,
+  savePendingResumeDraft,
+} from "@/features/onboarding/resume-draft";
+import type { PendingResumeDraft } from "@/features/onboarding/onboarding.types";
+
+const mockGetUser = vi.fn();
+const mockUpdateUser = vi.fn();
+type MockUpsertFn = (
+  values: unknown,
+  options?: unknown
+) => Promise<{ error: { message?: string } | null }>;
+type MockFromFn = (table: string) => { upsert: typeof mockUpsert };
+const mockUpsert = vi.fn<MockUpsertFn>(() => Promise.resolve({ error: null }));
+const mockFrom = vi.fn<MockFromFn>(() => ({
+  upsert: mockUpsert,
+}));
+
+vi.mock("@/lib/supabase/client", () => ({
+  createClient: vi.fn(() => ({
+    auth: {
+      getUser: mockGetUser,
+      updateUser: mockUpdateUser,
+    },
+    from: mockFrom,
+  })),
+}));
+
+import { saveReviewedOnboardingDetails } from "@/features/onboarding/onboarding.actions";
+
+describe("Onboarding reviewed details save & draft isolation", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    mockGetUser.mockReset();
+    mockUpdateUser.mockReset();
+    mockUpsert.mockReset();
+    mockFrom.mockClear();
+  });
+
+  it("persists reviewed fields to verified tables with exact upsert conflict keys", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_123");
+
+    mockGetUser.mockResolvedValue({
+      data: {
+        user: {
+          id: "user-a-uuid",
+          email: "alice@example.com",
+          user_metadata: { full_name: "Alice Old" },
+        },
+      },
+      error: null,
+    });
+    mockUpsert.mockResolvedValue({ error: null });
+    mockUpdateUser.mockResolvedValue({ error: null });
+
+    const result = await saveReviewedOnboardingDetails({
+      title: "Staff Designer",
+      organization: "Avtive Studio",
+      fullName: "Alice Edited",
+      email: "alice@avtive.app",
+      countryCode: "+1",
+      phone: "415 555 0199",
+      about: "Designing intuitive digital identity tools.",
+      websiteUrl: "https://avtive.app",
+      skills: [{ id: "s1", name: "Design Systems", featured: true }],
+      services: ["Brand Architecture"],
+      socialLinks: [{ platform: "linkedin", username: "https://linkedin.com/in/alice" }],
+      portfolioLinks: [{ id: "p1", platform: "dribbble.com", username: "https://dribbble.com/alice" }],
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      redirectTo: "/dashboard",
+    });
+
+    const tablesCalled = mockFrom.mock.calls.map((call) => call[0]);
+    expect(tablesCalled).toEqual([
+      "profiles",
+      "company_profiles",
+      "contact_information",
+      "profile_expertise_skills",
+      "social_links",
+    ]);
+
+    expect(mockUpsert.mock.calls[0]?.[1]).toEqual({ onConflict: "id" });
+    expect(mockUpsert.mock.calls[1]?.[1]).toEqual({ onConflict: "user_id" });
+    expect(mockUpsert.mock.calls[2]?.[1]).toEqual({ onConflict: "user_id" });
+    expect(mockUpsert.mock.calls[3]?.[1]).toEqual({ onConflict: "user_id" });
+    expect(mockUpsert.mock.calls[4]?.[1]).toEqual({ onConflict: "user_id,platform" });
+    expect(mockUpdateUser).toHaveBeenCalledWith({
+      data: {
+        full_name: "Alice Edited",
+        title: "Staff Designer",
+        organization: "Avtive Studio",
+        onboarding_completed: true,
+      },
+    });
+  });
+
+  it("reports missing database tables clearly (PGRST205) instead of faking persistence", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_123");
+
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: "user-a-uuid", email: "alice@example.com", user_metadata: {} } },
+      error: null,
+    });
+    mockUpsert.mockResolvedValue({
+      error: { message: "Could not find the table 'public.profiles' in the schema cache (PGRST205)" },
+    });
+
+    const result = await saveReviewedOnboardingDetails({
+      title: "Product Manager",
+      organization: "Avtive",
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.formError).toContain("PGRST205");
+      expect(result.formError).toContain("202612090001_core_application_tables.sql");
+    }
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+  });
+
+  it("scopes pending resume drafts strictly per userId in browser sessionStorage", () => {
+    const store = new Map<string, string>();
+    const fakeWindow = {
+      sessionStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+      dispatchEvent: () => true,
+    };
+
+    vi.stubGlobal("window", fakeWindow);
+    vi.stubGlobal("Event", class {});
+
+    try {
+      const draft: PendingResumeDraft = {
+        userId: "user-a",
+        fileName: "resume.pdf",
+        fileType: "PDF",
+        extractionMethod: "ocr",
+        storagePath: "user-a/resume.pdf",
+        warnings: [],
+        parsed: {
+          fullName: "User A",
+          email: "a@example.com",
+          countryCode: "",
+          phone: "",
+          jobTitle: "Designer",
+          organization: "Studio A",
+          about: "",
+          websiteUrl: "",
+          skills: [],
+          services: [],
+          socialLinks: [],
+          portfolioLinks: [],
+        },
+        createdAt: "2026-12-10T00:00:00.000Z",
+      };
+
+      savePendingResumeDraft(draft);
+      expect(loadPendingResumeDraft("user-a")?.parsed.organization).toBe("Studio A");
+      expect(loadPendingResumeDraft("user-b")).toBeNull();
+
+      clearPendingResumeDraft();
+      expect(loadPendingResumeDraft("user-a")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

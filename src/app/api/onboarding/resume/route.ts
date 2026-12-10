@@ -10,12 +10,13 @@ import {
 } from "@/features/onboarding/onboarding.schemas";
 import type { ResumeStorageStatus } from "@/features/onboarding/onboarding.types";
 import {
-  extractTextFromResumeBuffer,
+  extractResumeContentFromBuffer,
   parseResumeText,
   ResumeParseError,
 } from "@/features/onboarding/resume-parser";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 /**
  * Authenticates the caller, validates PDF/DOCX/TXT magic bytes and size,
@@ -159,8 +160,13 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const rawText = await extractTextFromResumeBuffer(buffer, docType);
-    const { parsed, extractedFieldCount, warnings } = parseResumeText(rawText);
+    const extraction = await extractResumeContentFromBuffer(buffer, docType);
+    const { parsed, extractedFieldCount, warnings: parseWarnings } = parseResumeText(
+      extraction.text,
+      { annotationLinks: extraction.links }
+    );
+
+    const warnings = [...extraction.warnings, ...parseWarnings];
 
     if (!storageStatus.uploaded) {
       warnings.unshift(
@@ -176,6 +182,9 @@ export async function POST(request: NextRequest) {
         fileName: sanitizedFileName,
         fileSize: buffer.byteLength,
         fileType: docType,
+        extractionMethod: extraction.method,
+        pagesProcessed: extraction.pagesProcessed,
+        totalPages: extraction.totalPages,
         storage: storageStatus,
         parsed,
         extractedFieldCount,

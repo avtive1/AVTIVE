@@ -18,6 +18,8 @@ export type OnboardingProfileState = {
 
 export type ResumeDocumentType = "PDF" | "DOCX" | "TXT";
 
+export type ResumeExtractionMethod = "text" | "ocr" | "docx" | "txt";
+
 export type ValidatedResumeFile = {
   name: string;
   size: number;
@@ -74,6 +76,9 @@ export type ResumeUploadApiResponse =
       fileName: string;
       fileSize: number;
       fileType: ResumeDocumentType;
+      extractionMethod?: ResumeExtractionMethod;
+      pagesProcessed?: number;
+      totalPages?: number;
       storage: ResumeStorageStatus;
       parsed: ParsedResumeData;
       extractedFieldCount: number;
@@ -87,7 +92,9 @@ export type ResumeUploadApiResponse =
         | "UNSUPPORTED_FILE"
         | "EMPTY_FILE"
         | "FILE_TOO_LARGE"
+        | "TOO_MANY_PAGES"
         | "SCANNED_PDF"
+        | "OCR_FAILED"
         | "ENCRYPTED_PDF"
         | "UNREADABLE_FILE"
         | "PARSE_FAILED";
@@ -99,6 +106,7 @@ export type PendingResumeDraft = {
   userId: string;
   fileName: string;
   fileType: ResumeDocumentType;
+  extractionMethod?: ResumeExtractionMethod;
   storagePath: string | null;
   warnings: string[];
   parsed: ParsedResumeData;

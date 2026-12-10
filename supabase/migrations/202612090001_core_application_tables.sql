@@ -18,6 +18,7 @@ $$;
 
 revoke all on function public.set_updated_at() from public, anon;
 grant execute on function public.set_updated_at() to authenticated, service_role;
+grant usage on schema public to authenticated, service_role;
 
 -- 1. profiles (1:1 with auth.users via primary key id)
 create table if not exists public.profiles (

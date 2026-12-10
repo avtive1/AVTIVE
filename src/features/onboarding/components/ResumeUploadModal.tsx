@@ -285,7 +285,7 @@ export function ResumeUploadModal({
                 <p className="text-sm font-medium text-gray-800">
                   {stage === "uploading"
                     ? `Uploading resume (${uploadProgress}%)...`
-                    : "Extracting resume details locally..."}
+                    : "Extracting text & running local OCR if needed..."}
                 </p>
                 <div className="mx-auto h-2 w-full max-w-[260px] overflow-hidden rounded-full bg-gray-100">
                   <div

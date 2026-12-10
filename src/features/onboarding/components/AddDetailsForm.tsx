@@ -118,6 +118,14 @@ function ReviewedSectionPanel({
         </Button>
       </div>
 
+      {draft.warnings.length > 0 ? (
+        <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-800">
+          {draft.warnings.map((warning, idx) => (
+            <p key={idx}>{warning}</p>
+          ))}
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         <div className="space-y-1">
           <Label
@@ -286,12 +294,25 @@ function ReviewedSectionPanel({
             {reviewedSocialLinks.map((link) => (
               <div
                 key={link.platform}
-                className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-gray-50 px-2.5 py-1.5 text-xs"
+                className="flex items-center gap-2 rounded-lg border border-gray-100 bg-gray-50 px-2.5 py-1.5 text-xs"
               >
-                <span className="truncate text-gray-700">
-                  <strong className="uppercase">{link.platform}:</strong>{" "}
-                  {link.username}
+                <span className="w-20 shrink-0 font-semibold uppercase text-gray-700">
+                  {link.platform}
                 </span>
+                <Input
+                  aria-label={`Edit ${link.platform} URL`}
+                  value={link.username}
+                  onChange={(e) =>
+                    setReviewedSocialLinks((prev) =>
+                      prev.map((item) =>
+                        item.platform === link.platform
+                          ? { ...item, username: e.target.value }
+                          : item
+                      )
+                    )
+                  }
+                  className="h-8 flex-1 rounded-md border-gray-200 bg-white text-xs"
+                />
                 <button
                   type="button"
                   aria-label={`Remove ${link.platform} link`}
@@ -319,9 +340,22 @@ function ReviewedSectionPanel({
             {reviewedPortfolioLinks.map((link) => (
               <div
                 key={link.id}
-                className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-gray-50 px-2.5 py-1.5 text-xs"
+                className="flex items-center gap-2 rounded-lg border border-gray-100 bg-gray-50 px-2.5 py-1.5 text-xs"
               >
-                <span className="truncate text-gray-700">{link.username}</span>
+                <Input
+                  aria-label={`Edit portfolio link ${link.platform}`}
+                  value={link.username}
+                  onChange={(e) =>
+                    setReviewedPortfolioLinks((prev) =>
+                      prev.map((item) =>
+                        item.id === link.id
+                          ? { ...item, username: e.target.value }
+                          : item
+                      )
+                    )
+                  }
+                  className="h-8 flex-1 rounded-md border-gray-200 bg-white text-xs"
+                />
                 <button
                   type="button"
                   aria-label={`Remove portfolio link ${link.username}`}

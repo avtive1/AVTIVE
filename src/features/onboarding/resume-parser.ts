@@ -1,18 +1,33 @@
 import mammoth from "mammoth";
-import { extractText } from "unpdf";
+import { extractLinks, extractText } from "unpdf";
 import type {
   ExtractedPortfolioLink,
   ExtractedSkillItem,
   ExtractedSocialLink,
   ParsedResumeData,
   ResumeDocumentType,
+  ResumeExtractionMethod,
 } from "./onboarding.types";
+import { extractOcrTextFromPdfImages } from "./resume-ocr";
+
+export const MAX_RESUME_PAGES = 15;
 
 export type ResumeParseErrorCode =
   | "EMPTY_FILE"
+  | "TOO_MANY_PAGES"
   | "SCANNED_PDF"
+  | "OCR_FAILED"
   | "ENCRYPTED_PDF"
   | "UNREADABLE_FILE";
+
+export type ResumeExtractionResult = {
+  text: string;
+  method: ResumeExtractionMethod;
+  pagesProcessed: number;
+  totalPages: number;
+  links: string[];
+  warnings: string[];
+};
 
 export class ResumeParseError extends Error {
   readonly code: ResumeParseErrorCode;
@@ -71,12 +86,13 @@ const PORTFOLIO_HOSTS = [
 ];
 
 /**
- * Extracts raw plain text locally from PDF, DOCX, or TXT buffers with zero external AI calls.
+ * Extracts raw plain text, hyperlinks, and self-hosted OCR fallback (when PDF text is missing)
+ * locally with zero external AI calls.
  */
-export async function extractTextFromResumeBuffer(
+export async function extractResumeContentFromBuffer(
   buffer: Buffer,
   fileType: ResumeDocumentType
-): Promise<string> {
+): Promise<ResumeExtractionResult> {
   if (!buffer || buffer.byteLength === 0) {
     throw new ResumeParseError(
       "EMPTY_FILE",
@@ -92,7 +108,14 @@ export async function extractTextFromResumeBuffer(
         "The uploaded text file contains no readable resume content."
       );
     }
-    return decoded;
+    return {
+      text: decoded,
+      method: "txt",
+      pagesProcessed: 1,
+      totalPages: 1,
+      links: [],
+      warnings: [],
+    };
   }
 
   if (fileType === "DOCX") {
@@ -105,7 +128,14 @@ export async function extractTextFromResumeBuffer(
           "No readable text was found inside this DOCX file."
         );
       }
-      return text;
+      return {
+        text,
+        method: "docx",
+        pagesProcessed: 1,
+        totalPages: 1,
+        links: [],
+        warnings: [],
+      };
     } catch (error) {
       if (error instanceof ResumeParseError) throw error;
       throw new ResumeParseError(
@@ -115,19 +145,81 @@ export async function extractTextFromResumeBuffer(
     }
   }
 
-  // PDF extraction via unpdf
+  // PDF extraction via unpdf (capped multi-page text + annotation links + local OCR fallback)
   try {
-    const { totalPages, text } = await extractText(new Uint8Array(buffer), {
-      mergePages: true,
-    });
-    const combined = (typeof text === "string" ? text : "").trim();
+    const pageWindow = Array.from(
+      { length: MAX_RESUME_PAGES },
+      (_, idx) => idx + 1
+    );
+    const { totalPages, text: pageTexts } = await extractText(
+      new Uint8Array(buffer),
+      { pages: pageWindow, mergePages: false }
+    );
+
+    if (totalPages === 0) {
+      throw new ResumeParseError(
+        "EMPTY_FILE",
+        "No readable pages were found inside this PDF."
+      );
+    }
+
+    const pagesProcessed = Math.min(totalPages, MAX_RESUME_PAGES);
+    const warnings: string[] = [];
+    if (totalPages > MAX_RESUME_PAGES) {
+      warnings.push(
+        `This PDF has ${totalPages} pages. Only the first ${MAX_RESUME_PAGES} pages were processed.`
+      );
+    }
+
+    const combined = pageTexts.join("\n").trim();
     const alnumCount = combined.replace(/[^a-zA-Z0-9]/g, "").length;
 
+    const annotationLinks = await extractLinks(new Uint8Array(buffer), {
+      pages: pageWindow,
+    })
+      .then((res) =>
+        res.links
+          .flat()
+          .filter((url) => /^https?:\/\//i.test(url))
+      )
+      .catch(() => [] as string[]);
+
     if (totalPages >= 1 && alnumCount < 25) {
-      throw new ResumeParseError(
-        "SCANNED_PDF",
-        "This PDF appears to be scanned or image-based without selectable text. Automated OCR is not enabled—please upload a text-based PDF/DOCX or enter your details manually."
+      const ocrResult = await extractOcrTextFromPdfImages(buffer, pagesProcessed);
+
+      if (!ocrResult.ok) {
+        if (ocrResult.reason === "NO_RASTER_IMAGES") {
+          throw new ResumeParseError("SCANNED_PDF", ocrResult.errorMessage);
+        }
+        throw new ResumeParseError("OCR_FAILED", ocrResult.errorMessage);
+      }
+
+      const ocrAlnumCount = ocrResult.text.replace(/[^a-zA-Z0-9]/g, "").length;
+      if (ocrAlnumCount < 20) {
+        throw new ResumeParseError(
+          "OCR_FAILED",
+          "Local OCR could not extract readable text from the scanned PDF images. Please upload a clearer scan, a text-based PDF/DOCX, or enter your details manually."
+        );
+      }
+
+      if (totalPages > ocrResult.pagesProcessed && totalPages <= MAX_RESUME_PAGES) {
+        warnings.push(
+          `Local OCR processed the first ${ocrResult.pagesProcessed} of ${totalPages} scanned pages to stay within processing limits.`
+        );
+      }
+
+      warnings.push(
+        `Scanned PDF detected: extracted text locally using on-device OCR across ${ocrResult.pagesProcessed} page${ocrResult.pagesProcessed === 1 ? "" : "s"}. Review all fields before saving.`
       );
+
+      return {
+        text: ocrResult.text,
+        method: "ocr",
+        pagesProcessed: ocrResult.pagesProcessed,
+        totalPages,
+        links: annotationLinks,
+        warnings,
+      };
     }
 
     if (alnumCount < 15) {
@@ -137,14 +229,25 @@ export async function extractTextFromResumeBuffer(
       );
     }
 
-    return combined;
+    return {
+      text: combined,
+      method: "text",
+      pagesProcessed,
+      totalPages,
+      links: annotationLinks,
+      warnings,
+    };
   } catch (error) {
     if (error instanceof ResumeParseError) throw error;
 
     const message = error instanceof Error ? error.message.toLowerCase() : "";
     const name = error instanceof Error ? error.name.toLowerCase() : "";
 
-    if (name.includes("password") || message.includes("password")) {
+    if (
+      name.includes("password") ||
+      message.includes("password") ||
+      message.includes("encrypted")
+    ) {
       throw new ResumeParseError(
         "ENCRYPTED_PDF",
         "This PDF is password-protected and cannot be parsed. Upload an unlocked copy or enter your details manually."
@@ -156,6 +259,17 @@ export async function extractTextFromResumeBuffer(
       "Could not parse this PDF file. Try another PDF/DOCX file or enter your details manually."
     );
   }
+}
+
+/**
+ * Extracts raw plain text locally from PDF, DOCX, or TXT buffers with zero external AI calls.
+ */
+export async function extractTextFromResumeBuffer(
+  buffer: Buffer,
+  fileType: ResumeDocumentType
+): Promise<string> {
+  const result = await extractResumeContentFromBuffer(buffer, fileType);
+  return result.text;
 }
 
 function cleanLine(value: string): string {
@@ -301,6 +415,19 @@ function groupLinesBySection(lines: string[]): SectionBuckets {
       continue;
     }
 
+    const inlineSectionMatch = line.match(
+      /^(skills|technical skills|core competencies|competencies|services|offerings|summary|about|about me|professional summary)\s*[:\-]\s*(.+)$/i
+    );
+    if (inlineSectionMatch) {
+      const label = inlineSectionMatch[1].toLowerCase();
+      if (/skills|competencies/.test(label)) current = "skills";
+      else if (/services|offerings/.test(label)) current = "services";
+      else current = "about";
+      if (!sections[current]) sections[current] = [];
+      sections[current].push(inlineSectionMatch[2]);
+      continue;
+    }
+
     sections[current].push(line);
   }
 
@@ -340,15 +467,19 @@ function parseListTokens(lines: string[], maxItems: number, maxLength: number): 
   return results;
 }
 
-function extractUrls(text: string): {
+function extractUrls(
+  text: string,
+  annotationLinks: string[] = []
+): {
   socialLinks: ExtractedSocialLink[];
   portfolioLinks: ExtractedPortfolioLink[];
   websiteUrl: string;
 } {
-  const rawMatches =
+  const inlineMatches =
     text.match(
       /(?:https?:\/\/[^\s<>()]+|(?:www\.)?(?:linkedin\.com|github\.com|behance\.net|dribbble\.com|x\.com|twitter\.com|instagram\.com)\/[^\s<>()]+)/gi
     ) ?? [];
+  const rawMatches = [...inlineMatches, ...annotationLinks];
 
   const socialMap = new Map<string, string>();
   const portfolioLinks: ExtractedPortfolioLink[] = [];
@@ -425,7 +556,10 @@ function extractUrls(text: string): {
  * Conservatively extracts structured profile and company fields from raw resume text
  * without inventing missing data or using external AI services.
  */
-export function parseResumeText(rawText: string): {
+export function parseResumeText(
+  rawText: string,
+  options?: { annotationLinks?: string[] }
+): {
   parsed: ParsedResumeData;
   extractedFieldCount: number;
   warnings: string[];
@@ -529,7 +663,10 @@ export function parseResumeText(rawText: string): {
     ? parseListTokens(sections.services, 10, 50)
     : [];
 
-  const { socialLinks, portfolioLinks, websiteUrl: urlFallback } = extractUrls(rawText);
+  const { socialLinks, portfolioLinks, websiteUrl: urlFallback } = extractUrls(
+    rawText,
+    options?.annotationLinks
+  );
   const labeledWebsite = extractLabeledValue(lines, ["website", "web", "site"]);
   let websiteUrl = urlFallback;
   if (labeledWebsite) {
