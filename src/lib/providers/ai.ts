@@ -87,7 +87,7 @@ export function getAiProviderStatus(): AiProviderStatus {
     return {
       configured: true,
       provider: "gemini",
-      model: process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+      model: process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite",
     };
   }
 
@@ -95,7 +95,7 @@ export function getAiProviderStatus(): AiProviderStatus {
     return {
       configured: true,
       provider: "gemini",
-      model: process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+      model: process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite",
     };
   }
 
@@ -136,53 +136,79 @@ async function callConfiguredAiText(options: {
         parts: [{ text: m.content }],
       }));
 
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          status.model
-        )}:generateContent`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey,
-          },
-          body: JSON.stringify({
-            systemInstruction: {
-              parts: [{ text: options.systemPrompt }],
-            },
-            contents,
-            generationConfig: {
-              temperature: 0.2,
-              ...(options.jsonMode
-                ? { responseMimeType: "application/json" }
-                : {}),
-            },
-          }),
-        }
+      // Try configured model first, falling back cleanly on transient 503 capacity spikes or 404 retired models
+      const candidateModels = Array.from(
+        new Set([
+          status.model,
+          "gemini-3.5-flash-lite",
+          "gemini-flash-lite-latest",
+          "gemini-3.5-flash",
+        ])
       );
 
-      const data = (await response.json().catch(() => null)) as {
-        candidates?: { content?: { parts?: { text?: string }[] } }[];
-        error?: { message?: string };
-      } | null;
+      let lastError = "Gemini API request failed.";
 
-      const text =
-        data?.candidates?.[0]?.content?.parts
-          ?.map((p) => p.text ?? "")
-          .join("")
-          .trim() ?? "";
+      for (const modelName of candidateModels) {
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            modelName
+          )}:generateContent`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": apiKey,
+            },
+            body: JSON.stringify({
+              systemInstruction: {
+                parts: [{ text: options.systemPrompt }],
+              },
+              contents,
+              generationConfig: {
+                temperature: 0.2,
+                ...(options.jsonMode
+                  ? { responseMimeType: "application/json" }
+                  : {}),
+              },
+            }),
+          }
+        );
 
-      if (!response.ok || !text) {
-        return {
-          ok: false,
-          unconfigured: false,
-          error:
-            data?.error?.message ||
-            `Gemini API responded with HTTP ${response.status}.`,
-        };
+        const data = (await response.json().catch(() => null)) as {
+          candidates?: {
+            content?: {
+              parts?: { text?: string; thought?: boolean }[];
+            };
+          }[];
+          error?: { message?: string };
+        } | null;
+
+        const text =
+          data?.candidates?.[0]?.content?.parts
+            ?.filter((p) => !p.thought && typeof p.text === "string")
+            .map((p) => p.text ?? "")
+            .join("")
+            .trim() ?? "";
+
+        if (response.ok && text) {
+          return { ok: true, provider: "gemini", text };
+        }
+
+        lastError =
+          data?.error?.message ||
+          `Gemini API (${modelName}) responded with HTTP ${response.status}.`;
+
+        // Retry fallback Gemini models only for temporary 503 overload or 404 retired model aliases
+        if (response.status !== 503 && response.status !== 404) {
+          break;
+        }
       }
 
-      return { ok: true, provider: "gemini", text };
+      return {
+        ok: false,
+        unconfigured: false,
+        error: lastError,
+      };
     }
 
     // OpenAI Chat Completions API
