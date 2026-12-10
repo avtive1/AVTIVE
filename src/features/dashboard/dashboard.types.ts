@@ -1,4 +1,9 @@
 import type { AccountType } from "@/features/auth/auth.types";
+import type {
+  SubscriptionTier,
+  VCardThemeId,
+} from "@/features/cards/cards.types";
+import type { ConnectionRecord } from "@/features/leads/leads.types";
 
 export type DashboardOverview = {
   userId: string;
@@ -12,9 +17,18 @@ export type DashboardOverview = {
   organization: string;
   about: string;
   avatarUrl: string | null;
-  vcardTheme: string;
+  publicSlug: string;
+  vcardTheme: VCardThemeId;
+  entitledTier: SubscriptionTier;
   onboardingCompleted: boolean;
   profileCompletionPercent: number;
+  connectionMetrics: {
+    daily: number;
+    weekly: number;
+    monthly: number;
+  };
+  connections: ConnectionRecord[];
+  connectionsTableReady: boolean;
 };
 
 export type DashboardPeriod = "daily" | "weekly" | "monthly";

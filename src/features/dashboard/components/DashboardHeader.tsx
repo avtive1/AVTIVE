@@ -1,24 +1,50 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Eye, Menu, Plus } from "lucide-react";
+import {
+  CheckCircle2,
+  CreditCard,
+  Eye,
+  FileUp,
+  Menu,
+  Plus,
+  QrCode,
+  UserPen,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 type DashboardHeaderProps = {
   fullName: string;
   profileCompletionPercent: number;
+  publicSlug?: string;
   onOpenMobileMenu: () => void;
 };
 
 /**
- * Workspace top bar showing real user identity, genuine completion ratio, and primary actions.
+ * Workspace top bar matching Avtive.pdf Pages 10–16 with real user completion,
+ * live public card preview link, and individual quick-action menu (no company creation).
  */
 export function DashboardHeader({
   fullName,
   profileCompletionPercent,
+  publicSlug,
   onOpenMobileMenu,
 }: DashboardHeaderProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const isComplete = profileCompletionPercent >= 100;
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [menuOpen]);
 
   return (
     <header className="border-b border-gray-200 bg-white px-4 py-4 sm:px-7">
@@ -68,7 +94,7 @@ export function DashboardHeader({
                 </span>
               ) : (
                 <Link
-                  href="/onboarding/details"
+                  href="/profile"
                   className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 text-[11px] font-medium text-gray-700 hover:bg-gray-100"
                 >
                   <span>Complete Setup</span>
@@ -79,23 +105,93 @@ export function DashboardHeader({
         </div>
 
         <div className="flex items-center gap-2.5">
-          <Button
-            type="button"
-            variant="outline"
-            disabled
-            title="Public digital card preview unlocks in the Digital Card milestone"
-            className="h-9 gap-1.5 rounded-lg border-gray-200 bg-white px-3 text-xs font-medium text-gray-400 sm:text-sm"
-          >
-            <Eye className="size-4" />
-            <span>Preview</span>
-          </Button>
+          {publicSlug ? (
+            <Link
+              href={`/p/${encodeURIComponent(publicSlug)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 gap-1.5 rounded-lg border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 sm:text-sm"
+              >
+                <Eye className="size-4" />
+                <span>Preview</span>
+              </Button>
+            </Link>
+          ) : (
+            <Link href="/profile">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 gap-1.5 rounded-lg border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 sm:text-sm"
+              >
+                <Eye className="size-4" />
+                <span>Preview</span>
+              </Button>
+            </Link>
+          )}
 
-          <Link href="/onboarding">
-            <Button className="h-9 gap-1.5 rounded-lg bg-[#335CFF] px-3.5 text-xs font-medium text-white hover:bg-[#294EE0] sm:text-sm">
+          <div className="relative" ref={menuRef}>
+            <Button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              className="h-9 gap-1.5 rounded-lg bg-[#335CFF] px-3.5 text-xs font-medium text-white hover:bg-[#294EE0] sm:text-sm"
+            >
               <Plus className="size-4" />
               <span>New</span>
             </Button>
-          </Link>
+
+            {menuOpen ? (
+              <div
+                role="menu"
+                className="absolute right-0 z-40 mt-2 w-56 rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg"
+              >
+                <p className="px-2.5 py-1 text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
+                  Individual Card Actions
+                </p>
+                <Link
+                  href="/profile"
+                  role="menuitem"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  <UserPen className="size-4 text-[#335CFF]" />
+                  <span>Edit Personal Profile</span>
+                </Link>
+                <Link
+                  href="/settings"
+                  role="menuitem"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  <CreditCard className="size-4 text-[#335CFF]" />
+                  <span>Customize Card Theme</span>
+                </Link>
+                <Link
+                  href="/sharing/qr-code"
+                  role="menuitem"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  <QrCode className="size-4 text-[#335CFF]" />
+                  <span>Share &amp; QR Code</span>
+                </Link>
+                <Link
+                  href="/onboarding/resume"
+                  role="menuitem"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  <FileUp className="size-4 text-[#335CFF]" />
+                  <span>Import From Resume</span>
+                </Link>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
     </header>

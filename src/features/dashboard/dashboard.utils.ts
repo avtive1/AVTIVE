@@ -5,6 +5,8 @@ export type ProfileCompletionInput = {
   about: string;
   avatarUrl: string | null;
   linksCount: number;
+  contactConfigured?: boolean;
+  skillsCount?: number;
 };
 
 /**
@@ -21,6 +23,12 @@ export function calculateProfileCompletion(
     Boolean(input.avatarUrl?.trim()),
     input.linksCount > 0,
   ];
+  if (typeof input.contactConfigured === "boolean") {
+    checks.push(input.contactConfigured);
+  }
+  if (typeof input.skillsCount === "number") {
+    checks.push(input.skillsCount > 0);
+  }
   const completed = checks.filter(Boolean).length;
   return Math.round((completed / checks.length) * 100);
 }

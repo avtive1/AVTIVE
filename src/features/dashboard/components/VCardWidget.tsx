@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { IdCard, Pencil } from "lucide-react";
+import { Check, Copy, ExternalLink, IdCard, Pencil } from "lucide-react";
 
 type VCardTab = "profile" | "invite" | "share";
 
@@ -12,10 +12,12 @@ type VCardWidgetProps = {
   title: string;
   organization: string;
   avatarUrl?: string | null;
+  publicSlug: string;
 };
 
 /**
- * V-Card overview widget matching Avtive.pdf Page 10 with honest sub-tabs.
+ * V-Card overview widget matching Avtive.pdf Page 10 with Profile, Invite, Share tabs
+ * and Edit Your Profile navigating directly to the live Profile Settings editor.
  */
 export function VCardWidget({
   fullName,
@@ -23,9 +25,25 @@ export function VCardWidget({
   title,
   organization,
   avatarUrl,
+  publicSlug,
 }: VCardWidgetProps) {
   const [activeTab, setActiveTab] = useState<VCardTab>("profile");
+  const [copied, setCopied] = useState(false);
   const subtitle = [title, organization].filter(Boolean).join(", ");
+  const relativeCardPath = `/p/${encodeURIComponent(publicSlug)}`;
+
+  const handleCopyCardLink = async () => {
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "";
+    const fullUrl = `${origin}${relativeCardPath}?src=link`;
+    try {
+      await navigator.clipboard.writeText(fullUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Clipboard unavailable in restricted contexts
+    }
+  };
 
   return (
     <section
@@ -43,9 +61,12 @@ export function VCardWidget({
           </h2>
         </div>
 
-        <span className="rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-500">
-          Overview
-        </span>
+        <Link
+          href="/settings"
+          className="rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-100"
+        >
+          See More &gt;
+        </Link>
       </div>
 
       <div
@@ -102,23 +123,69 @@ export function VCardWidget({
             {subtitle || "Add your title and organization"}
           </p>
         </div>
+      ) : activeTab === "invite" ? (
+        <div className="my-5 flex min-h-[124px] flex-col items-center justify-center gap-2.5 rounded-xl border border-gray-200 bg-[#F9FAFB] px-4 py-4 text-center">
+          <p className="text-xs font-semibold text-gray-800">
+            Invite someone to connect
+          </p>
+          <p className="text-[11px] text-gray-500">
+            Share your personal Avtive profile link directly so contacts can
+            save your card.
+          </p>
+          <button
+            type="button"
+            onClick={() => void handleCopyCardLink()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50"
+          >
+            {copied ? (
+              <>
+                <Check className="size-3.5 text-emerald-600" />
+                <span>Invite Link Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy className="size-3.5" />
+                <span>Copy Connect Link</span>
+              </>
+            )}
+          </button>
+        </div>
       ) : (
-        <div className="my-5 flex min-h-[124px] flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 bg-[#F9FAFB] px-4 py-5 text-center">
-          <p className="text-xs font-medium text-gray-700">
-            {activeTab === "invite"
-              ? "Team Invitations Not Enabled"
-              : "Card Sharing Coming Next"}
+        <div className="my-5 flex min-h-[124px] flex-col items-center justify-center gap-2.5 rounded-xl border border-gray-200 bg-[#F9FAFB] px-4 py-4 text-center">
+          <p className="max-w-full truncate rounded-md border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700">
+            {relativeCardPath}
           </p>
-          <p className="mt-1 text-xs text-gray-500">
-            {activeTab === "invite"
-              ? "Inviting team members requires an approved team workflow."
-              : "Public card links and QR sharing unlock in the Sharing milestone."}
-          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleCopyCardLink()}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            >
+              {copied ? (
+                <>
+                  <Check className="size-3.5 text-emerald-600" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="size-3.5" />
+                  <span>Copy URL</span>
+                </>
+              )}
+            </button>
+            <Link
+              href="/sharing/qr-code"
+              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#335CFF] px-3 text-xs font-medium text-white hover:bg-[#294EE0]"
+            >
+              <ExternalLink className="size-3.5" />
+              <span>QR &amp; Share</span>
+            </Link>
+          </div>
         </div>
       )}
 
       <Link
-        href="/onboarding/details"
+        href="/profile"
         className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#EEF2FF] text-xs font-medium text-[#335CFF] transition-colors hover:bg-[#E0E7FF] sm:text-sm"
       >
         <Pencil className="size-3.5" />

@@ -1,14 +1,22 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { CheckCircle2, CreditCard, Wifi } from "lucide-react";
+import type { SubscriptionTier } from "@/features/cards/cards.types";
 import type { DashboardPeriod } from "../dashboard.types";
 
 type MyCardsWidgetProps = {
   fullName: string;
   title: string;
   organization: string;
+  entitledTier: SubscriptionTier;
   onboardingCompleted: boolean;
+  connectionMetrics: {
+    daily: number;
+    weekly: number;
+    monthly: number;
+  };
 };
 
 const PERIOD_LABELS: Record<DashboardPeriod, { tab: string; suffix: string }> = {
@@ -18,15 +26,20 @@ const PERIOD_LABELS: Record<DashboardPeriod, { tab: string; suffix: string }> = 
 };
 
 /**
- * Card summary panel matching Avtive.pdf Page 10 with genuine status and zero analytics state.
+ * Card summary panel matching Avtive.pdf Page 10 with real user entitlement tier
+ * and genuine Daily/Weekly/Monthly database metrics.
  */
 export function MyCardsWidget({
   fullName,
   title,
   organization,
+  entitledTier,
   onboardingCompleted,
+  connectionMetrics,
 }: MyCardsWidgetProps) {
   const [period, setPeriod] = useState<DashboardPeriod>("weekly");
+  const count = connectionMetrics[period];
+  const tierLabel = `${entitledTier.charAt(0).toUpperCase()}${entitledTier.slice(1)} Plan`;
 
   return (
     <section
@@ -44,15 +57,18 @@ export function MyCardsWidget({
           </h2>
         </div>
 
-        <span
-          title="Subscription tiers are not part of Milestone 1"
-          className="inline-flex h-7 items-center rounded-md border border-blue-100 bg-blue-50/70 px-2.5 text-xs font-medium text-[#335CFF]"
+        <Link
+          href="/settings"
+          className="inline-flex h-7 items-center rounded-md border border-blue-100 bg-blue-50/70 px-2.5 text-xs font-medium text-[#335CFF] transition-colors hover:bg-blue-100/70"
         >
-          Basic Plan
-        </span>
+          {tierLabel}
+        </Link>
       </div>
 
-      <div className="mt-4 flex flex-col justify-between rounded-xl border border-gray-200 bg-[#F8FAFC] p-4 min-h-[146px]">
+      <Link
+        href="/settings"
+        className="mt-4 flex min-h-[146px] flex-col justify-between rounded-xl border border-gray-200 bg-[#F8FAFC] p-4 transition-colors hover:border-blue-200"
+      >
         <div className="flex items-start justify-between">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -67,7 +83,7 @@ export function MyCardsWidget({
                 onboardingCompleted ? "text-[#1FC16B]" : "text-gray-400"
               }`}
             />
-            <span>{onboardingCompleted ? "Ready" : "Draft"}</span>
+            <span>{onboardingCompleted ? "Active" : "Draft"}</span>
           </span>
         </div>
 
@@ -86,7 +102,7 @@ export function MyCardsWidget({
           </div>
           <Wifi className="size-4 shrink-0 rotate-90 text-gray-400" />
         </div>
-      </div>
+      </Link>
 
       <div
         role="tablist"
@@ -116,18 +132,55 @@ export function MyCardsWidget({
 
       <div className="mt-4 flex items-center justify-between gap-3 border-t border-gray-100 pt-3.5">
         <div className="flex items-center gap-3">
-          <div className="size-10 shrink-0 rounded-full border-4 border-gray-100" />
+          <svg
+            width="40"
+            height="40"
+            viewBox="0 0 40 40"
+            aria-hidden="true"
+            className="size-10 shrink-0 -rotate-90"
+          >
+            <circle
+              cx="20"
+              cy="20"
+              r="16"
+              fill="none"
+              stroke="#F3F4F6"
+              strokeWidth="4"
+            />
+            {count > 0 ? (
+              <circle
+                cx="20"
+                cy="20"
+                r="16"
+                fill="none"
+                stroke="#335CFF"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeDasharray={100.53}
+                strokeDashoffset={
+                  100.53 *
+                  (1 -
+                    Math.min(
+                      1,
+                      count / (period === "daily" ? 5 : period === "weekly" ? 20 : 60)
+                    ))
+                }
+              />
+            ) : null}
+          </svg>
           <div>
             <p className="text-xs text-gray-500">Connection</p>
             <p className="text-base font-semibold text-gray-900">
-              0{" "}
+              {count}{" "}
               <span className="text-xs font-normal text-gray-500">
                 {PERIOD_LABELS[period].suffix}
               </span>
             </p>
           </div>
         </div>
-        <span className="text-[11px] text-gray-400">No activity yet</span>
+        <span className="text-[11px] text-gray-400">
+          {count > 0 ? `${count} recorded` : "No activity yet"}
+        </span>
       </div>
     </section>
   );

@@ -27,6 +27,7 @@ export function DashboardShell({ overview }: DashboardShellProps) {
         initial={overview.initial}
         workspaceName={overview.workspaceName}
         avatarUrl={overview.avatarUrl}
+        activeNav="dashboard"
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
@@ -35,6 +36,7 @@ export function DashboardShell({ overview }: DashboardShellProps) {
         <DashboardHeader
           fullName={overview.fullName}
           profileCompletionPercent={overview.profileCompletionPercent}
+          publicSlug={overview.publicSlug}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
@@ -46,7 +48,9 @@ export function DashboardShell({ overview }: DashboardShellProps) {
                   fullName={overview.fullName}
                   title={overview.title}
                   organization={overview.organization}
+                  entitledTier={overview.entitledTier}
                   onboardingCompleted={overview.onboardingCompleted}
+                  connectionMetrics={overview.connectionMetrics}
                 />
                 <VCardWidget
                   fullName={overview.fullName}
@@ -54,6 +58,7 @@ export function DashboardShell({ overview }: DashboardShellProps) {
                   title={overview.title}
                   organization={overview.organization}
                   avatarUrl={overview.avatarUrl}
+                  publicSlug={overview.publicSlug}
                 />
               </div>
 
@@ -61,7 +66,10 @@ export function DashboardShell({ overview }: DashboardShellProps) {
             </div>
 
             <div className="xl:col-span-4">
-              <ConnectionHistoryWidget />
+              <ConnectionHistoryWidget
+                initialConnections={overview.connections}
+                tablesReady={overview.connectionsTableReady}
+              />
             </div>
           </div>
         </main>

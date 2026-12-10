@@ -1,0 +1,123 @@
+export type EmailSendRequest = {
+  to: string[];
+  cc?: string[];
+  subject: string;
+  text: string;
+  replyTo?: string;
+};
+
+export type EmailSendResult =
+  | {
+    ok: true;
+    provider: "resend";
+    messageId: string;
+  }
+  | {
+    ok: false;
+    unconfigured: boolean;
+    provider: "resend";
+    error: string;
+  };
+
+/**
+ * Checks whether transactional email delivery (Resend) is configured on the server.
+ * Never returns true without real server-side credentials.
+ */
+export function isEmailProviderConfigured(): boolean {
+  if (typeof window !== "undefined") return false;
+  return Boolean(
+    process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim()
+  );
+}
+
+/**
+ * Dispatches a real follow-up or notification email via Resend.
+ * Never simulates email delivery when credentials are absent.
+ */
+export async function sendTransactionalEmail(
+  request: EmailSendRequest
+): Promise<EmailSendResult> {
+  if (typeof window !== "undefined") {
+    return {
+      ok: false,
+      unconfigured: true,
+      provider: "resend",
+      error: "Email delivery can only run on the server.",
+    };
+  }
+
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.EMAIL_FROM?.trim();
+
+  if (!apiKey || !from) {
+    return {
+      ok: false,
+      unconfigured: true,
+      provider: "resend",
+      error:
+        "Email provider is not configured. Add RESEND_API_KEY and EMAIL_FROM to server environment variables.",
+    };
+  }
+
+  const recipients = request.to.map((item) => item.trim()).filter(Boolean);
+  if (recipients.length === 0) {
+    return {
+      ok: false,
+      unconfigured: false,
+      provider: "resend",
+      error: "No valid recipient email address was provided.",
+    };
+  }
+
+  const ccList = (request.cc ?? []).map((item) => item.trim()).filter(Boolean);
+
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: recipients,
+        ...(ccList.length > 0 ? { cc: ccList } : {}),
+        ...(request.replyTo?.trim() ? { reply_to: request.replyTo.trim() } : {}),
+        subject: request.subject,
+        text: request.text,
+      }),
+    });
+
+    const data = (await response.json().catch(() => null)) as {
+      id?: string;
+      message?: string;
+    } | null;
+
+    if (!response.ok || !data?.id) {
+      return {
+        ok: false,
+        unconfigured: false,
+        provider: "resend",
+        error:
+          data?.message ||
+          `Email provider responded with HTTP ${response.status}.`,
+      };
+    }
+
+    return {
+      ok: true,
+      provider: "resend",
+      messageId: data.id,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      unconfigured: false,
+      provider: "resend",
+      error:
+        error instanceof Error
+          ? error.message
+          : "Network error while contacting email provider.",
+    };
+  }
+}
