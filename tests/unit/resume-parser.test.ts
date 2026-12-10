@@ -1,6 +1,8 @@
+import zlib from "node:zlib";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import {
+  extractResumeContentFromBuffer,
   extractTextFromResumeBuffer,
   parseResumeText,
   ResumeParseError,
@@ -32,6 +34,188 @@ function buildMinimalTextPdf(textLine: string): Buffer {
 
   const trailer = `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
   return Buffer.from(body + xref + trailer, "latin1");
+}
+
+function buildMultiPageTextPdf(pageCount: number): Buffer {
+  const kidsRefs = Array.from({ length: pageCount }, (_, idx) => `${idx + 4} 0 R`).join(" ");
+  const objects: string[] = [
+    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+    `2 0 obj\n<< /Type /Pages /Kids [${kidsRefs}] /Count ${pageCount} >>\nendobj\n`,
+    "3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+  ];
+
+  const firstContentObj = 4 + pageCount;
+  for (let i = 0; i < pageCount; i += 1) {
+    objects.push(
+      `${4 + i} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${firstContentObj + i} 0 R /Resources << /Font << /F1 3 0 R >> >> >>\nendobj\n`
+    );
+  }
+  for (let i = 0; i < pageCount; i += 1) {
+    const line = `Page ${i + 1} - Amina Tariq - Senior Product Designer`;
+    const stream = `BT\n/F1 12 Tf\n72 720 Td\n(${line}) Tj\nET`;
+    objects.push(
+      `${firstContentObj + i} 0 obj\n<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream\nendobj\n`
+    );
+  }
+
+  let body = "%PDF-1.4\n";
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(body));
+    body += obj;
+  }
+  const xrefOffset = Buffer.byteLength(body);
+  let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i += 1) {
+    xref += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+  }
+  const trailer = `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.from(body + xref + trailer, "latin1");
+}
+
+function buildPdfWithAnnotationLinks(textLine: string, linkUrl: string): Buffer {
+  const safeText = textLine.replace(/[()\\]/g, " ");
+  const contentStream = `BT\n/F1 12 Tf\n72 720 Td\n(${safeText}) Tj\nET`;
+  const objects = [
+    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+    "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Annots [6 0 R] /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n",
+    `4 0 obj\n<< /Length ${Buffer.byteLength(contentStream)} >>\nstream\n${contentStream}\nendstream\nendobj\n`,
+    "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    `6 0 obj\n<< /Type /Annot /Subtype /Link /Rect [72 710 200 735] /A << /S /URI /URI (${linkUrl}) >> >>\nendobj\n`,
+  ];
+
+  let body = "%PDF-1.4\n";
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(body));
+    body += obj;
+  }
+  const xrefOffset = Buffer.byteLength(body);
+  let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i += 1) {
+    xref += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+  }
+  const trailer = `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.from(body + xref + trailer, "latin1");
+}
+
+function buildEncryptedPdfStub(): Buffer {
+  const objects = [
+    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+    "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n",
+    "3 0 obj\n<< /Filter /Standard /V 1 /R 2 /O (0123456789abcdef0123456789abcdef) /U (0123456789abcdef0123456789abcdef) /P -4 >>\nendobj\n",
+  ];
+  let body = "%PDF-1.4\n";
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(body));
+    body += obj;
+  }
+  const xrefOffset = Buffer.byteLength(body);
+  let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i += 1) {
+    xref += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+  }
+  const trailer = `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Encrypt 3 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.from(body + xref + trailer, "latin1");
+}
+
+const BITMAP_FONT: Record<string, string[]> = {
+  A: ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+  C: ["01111", "10000", "10000", "10000", "10000", "10000", "01111"],
+  D: ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
+  E: ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+  G: ["01111", "10000", "10000", "10111", "10001", "10001", "01110"],
+  I: ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
+  K: ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
+  L: ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
+  M: ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
+  N: ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
+  O: ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+  R: ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+  S: ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
+  T: ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+  U: ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
+  Y: ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+  ":": ["00000", "01100", "01100", "00000", "01100", "01100", "00000"],
+  ",": ["00000", "00000", "00000", "00000", "00000", "00100", "01000"],
+  " ": ["00000", "00000", "00000", "00000", "00000", "00000", "00000"],
+};
+
+function buildScannedImagePdf(lines: string[], blankOnly = false): Buffer {
+  const scale = 5;
+  const maxCols = Math.max(12, ...lines.map((l) => l.length));
+  const width = maxCols * 7 * scale + 80;
+  const height = Math.max(2, lines.length) * 11 * scale + 80;
+  const rgb = Buffer.alloc(width * height * 3, 255);
+
+  if (!blankOnly) {
+    lines.forEach((line, lineIdx) => {
+      const baseY = 40 + lineIdx * 11 * scale;
+      const upper = line.toUpperCase();
+      for (let i = 0; i < upper.length; i += 1) {
+        const glyph = BITMAP_FONT[upper[i]] ?? BITMAP_FONT[" "];
+        const baseX = 40 + i * 7 * scale;
+        for (let gy = 0; gy < 7; gy += 1) {
+          for (let gx = 0; gx < 5; gx += 1) {
+            if (glyph[gy][gx] === "1") {
+              for (let sy = 0; sy < scale; sy += 1) {
+                for (let sx = 0; sx < scale; sx += 1) {
+                  const x = baseX + gx * scale + sx;
+                  const y = baseY + gy * scale + sy;
+                  const idx = (y * width + x) * 3;
+                  rgb[idx] = 0;
+                  rgb[idx + 1] = 0;
+                  rgb[idx + 2] = 0;
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  const compressedRgb = zlib.deflateSync(rgb);
+  const contentStream = `q\n${width} 0 0 ${height} 20 100 cm\n/Im1 Do\nQ`;
+  const header = Buffer.from("%PDF-1.4\n", "latin1");
+  const objs = [
+    Buffer.from("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n", "latin1"),
+    Buffer.from("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n", "latin1"),
+    Buffer.from(
+      `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width + 40} ${height + 150}] /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> >> >>\nendobj\n`,
+      "latin1"
+    ),
+    Buffer.from(
+      `4 0 obj\n<< /Length ${Buffer.byteLength(contentStream)} >>\nstream\n${contentStream}\nendstream\nendobj\n`,
+      "latin1"
+    ),
+    Buffer.concat([
+      Buffer.from(
+        `5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ${compressedRgb.length} >>\nstream\n`,
+        "latin1"
+      ),
+      compressedRgb,
+      Buffer.from("\nendstream\nendobj\n", "latin1"),
+    ]),
+  ];
+
+  const chunks = [header];
+  const offsets: number[] = [0];
+  let offset = header.length;
+  for (const obj of objs) {
+    offsets.push(offset);
+    chunks.push(obj);
+    offset += obj.length;
+  }
+  let xref = `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objs.length; i += 1) {
+    xref += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+  }
+  const trailer = `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${offset}\n%%EOF\n`;
+  chunks.push(Buffer.from(xref + trailer, "latin1"));
+  return Buffer.concat(chunks);
 }
 
 async function buildMinimalDocxBuffer(paragraphs: string[]): Promise<Buffer> {
@@ -120,6 +304,65 @@ describe("Local resume parser & binary extractors", () => {
     ]);
   });
 
+  it(
+    "falls back to local tesseract OCR on image-based scanned PDFs and rejects blank raster scans cleanly",
+    { timeout: 25_000 },
+    async () => {
+      const scannedWithImages = buildScannedImagePdf([
+        "SUMMARY",
+        "SKILLS: DESIGN, STUDIO, STRATEGY",
+      ]);
+      const ocrExtraction = await extractResumeContentFromBuffer(
+        scannedWithImages,
+        "PDF"
+      );
+      expect(ocrExtraction.method).toBe("ocr");
+      expect(ocrExtraction.pagesProcessed).toBe(1);
+      expect(ocrExtraction.warnings.some((w) => w.includes("OCR"))).toBe(true);
+      expect(ocrExtraction.text.toUpperCase()).toContain("DESIGN");
+
+      const blankRasterPdf = buildScannedImagePdf(["EMPTY"], true);
+      await expect(
+        extractResumeContentFromBuffer(blankRasterPdf, "PDF")
+      ).rejects.toMatchObject({
+        name: "ResumeParseError",
+        code: "OCR_FAILED",
+      });
+    }
+  );
+
+  it("caps multi-page PDFs cleanly, extracts PDF annotation links, and rejects encrypted PDFs", async () => {
+    const multiPagePdf = buildMultiPageTextPdf(17);
+    const multiResult = await extractResumeContentFromBuffer(multiPagePdf, "PDF");
+    expect(multiResult.totalPages).toBe(17);
+    expect(multiResult.pagesProcessed).toBe(15);
+    expect(multiResult.warnings[0]).toContain("first 15 pages");
+
+    const annotatedPdf = buildPdfWithAnnotationLinks(
+      "Sara Ali - Staff Designer at Orbit Labs",
+      "https://www.linkedin.com/in/sara-ali-annotated"
+    );
+    const linkResult = await extractResumeContentFromBuffer(annotatedPdf, "PDF");
+    expect(linkResult.links).toContain(
+      "https://www.linkedin.com/in/sara-ali-annotated"
+    );
+    const parsedAnnotated = parseResumeText(linkResult.text, {
+      annotationLinks: linkResult.links,
+    });
+    expect(parsedAnnotated.parsed.socialLinks).toContainEqual({
+      platform: "linkedin",
+      username: "https://www.linkedin.com/in/sara-ali-annotated",
+    });
+
+    const encryptedPdf = buildEncryptedPdfStub();
+    await expect(
+      extractResumeContentFromBuffer(encryptedPdf, "PDF")
+    ).rejects.toMatchObject({
+      name: "ResumeParseError",
+      code: "ENCRYPTED_PDF",
+    });
+  });
+
   it("rejects empty, scanned, and unreadable PDF buffers clearly", async () => {
     const scannedPdf = buildMinimalTextPdf("   ");
     await expect(
@@ -132,6 +375,24 @@ describe("Local resume parser & binary extractors", () => {
     await expect(
       extractTextFromResumeBuffer(Buffer.from(""), "TXT")
     ).rejects.toBeInstanceOf(ResumeParseError);
+  });
+
+  it("extracts inline labeled Skills and Services sections without bleeding into About", () => {
+    const { parsed } = parseResumeText(
+      [
+        "Nadia Karim",
+        "Summary: Product architect focused on identity workflows.",
+        "Skills: TypeScript, Figma, PostgreSQL",
+        "Services: Architecture Review, UI Systems",
+      ].join("\n")
+    );
+    expect(parsed.about).toBe("Product architect focused on identity workflows.");
+    expect(parsed.skills.map((s) => s.name)).toEqual([
+      "TypeScript",
+      "Figma",
+      "PostgreSQL",
+    ]);
+    expect(parsed.services).toEqual(["Architecture Review", "UI Systems"]);
   });
 
   it("never hallucinates missing fields from sparse resume text", () => {

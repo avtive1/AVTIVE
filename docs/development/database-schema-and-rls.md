@@ -7,7 +7,19 @@ Verified schema specification aligning `docs/architecture/Avtive_System_Architec
 1. `supabase/migrations/202612090001_core_application_tables.sql`
 2. `supabase/migrations/202612090002_private_resumes_storage.sql`
 
-> **Execution Status:** Migrations have been authored and validated syntactically, **not applied** automatically to the live Supabase project (`https://qjcrakuoeuwczqklinba.supabase.co`). Apply them via Supabase SQL Editor or `supabase db push` once reviewed.
+> **Execution Status:** Migrations have been authored, audited, and validated in unit tests, **not applied** automatically to the live Supabase project (`https://qjcrakuoeuwczqklinba.supabase.co`). Apply them via the verified Supabase CLI workflow below once reviewed.
+
+### Verified Supabase CLI v3.5.0 Migration Commands
+
+In Supabase CLI v3.5.0 (`npx supabase@latest`), `db push` targets local Docker unless `--remote` is explicitly passed:
+
+```bash
+npx supabase@latest login
+npx supabase@latest link --project-ref qjcrakuoeuwczqklinba
+npx supabase@latest migration list --remote
+npx supabase@latest db push --remote --dry-run
+npx supabase@latest db push --remote
+```
 
 ## 2. Core Application Tables (8 Verified Tables)
 
@@ -31,7 +43,7 @@ Verified schema specification aligning `docs/architecture/Avtive_System_Architec
 ### Security & Row-Level Security (RLS)
 
 - `ROW LEVEL SECURITY` is enabled on all eight tables.
-- Privileges for `public` and `anon` are revoked; only `authenticated` (plus `service_role` server admin) holds `SELECT, INSERT, UPDATE, DELETE` grants.
+- Privileges for `public` and `anon` are revoked (`grant usage on schema public to authenticated, service_role;`); only `authenticated` (plus `service_role` server admin) holds `SELECT, INSERT, UPDATE, DELETE` grants.
 - Every table defines separate `SELECT`, `INSERT`, `UPDATE`, and `DELETE` policies for `to authenticated`, evaluating `(select auth.uid()) = id` (for `profiles`) or `(select auth.uid()) = user_id` (for the remaining seven tables) with both `USING` and `WITH CHECK` clauses on `UPDATE`.
 - Deleting an auth user in `auth.users` cascades automatically across all eight user-owned tables via `on delete cascade`. *(Storage objects under `resumes/<user_id>/...` require explicit Storage API deletion on account removal in a future deletion endpoint.)*
 

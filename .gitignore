@@ -41,3 +41,6 @@ next-env.d.ts
 
 # large local design reference (>100 MB GitHub limit)
 /docs/design-reference/Avtive.pdf
+
+# supabase cli temporary link metadata
+/supabase/.temp/

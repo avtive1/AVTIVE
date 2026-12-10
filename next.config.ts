@@ -18,7 +18,14 @@ function isSvgRule(rule: unknown): rule is WebpackRule {
 }
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["unpdf", "mammoth"],
+  serverExternalPackages: ["unpdf", "mammoth", "tesseract.js"],
+  outputFileTracingIncludes: {
+    "/api/onboarding/resume": [
+      "./node_modules/@tesseract.js-data/eng/**/*",
+      "./node_modules/tesseract.js/**/*",
+      "./node_modules/tesseract.js-core/**/*",
+    ],
+  },
   webpack(config) {
     const fileLoaderRule = config.module.rules.find(isSvgRule);
 
