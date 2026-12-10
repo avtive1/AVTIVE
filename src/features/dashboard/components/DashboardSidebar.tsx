@@ -21,12 +21,13 @@ type DashboardSidebarProps = {
   initial: string;
   workspaceName: string;
   avatarUrl?: string | null;
+  activeNav?: "dashboard" | "my-card" | "settings";
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
 };
 
 /**
- * Left workspace sidebar matching Avtive.pdf Page 10 while excluding out-of-scope HR/AI links.
+ * Left workspace sidebar matching Avtive.pdf Pages 10–16 while excluding out-of-scope HR/Company links.
  */
 export function DashboardSidebar({
   fullName,
@@ -34,6 +35,7 @@ export function DashboardSidebar({
   initial,
   workspaceName,
   avatarUrl,
+  activeNav = "dashboard",
   mobileOpen = false,
   onCloseMobile,
 }: DashboardSidebarProps) {
@@ -86,13 +88,47 @@ export function DashboardSidebar({
             <Link
               href="/dashboard"
               onClick={onCloseMobile}
-              className="flex items-center justify-between rounded-lg bg-[#F3F4F6] px-3 py-2.5 text-sm font-medium text-gray-900"
+              className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                activeNav === "dashboard"
+                  ? "bg-[#F3F4F6] text-gray-900"
+                  : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+              }`}
             >
               <span className="flex items-center gap-2.5">
-                <LayoutGrid className="size-4 text-[#335CFF]" />
+                <LayoutGrid
+                  className={`size-4 ${
+                    activeNav === "dashboard"
+                      ? "text-[#335CFF]"
+                      : "text-gray-400"
+                  }`}
+                />
                 <span>Dashboard</span>
               </span>
-              <ChevronRight className="size-4 text-gray-500" />
+              {activeNav === "dashboard" ? (
+                <ChevronRight className="size-4 text-gray-500" />
+              ) : null}
+            </Link>
+
+            <Link
+              href="/profile"
+              onClick={onCloseMobile}
+              className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                activeNav === "my-card"
+                  ? "bg-[#F3F4F6] text-gray-900"
+                  : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <CreditCard
+                  className={`size-4 ${
+                    activeNav === "my-card" ? "text-[#335CFF]" : "text-gray-400"
+                  }`}
+                />
+                <span>My Card</span>
+              </span>
+              {activeNav === "my-card" ? (
+                <ChevronRight className="size-4 text-gray-500" />
+              ) : null}
             </Link>
 
             <Link
@@ -105,39 +141,29 @@ export function DashboardSidebar({
                 <span>Work Setup</span>
               </span>
             </Link>
-
-            <div
-              aria-disabled="true"
-              title="Digital Card editor will be implemented in the Digital Card milestone"
-              className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-gray-400"
-            >
-              <span className="flex items-center gap-2.5">
-                <CreditCard className="size-4 text-gray-300" />
-                <span>My Card</span>
-              </span>
-              <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500">
-                Soon
-              </span>
-            </div>
-
-            <div
-              aria-disabled="true"
-              title="Settings module is scheduled for a subsequent milestone"
-              className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-gray-400"
-            >
-              <span className="flex items-center gap-2.5">
-                <Settings className="size-4 text-gray-300" />
-                <span>Settings</span>
-              </span>
-              <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500">
-                Soon
-              </span>
-            </div>
           </nav>
         </div>
       </div>
 
       <div className="space-y-3 border-t border-gray-100 pt-4">
+        <Link
+          href="/settings"
+          onClick={onCloseMobile}
+          className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+            activeNav === "settings"
+              ? "bg-[#F3F4F6] text-gray-900"
+              : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+          }`}
+        >
+          <span className="flex items-center gap-2.5">
+            <Settings
+              className={`size-4 ${
+                activeNav === "settings" ? "text-[#335CFF]" : "text-gray-400"
+              }`}
+            />
+            <span>Settings</span>
+          </span>
+        </Link>
         <div className="flex items-center gap-2.5 px-1">
           {avatarUrl ? (
             // eslint-disable-next-line @next/next/no-img-element

@@ -1,0 +1,42 @@
+import type { AccountType } from "@/features/auth/auth.types";
+import type {
+  CardPreviewData,
+  SubscriptionTier,
+  VCardThemeId,
+} from "@/features/cards/cards.types";
+
+export type ProfileSettingsSection =
+  | "user-info"
+  | "contact"
+  | "social-links"
+  | "expertise";
+
+export type UserProfileSettings = {
+  language: string;
+  subscriptionTheme: SubscriptionTier;
+  vcardTheme: VCardThemeId;
+  pendingConnectionReminderEnabled: boolean;
+  pendingConnectionReminderDelayMinutes: number;
+};
+
+export type UserProfileBundle = {
+  userId: string;
+  authEmail: string;
+  accountType: AccountType;
+  firstName: string;
+  initial: string;
+  workspaceName: string;
+  card: CardPreviewData;
+  settings: UserProfileSettings;
+  entitledTier: SubscriptionTier;
+  profileCompletionPercent: number;
+  onboardingCompleted: boolean;
+  schemaReady: {
+    profileExtensions: boolean;
+    entitlements: boolean;
+  };
+};
+
+export type ProfileActionResult<T = undefined> =
+  | { ok: true; data?: T; message: string }
+  | { ok: false; formError: string; fieldErrors?: Record<string, string> };

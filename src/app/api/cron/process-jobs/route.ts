@@ -1,0 +1,433 @@
+import crypto from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { parseEmailList } from "@/features/leads/leads.schemas";
+import {
+  renderFollowUpTemplate,
+  type FollowUpPlatform,
+} from "@/features/leads/leads.types";
+import { isServerSupabaseAdminConfigured } from "@/lib/env";
+import { sendTransactionalEmail } from "@/lib/providers/email";
+import { sendFollowUpMessage } from "@/lib/providers/messaging";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { Database } from "@/types/database.types";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type ScheduledJobRow = Database["public"]["Tables"]["scheduled_jobs"]["Row"];
+
+function timingSafeBearerMatch(header: string | null, expectedSecret: string): boolean {
+  if (!header) return false;
+  const prefix = "Bearer ";
+  if (!header.startsWith(prefix)) return false;
+  const provided = header.slice(prefix.length).trim();
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expectedSecret, "utf8");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Persistent background worker endpoint for due follow-up emails, follow-up messages,
+ * personal reminders, and pending-connection reminders (`POST` or `GET /api/cron/process-jobs`).
+ * Secured via Bearer `CRON_SECRET`; never simulates external delivery when providers are unconfigured.
+ */
+async function handleCronDispatch(request: NextRequest) {
+  const cronSecret = process.env.CRON_SECRET?.trim();
+  if (!cronSecret) {
+    return NextResponse.json(
+      {
+        error:
+          "CRON_SECRET is not configured on the server. Set CRON_SECRET to authorize scheduled job runs.",
+      },
+      { status: 503 }
+    );
+  }
+
+  if (!timingSafeBearerMatch(request.headers.get("authorization"), cronSecret)) {
+    return NextResponse.json(
+      { error: "Unauthorized cron dispatch request." },
+      { status: 401 }
+    );
+  }
+
+  if (!isServerSupabaseAdminConfigured()) {
+    return NextResponse.json(
+      {
+        error:
+          "SUPABASE_SECRET_KEY is not configured on the server. Configure SUPABASE_SECRET_KEY to process scheduled jobs.",
+      },
+      { status: 503 }
+    );
+  }
+
+  const admin = createAdminClient();
+  const nowIso = new Date().toISOString();
+
+  const { data: dueJobs, error: fetchError } = await admin
+    .from("scheduled_jobs")
+    .select("*")
+    .eq("status", "pending")
+    .lte("scheduled_for", nowIso)
+    .order("scheduled_for", { ascending: true })
+    .limit(25);
+
+  if (fetchError) {
+    return NextResponse.json(
+      { error: `Failed to query due scheduled jobs: ${fetchError.message}` },
+      { status: 500 }
+    );
+  }
+
+  const jobs: ScheduledJobRow[] = dueJobs ?? [];
+  const summary = {
+    scanned: jobs.length,
+    sent: 0,
+    cancelled: 0,
+    providerUnconfigured: 0,
+    failed: 0,
+  };
+
+  for (const job of jobs) {
+    // Atomically claim the job so overlapping cron ticks cannot double-send
+    const { data: claimed } = await admin
+      .from("scheduled_jobs")
+      .update({
+        status: "processing",
+        attempts: job.attempts + 1,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", job.id)
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle();
+
+    if (!claimed) {
+      continue;
+    }
+
+    const payload =
+      job.payload && typeof job.payload === "object" && !Array.isArray(job.payload)
+        ? (job.payload as Record<string, unknown>)
+        : {};
+
+    const processedAt = new Date().toISOString();
+
+    try {
+      // Re-verify connection & opt-out eligibility before every send
+      if (job.connection_id) {
+        const { data: connection } = await admin
+          .from("connections")
+          .select("id, status, follow_up_status, contact_name, contact_email, contact_phone")
+          .eq("id", job.connection_id)
+          .maybeSingle();
+
+        if (!connection) {
+          await admin
+            .from("scheduled_jobs")
+            .update({
+              status: "cancelled",
+              last_error: "Related connection no longer exists.",
+              processed_at: processedAt,
+            })
+            .eq("id", job.id);
+          summary.cancelled += 1;
+          continue;
+        }
+
+        if (
+          job.job_type === "pending_connection_reminder" &&
+          connection.status !== "pending"
+        ) {
+          await admin
+            .from("scheduled_jobs")
+            .update({
+              status: "cancelled",
+              last_error: `Connection already ${connection.status}.`,
+              processed_at: processedAt,
+            })
+            .eq("id", job.id);
+          if (job.reminder_id) {
+            await admin
+              .from("reminders")
+              .update({ status: "cancelled" })
+              .eq("id", job.reminder_id);
+          }
+          summary.cancelled += 1;
+          continue;
+        }
+
+        if (
+          (job.job_type === "follow_up_email" ||
+            job.job_type === "follow_up_message") &&
+          (connection.follow_up_status === "opted_out" ||
+            connection.status === "rejected")
+        ) {
+          await admin
+            .from("scheduled_jobs")
+            .update({
+              status: "cancelled",
+              last_error: "Recipient opted out or connection was rejected.",
+              processed_at: processedAt,
+            })
+            .eq("id", job.id);
+          summary.cancelled += 1;
+          continue;
+        }
+      }
+
+      if (job.lead_submission_id) {
+        const { data: lead } = await admin
+          .from("lead_submissions")
+          .select("communication_consent, opted_out_at")
+          .eq("id", job.lead_submission_id)
+          .maybeSingle();
+
+        if (!lead || !lead.communication_consent || lead.opted_out_at) {
+          await admin
+            .from("scheduled_jobs")
+            .update({
+              status: "cancelled",
+              last_error: "Lead opted out of follow-up communications.",
+              processed_at: processedAt,
+            })
+            .eq("id", job.id);
+          summary.cancelled += 1;
+          continue;
+        }
+      }
+
+      if (job.job_type === "follow_up_email") {
+        const ownerName =
+          typeof payload.owner_name === "string" ? payload.owner_name : "Avtive Member";
+        const leadName =
+          typeof payload.lead_name === "string" ? payload.lead_name : "New Connection";
+        const leadEmail =
+          typeof payload.lead_email === "string" ? payload.lead_email.trim() : "";
+
+        const rawTo =
+          typeof payload.to === "string" && payload.to.trim()
+            ? payload.to
+            : "{{lead_email}}";
+        const resolvedTo = renderFollowUpTemplate(rawTo, {
+          ownerName,
+          leadName,
+          leadEmail,
+        });
+        const toList = parseEmailList(resolvedTo);
+        const ccList =
+          typeof payload.cc === "string" ? parseEmailList(payload.cc) : [];
+
+        const subject = renderFollowUpTemplate(
+          typeof payload.subject === "string"
+            ? payload.subject
+            : "{{owner_name}} <> {{lead_name}} | Avtive Intro",
+          { ownerName, leadName, leadEmail }
+        );
+        const body = renderFollowUpTemplate(
+          typeof payload.body === "string" ? payload.body : "",
+          { ownerName, leadName, leadEmail }
+        );
+
+        const result = await sendTransactionalEmail({
+          to: toList,
+          cc: ccList,
+          subject,
+          text: body,
+        });
+
+        if (result.ok) {
+          await admin
+            .from("scheduled_jobs")
+            .update({
+              status: "sent",
+              last_error: null,
+              processed_at: processedAt,
+            })
+            .eq("id", job.id);
+
+          if (job.connection_id) {
+            await admin
+              .from("connections")
+              .update({ follow_up_status: "sent" })
+              .eq("id", job.connection_id);
+          }
+          summary.sent += 1;
+        } else {
+          const nextStatus = result.unconfigured
+            ? "provider_unconfigured"
+            : "failed";
+          await admin
+            .from("scheduled_jobs")
+            .update({
+              status: nextStatus,
+              last_error: result.error,
+              processed_at: processedAt,
+            })
+            .eq("id", job.id);
+
+          if (job.connection_id) {
+            await admin
+              .from("connections")
+              .update({ follow_up_status: "failed" })
+              .eq("id", job.connection_id);
+          }
+
+          if (result.unconfigured) {
+            summary.providerUnconfigured += 1;
+          } else {
+            summary.failed += 1;
+          }
+        }
+        continue;
+      }
+
+      if (job.job_type === "follow_up_message") {
+        const ownerName =
+          typeof payload.owner_name === "string" ? payload.owner_name : "Avtive Member";
+        const leadName =
+          typeof payload.lead_name === "string" ? payload.lead_name : "New Connection";
+        const leadPhone =
+          typeof payload.lead_phone === "string" ? payload.lead_phone : null;
+        const leadEmail =
+          typeof payload.lead_email === "string" ? payload.lead_email : "";
+        const rawPlatform =
+          typeof payload.platform === "string" ? payload.platform : "whatsapp";
+        const platform: FollowUpPlatform =
+          rawPlatform === "sms" || rawPlatform === "linkedin"
+            ? rawPlatform
+            : "whatsapp";
+
+        const text = renderFollowUpTemplate(
+          typeof payload.body === "string" ? payload.body : "",
+          { ownerName, leadName, leadEmail }
+        );
+
+        const result = await sendFollowUpMessage({
+          platform,
+          toPhone: leadPhone,
+          text,
+        });
+
+        if (result.ok) {
+          await admin
+            .from("scheduled_jobs")
+            .update({
+              status: "sent",
+              last_error: null,
+              processed_at: processedAt,
+            })
+            .eq("id", job.id);
+          if (job.connection_id) {
+            await admin
+              .from("connections")
+              .update({ follow_up_status: "sent" })
+              .eq("id", job.connection_id);
+          }
+          summary.sent += 1;
+        } else {
+          const nextStatus = result.unconfigured
+            ? "provider_unconfigured"
+            : "failed";
+          await admin
+            .from("scheduled_jobs")
+            .update({
+              status: nextStatus,
+              last_error: result.error,
+              processed_at: processedAt,
+            })
+            .eq("id", job.id);
+          if (job.connection_id) {
+            await admin
+              .from("connections")
+              .update({ follow_up_status: "failed" })
+              .eq("id", job.connection_id);
+          }
+          if (result.unconfigured) {
+            summary.providerUnconfigured += 1;
+          } else {
+            summary.failed += 1;
+          }
+        }
+        continue;
+      }
+
+      if (
+        job.job_type === "personal_reminder" ||
+        job.job_type === "pending_connection_reminder"
+      ) {
+        const personName =
+          typeof payload.person_name === "string" ? payload.person_name : "Contact";
+        const title =
+          job.job_type === "personal_reminder"
+            ? `Meeting reminder: ${personName}`
+            : `Pending connection reminder: ${personName}`;
+        const body =
+          job.job_type === "personal_reminder"
+            ? `Scheduled reminder for your meeting with ${personName}.`
+            : `Your connection with ${personName} is still pending. Open Connection History to follow up.`;
+
+        await admin.from("notifications").insert({
+          user_id: job.user_id,
+          type: job.job_type,
+          title,
+          body,
+          connection_id: job.connection_id,
+        });
+
+        if (job.reminder_id) {
+          await admin
+            .from("reminders")
+            .update({ status: "sent", error_message: null })
+            .eq("id", job.reminder_id);
+        }
+
+        await admin
+          .from("scheduled_jobs")
+          .update({
+            status: "sent",
+            last_error: null,
+            processed_at: processedAt,
+          })
+          .eq("id", job.id);
+
+        summary.sent += 1;
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Unhandled scheduled job error.";
+      await admin
+        .from("scheduled_jobs")
+        .update({
+          status: "failed",
+          last_error: message,
+          processed_at: processedAt,
+        })
+        .eq("id", job.id);
+      if (job.reminder_id) {
+        await admin
+          .from("reminders")
+          .update({ status: "failed", error_message: message })
+          .eq("id", job.reminder_id);
+      }
+      summary.failed += 1;
+    }
+  }
+
+  return NextResponse.json(
+    {
+      ok: true,
+      processedAt: nowIso,
+      summary,
+    },
+    { status: 200 }
+  );
+}
+
+export async function POST(request: NextRequest) {
+  return handleCronDispatch(request);
+}
+
+export async function GET(request: NextRequest) {
+  return handleCronDispatch(request);
+}

@@ -1,0 +1,586 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { ChevronDown, Clock, Info, Plus, X } from "lucide-react";
+import type { UserProfileBundle } from "@/features/profile/profile.types";
+import {
+  cancelScheduledJobAction,
+  saveFollowUpEmailAction,
+} from "../leads.actions";
+import {
+  FOLLOW_UP_TEMPLATE_TOKENS,
+  formatDelayClock,
+  renderFollowUpTemplate,
+  splitDelayMinutes,
+  type FollowUpConfig,
+  type ProviderAvailability,
+  type ScheduledJobSummary,
+} from "../leads.types";
+import { LeadsWorkspaceShell } from "./LeadsWorkspaceShell";
+
+type FollowUpEmailSectionProps = {
+  profile: UserProfileBundle;
+  publicProfileUrl: string;
+  initialConfig: FollowUpConfig;
+  scheduledJobs: ScheduledJobSummary[];
+  tablesReady: boolean;
+  providers: ProviderAvailability;
+};
+
+const JOB_STATUS_STYLES: Record<string, { label: string; className: string }> = {
+  pending: {
+    label: "Scheduled",
+    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  processing: {
+    label: "Sending",
+    className: "bg-blue-50 text-blue-700 border-blue-200",
+  },
+  sent: {
+    label: "Sent",
+    className: "bg-emerald-100 text-emerald-800 border-emerald-200",
+  },
+  provider_unconfigured: {
+    label: "Awaiting Provider",
+    className: "bg-amber-50 text-amber-800 border-amber-200",
+  },
+  failed: {
+    label: "Failed",
+    className: "bg-red-50 text-red-700 border-red-200",
+  },
+  cancelled: {
+    label: "Cancelled",
+    className: "bg-gray-100 text-gray-600 border-gray-200",
+  },
+};
+
+function formatScheduledTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/**
+ * Follow Up Email editor & live preview matching Avtive.pdf Page 53.
+ */
+export function FollowUpEmailSection({
+  profile,
+  publicProfileUrl,
+  initialConfig,
+  scheduledJobs: initialJobs,
+  tablesReady,
+  providers,
+}: FollowUpEmailSectionProps) {
+  const [saved, setSaved] = useState(initialConfig);
+  const [enabled, setEnabled] = useState(initialConfig.emailEnabled);
+  const [emailTo, setEmailTo] = useState(initialConfig.emailTo);
+  const [emailCc, setEmailCc] = useState(initialConfig.emailCc);
+  const [subject, setSubject] = useState(initialConfig.emailSubject);
+  const [body, setBody] = useState(initialConfig.emailBody);
+  const [delayMinutes, setDelayMinutes] = useState(
+    initialConfig.emailDelayMinutes
+  );
+  const [extraFields, setExtraFields] = useState<string[]>(
+    initialConfig.emailExtraFields
+  );
+  const [delayOpen, setDelayOpen] = useState(true);
+  const [tokenPickerOpen, setTokenPickerOpen] = useState(false);
+  const [scheduledOpen, setScheduledOpen] = useState(true);
+  const [jobs, setJobs] = useState(
+    initialJobs.filter((job) => job.jobType === "follow_up_email")
+  );
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  const { hours, minutes } = splitDelayMinutes(delayMinutes);
+
+  const handleHoursChange = (nextHours: number) => {
+    const safeHours = Math.max(0, Math.min(720, Number.isNaN(nextHours) ? 0 : nextHours));
+    setDelayMinutes(Math.min(43200, safeHours * 60 + minutes));
+  };
+
+  const handleMinutesChange = (nextMins: number) => {
+    const safeMins = Math.max(0, Math.min(59, Number.isNaN(nextMins) ? 0 : nextMins));
+    setDelayMinutes(Math.min(43200, hours * 60 + safeMins));
+  };
+
+  const insertToken = (token: string) => {
+    const addition = body.endsWith(" ") || !body ? token : ` ${token}`;
+    if (body.length + addition.length <= 200) {
+      setBody((prev) => `${prev}${addition}`);
+      if (!extraFields.includes(token)) {
+        setExtraFields((prev) => [...prev, token]);
+      }
+    }
+    setTokenPickerOpen(false);
+  };
+
+  const handleDiscard = () => {
+    setEnabled(saved.emailEnabled);
+    setEmailTo(saved.emailTo);
+    setEmailCc(saved.emailCc);
+    setSubject(saved.emailSubject);
+    setBody(saved.emailBody);
+    setDelayMinutes(saved.emailDelayMinutes);
+    setExtraFields(saved.emailExtraFields);
+    setFeedback(null);
+  };
+
+  const handleSave = () => {
+    setFeedback(null);
+    startTransition(async () => {
+      const result = await saveFollowUpEmailAction({
+        emailEnabled: enabled,
+        emailTo: emailTo.trim(),
+        emailCc: emailCc.trim(),
+        emailSubject: subject.trim(),
+        emailBody: body,
+        emailDelayMinutes: delayMinutes,
+        emailExtraFields: extraFields,
+      });
+
+      if (result.ok) {
+        setSaved((prev) => ({
+          ...prev,
+          emailEnabled: enabled,
+          emailTo: emailTo.trim(),
+          emailCc: emailCc.trim(),
+          emailSubject: subject.trim(),
+          emailBody: body,
+          emailDelayMinutes: delayMinutes,
+          emailExtraFields: extraFields,
+        }));
+        setFeedback({ type: "success", text: result.message });
+      } else {
+        setFeedback({ type: "error", text: result.message });
+      }
+    });
+  };
+
+  const handleCancelJob = (jobId: string) => {
+    startTransition(async () => {
+      const result = await cancelScheduledJobAction(jobId);
+      if (result.ok) {
+        setJobs((prev) =>
+          prev.map((job) =>
+            job.id === jobId ? { ...job, status: "cancelled" } : job
+          )
+        );
+      }
+    });
+  };
+
+  const templateVars = {
+    ownerName: profile.card.name,
+    leadName: "New Connection",
+    leadEmail: "connection@example.com",
+    ownerTitle: profile.card.title,
+    profileUrl: publicProfileUrl,
+  };
+
+  const renderedSubject = renderFollowUpTemplate(
+    subject || "{{owner_name}} <> {{lead_name}}",
+    templateVars
+  );
+  const renderedBody = renderFollowUpTemplate(
+    body || "Hi {{owner_name}} and {{lead_name}}, You both connected via Avtive.",
+    templateVars
+  );
+
+  const previewSlot = (
+    <>
+      <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs">
+        <div className="border-b border-gray-100 pb-3">
+          <p className="text-[11px] font-medium text-gray-400">From</p>
+          <p className="mt-1 text-sm font-semibold tracking-wide text-gray-900 uppercase">
+            {profile.card.name}
+          </p>
+        </div>
+
+        <div className="border-b border-gray-100 py-3">
+          <p className="text-[11px] font-medium text-gray-400">Subject</p>
+          <p className="mt-1 text-sm font-semibold text-gray-900">
+            {renderedSubject}
+          </p>
+        </div>
+
+        <div className="pt-3.5">
+          <p className="text-[11px] font-medium text-gray-400">Message</p>
+          <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-gray-800">
+            {renderedBody}
+          </p>
+
+          <div className="mt-5">
+            <span className="inline-flex h-9 items-center justify-center rounded-lg bg-[#335CFF] px-4 text-xs font-medium text-white">
+              Send Email
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Scheduled Follow Up Email Card (PDF Page 53 bottom-right) */}
+      <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setScheduledOpen((prev) => !prev)}
+          className="flex w-full items-center justify-between text-left"
+        >
+          <span className="text-sm font-semibold text-gray-900">
+            Scheduled Follow Up Email
+          </span>
+          <ChevronDown
+            className={`size-4 text-gray-400 transition-transform ${
+              scheduledOpen ? "rotate-180" : ""
+            }`}
+          />
+        </button>
+
+        {scheduledOpen ? (
+          <div className="mt-3 space-y-2">
+            {jobs.length === 0 ? (
+              <p className="rounded-lg bg-[#F9FAFB] px-3 py-2.5 text-xs text-gray-500">
+                No follow-up emails scheduled yet. Captured leads with email
+                addresses will queue here automatically.
+              </p>
+            ) : (
+              jobs.slice(0, 5).map((job) => {
+                const badge =
+                  JOB_STATUS_STYLES[job.status] ?? JOB_STATUS_STYLES.pending;
+                return (
+                  <div
+                    key={job.id}
+                    className="rounded-lg border border-emerald-100 bg-emerald-50/70 px-3 py-2 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5 font-medium text-emerald-900">
+                        <Clock className="size-3.5 shrink-0 text-emerald-600" />
+                        <span className="truncate">{job.recipientLabel}</span>
+                      </div>
+                      <span className="shrink-0 font-medium text-emerald-800">
+                        {formatScheduledTime(job.scheduledFor)}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                      <span
+                        className={`inline-flex rounded border px-1.5 py-0.5 text-[10px] font-medium ${badge.className}`}
+                      >
+                        {badge.label}
+                      </span>
+                      {job.status === "pending" ? (
+                        <button
+                          type="button"
+                          onClick={() => handleCancelJob(job.id)}
+                          disabled={isPending}
+                          className="text-[11px] font-medium text-gray-500 hover:text-red-600"
+                        >
+                          Cancel
+                        </button>
+                      ) : null}
+                    </div>
+                    {job.lastError ? (
+                      <p className="mt-1 text-[11px] text-amber-800">
+                        {job.lastError}
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+
+  return (
+    <LeadsWorkspaceShell
+      activeSection="follow-up-email"
+      profile={profile}
+      tablesReady={tablesReady}
+      previewSlot={previewSlot}
+    >
+      <div className="space-y-5">
+        <div className="flex items-start gap-3 border-b border-gray-100 pb-4">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={enabled}
+            aria-label="Enable Follow Up Email"
+            onClick={() => setEnabled((prev) => !prev)}
+            className={`mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+              enabled ? "bg-[#335CFF]" : "bg-gray-300"
+            }`}
+          >
+            <span
+              className={`size-4 rounded-full bg-white shadow-xs transition-transform ${
+                enabled ? "translate-x-4" : "translate-x-0"
+              }`}
+            />
+          </button>
+          <div>
+            <h1 className="text-sm font-semibold text-gray-900">
+              Follow Up Email
+            </h1>
+            <p className="mt-0.5 text-xs leading-relaxed text-gray-500">
+              When enabled, a follow-up email is scheduled automatically after a
+              new lead connects. Edit the message and timing below.
+            </p>
+          </div>
+        </div>
+
+        {!providers.emailConfigured ? (
+          <div className="flex items-start gap-2.5 rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-2.5 text-xs text-blue-900">
+            <Info className="mt-0.5 size-4 shrink-0 text-[#335CFF]" />
+            <p>
+              <strong>Email provider awaiting credentials:</strong> Follow-up
+              emails are saved and scheduled persistently, while real dispatch
+              requires <code>RESEND_API_KEY</code>, <code>EMAIL_FROM</code>, and{" "}
+              <code>CRON_SECRET</code>. Delivery is never simulated.
+            </p>
+          </div>
+        ) : null}
+
+        {/* To */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="email-to"
+            className="text-xs font-medium text-gray-700"
+          >
+            To <span className="text-[#335CFF]">*</span>
+          </label>
+          <input
+            id="email-to"
+            type="text"
+            maxLength={160}
+            value={emailTo}
+            onChange={(event) => setEmailTo(event.target.value)}
+            placeholder="{{lead_email}}"
+            className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+          />
+        </div>
+
+        {/* CC Recipients */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="email-cc"
+            className="text-xs font-medium text-gray-700"
+          >
+            Cc Recipients
+          </label>
+          <input
+            id="email-cc"
+            type="text"
+            maxLength={320}
+            value={emailCc}
+            onChange={(event) => setEmailCc(event.target.value)}
+            placeholder="name@example.com"
+            className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+          />
+        </div>
+
+        {/* Subject */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="email-subject"
+            className="text-xs font-medium text-gray-700"
+          >
+            Subject <span className="text-[#335CFF]">*</span>
+          </label>
+          <input
+            id="email-subject"
+            type="text"
+            maxLength={160}
+            value={subject}
+            onChange={(event) => setSubject(event.target.value)}
+            placeholder="{{owner_name}} <> {{lead_name}} | Avtive"
+            className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+          />
+        </div>
+
+        {/* Message Body */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="email-body"
+            className="text-xs font-medium text-gray-700"
+          >
+            Message
+          </label>
+          <div className="relative">
+            <textarea
+              id="email-body"
+              rows={4}
+              maxLength={200}
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+              placeholder="Write your message"
+              className="w-full resize-none rounded-lg border border-gray-200 bg-white px-3 py-2.5 pb-6 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+            />
+            <span className="pointer-events-none absolute right-3 bottom-2 text-[11px] text-gray-400">
+              {body.length}/200
+            </span>
+          </div>
+        </div>
+
+        {/* Schedule Follow Up Delay */}
+        <div className="rounded-xl border border-gray-200 p-3.5">
+          <button
+            type="button"
+            onClick={() => setDelayOpen((prev) => !prev)}
+            className="flex w-full items-center justify-between text-left"
+          >
+            <div>
+              <p className="text-xs font-semibold text-gray-900">
+                Schedule Follow Up Delay
+              </p>
+              <p className="text-[11px] text-gray-500">
+                Delay after a new lead submits contact info
+              </p>
+            </div>
+            <ChevronDown
+              className={`size-4 text-gray-400 transition-transform ${
+                delayOpen ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+
+          {delayOpen ? (
+            <div className="mt-3 space-y-2.5">
+              <div className="flex items-center justify-between rounded-lg bg-[#F9FAFB] px-3 py-2 text-xs text-gray-600">
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="size-3.5 text-gray-400" />
+                  <span>Hours : Minutes</span>
+                </span>
+                <span className="font-mono font-semibold text-gray-800">
+                  {formatDelayClock(delayMinutes)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label
+                    htmlFor="email-delay-hours"
+                    className="text-[11px] text-gray-500"
+                  >
+                    Hours
+                  </label>
+                  <input
+                    id="email-delay-hours"
+                    type="number"
+                    min={0}
+                    max={720}
+                    value={hours}
+                    onChange={(event) =>
+                      handleHoursChange(Number(event.target.value))
+                    }
+                    className="mt-1 h-9 w-full rounded-lg border border-gray-200 px-2.5 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="email-delay-minutes"
+                    className="text-[11px] text-gray-500"
+                  >
+                    Minutes
+                  </label>
+                  <input
+                    id="email-delay-minutes"
+                    type="number"
+                    min={0}
+                    max={59}
+                    value={minutes}
+                    onChange={(event) =>
+                      handleMinutesChange(Number(event.target.value))
+                    }
+                    className="mt-1 h-9 w-full rounded-lg border border-gray-200 px-2.5 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        {/* + Add Field */}
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={() => setTokenPickerOpen((prev) => !prev)}
+            className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#EEF2FF] text-xs font-semibold text-[#335CFF] transition-colors hover:bg-[#E0E7FF]"
+          >
+            <Plus className="size-3.5" />
+            <span>Add Field</span>
+          </button>
+
+          {tokenPickerOpen ? (
+            <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-xs">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-xs font-medium text-gray-700">
+                  Insert dynamic lead field
+                </p>
+                <button
+                  type="button"
+                  aria-label="Close field picker"
+                  onClick={() => setTokenPickerOpen(false)}
+                  className="text-gray-400 hover:text-gray-700"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {FOLLOW_UP_TEMPLATE_TOKENS.map((item) => (
+                  <button
+                    key={item.token}
+                    type="button"
+                    onClick={() => insertToken(item.token)}
+                    className="rounded-md border border-blue-200 bg-blue-50/70 px-2.5 py-1 text-xs font-medium text-[#335CFF] hover:bg-blue-100"
+                  >
+                    + {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        {feedback ? (
+          <div
+            role="status"
+            className={`rounded-lg border px-3 py-2 text-xs ${
+              feedback.type === "success"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : "border-red-200 bg-red-50 text-red-700"
+            }`}
+          >
+            {feedback.text}
+          </div>
+        ) : null}
+
+        <div className="grid grid-cols-2 gap-3 pt-1">
+          <button
+            type="button"
+            onClick={handleDiscard}
+            disabled={isPending}
+            className="inline-flex h-10 items-center justify-center rounded-lg border border-gray-200 bg-white text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={isPending}
+            className="inline-flex h-10 items-center justify-center rounded-lg bg-[#335CFF] text-sm font-medium text-white transition-colors hover:bg-[#294EE0] disabled:opacity-60"
+          >
+            {isPending ? "Updating..." : "Update"}
+          </button>
+        </div>
+      </div>
+    </LeadsWorkspaceShell>
+  );
+}

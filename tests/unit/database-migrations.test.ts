@@ -107,4 +107,122 @@ describe("Versioned SQL migrations & RLS policies", () => {
     expect(sql).toContain('create policy "resumes_update_own"');
     expect(sql).toContain('create policy "resumes_delete_own"');
   });
+
+  it("defines Stage 2 server-managed entitlements, trigger enforcement, public card RPC, and safe media buckets", () => {
+    const stage2Sql = fs.readFileSync(
+      path.join(
+        ROOT,
+        "supabase",
+        "migrations",
+        "20261210083524_individual_profile_and_entitlements.sql"
+      ),
+      "utf8"
+    );
+    const mediaSql = fs.readFileSync(
+      path.join(
+        ROOT,
+        "supabase",
+        "migrations",
+        "20261210083722_individual_media_storage.sql"
+      ),
+      "utf8"
+    );
+
+    // Server-controlled entitlements: read-only for authenticated users, no client writes
+    expect(stage2Sql).toContain("create table if not exists public.user_entitlements");
+    expect(stage2Sql).toContain("revoke all on public.user_entitlements from public, anon, authenticated;");
+    expect(stage2Sql).toContain("grant select on public.user_entitlements to authenticated;");
+    expect(stage2Sql).not.toMatch(/grant\s+(?:insert|update|delete).*on public\.user_entitlements to authenticated/i);
+
+    // DB trigger enforces subscription locks even on direct PostgREST writes
+    expect(stage2Sql).toContain("create or replace function public.enforce_subscription_entitlement()");
+    expect(stage2Sql).toContain("create trigger enforce_user_settings_entitlement");
+    expect(stage2Sql).toContain("using errcode = '42501'");
+
+    // Column-allowlisted public card RPC requires is_public = true
+    expect(stage2Sql).toContain("create or replace function public.get_public_card(p_slug text)");
+    expect(stage2Sql).toContain("where p.is_public = true");
+
+    // Media buckets disallow SVG (XSS prevention) and enforce user folder isolation
+    expect(mediaSql).toContain("'profile-media'");
+    expect(mediaSql).toContain("5242880");
+    expect(mediaSql).not.toContain("image/svg+xml");
+    expect(mediaSql).toContain('create policy "profile_media_insert_own"');
+    expect(mediaSql).toContain('create policy "profile_media_update_own"');
+    expect(mediaSql).toContain('create policy "profile_media_delete_own"');
+    expect(mediaSql).toContain("'card-scans'");
+    expect(mediaSql).toContain('create policy "card_scans_select_own"');
+  });
+
+  it("defines Stage 3 sharing_configs table with strict constraints and user-owned RLS", () => {
+    const sharingSql = fs.readFileSync(
+      path.join(
+        ROOT,
+        "supabase",
+        "migrations",
+        "20261210091749_individual_sharing_configs.sql"
+      ),
+      "utf8"
+    );
+
+    expect(sharingSql).toContain("create table if not exists public.sharing_configs");
+    expect(sharingSql).toContain("alter table public.sharing_configs enable row level security;");
+    expect(sharingSql).toContain("revoke all on public.sharing_configs from public, anon;");
+    expect(sharingSql).toContain("check (qr_style in ('square', 'rounded', 'circle'))");
+    expect(sharingSql).toContain("check (badge_type in ('badge', 'name_tag', 'square'))");
+    expect(sharingSql).toContain('create policy "sharing_configs_select_own"');
+    expect(sharingSql).toContain('create policy "sharing_configs_insert_own"');
+    expect(sharingSql).toContain('create policy "sharing_configs_update_own"');
+    expect(sharingSql).toContain('create policy "sharing_configs_delete_own"');
+  });
+
+  it("defines Stage 4 connections, lead capture, follow-ups, scheduler, rate-limit, triggers, and RPCs with strict RLS", () => {
+    const stage4Sql = fs.readFileSync(
+      path.join(
+        ROOT,
+        "supabase",
+        "migrations",
+        "20261210093507_individual_leads_connections_scheduler.sql"
+      ),
+      "utf8"
+    );
+
+    const userOwnedTables = [
+      "connections",
+      "lead_capture_configs",
+      "lead_submissions",
+      "follow_up_configs",
+      "reminders",
+      "scheduled_jobs",
+      "notifications",
+    ];
+
+    for (const table of userOwnedTables) {
+      expect(stage4Sql).toContain(`create table if not exists public.${table}`);
+      expect(stage4Sql).toContain(`alter table public.${table} enable row level security;`);
+      expect(stage4Sql).toContain(`revoke all on public.${table} from public, anon;`);
+      expect(stage4Sql).toContain(`create policy "${table}_select_own"`);
+      expect(stage4Sql).toContain(`create policy "${table}_insert_own"`);
+      expect(stage4Sql).toContain(`create policy "${table}_update_own"`);
+      expect(stage4Sql).toContain(`create policy "${table}_delete_own"`);
+    }
+
+    // Rate-limit table has ZERO grants to public, anon, or authenticated
+    expect(stage4Sql).toContain("create table if not exists public.public_rate_limits");
+    expect(stage4Sql).toContain("alter table public.public_rate_limits enable row level security;");
+    expect(stage4Sql).toContain("revoke all on public.public_rate_limits from public, anon, authenticated;");
+
+    // Offline deduplication and pending reminder deduplication constraints
+    expect(stage4Sql).toContain("unique (owner_user_id, client_submission_id)");
+    expect(stage4Sql).toContain("idx_reminders_unique_active_pending_conn");
+    expect(stage4Sql).toContain("idempotency_key text not null unique");
+
+    // Lifecycle triggers and SECURITY DEFINER RPCs
+    expect(stage4Sql).toContain("create or replace function public.cancel_jobs_on_connection_change()");
+    expect(stage4Sql).toContain("create or replace function public.cancel_jobs_on_lead_opt_out()");
+    expect(stage4Sql).toContain("create or replace function public.submit_public_lead(");
+    expect(stage4Sql).toContain("create or replace function public.respond_to_connection(");
+    expect(stage4Sql).toContain("create or replace function public.get_connection_invite_summary(");
+    expect(stage4Sql).toContain("'lead_capture', jsonb_build_object(");
+  });
 });

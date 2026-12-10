@@ -1,0 +1,412 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import type { Json } from "@/types/database.types";
+import {
+  connectionStatusUpdateSchema,
+  followUpEmailSchema,
+  followUpMessageSchema,
+  leadCaptureConfigSchema,
+  type FollowUpEmailInput,
+  type FollowUpMessageInput,
+  type LeadCaptureConfigInput,
+} from "./leads.schemas";
+
+export type LeadsActionResult = {
+  ok: boolean;
+  message: string;
+  fieldErrors?: Record<string, string[]>;
+};
+
+function formatSchemaMissingNotice(error: { code?: string; message?: string }): string | null {
+  if (
+    error.code === "PGRST205" ||
+    error.code === "42P01" ||
+    error.message?.includes("schema cache")
+  ) {
+    return "Stage 4 SQL migration (20261210093507_individual_leads_connections_scheduler.sql) has not been pushed to Supabase yet.";
+  }
+  return null;
+}
+
+/**
+ * Persists Lead Capture form settings (PDF Pages 30, 44, 48).
+ */
+export async function saveLeadCaptureConfigAction(
+  input: LeadCaptureConfigInput
+): Promise<LeadsActionResult> {
+  const parsed = leadCaptureConfigSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message:
+        parsed.error.issues[0]?.message ?? "Please review the Lead Capture form settings.",
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, message: "Your session has expired. Please sign in again." };
+  }
+
+  const normalizedFields = parsed.data.fields.map((field, index) => ({
+    ...field,
+    order: index,
+  }));
+
+  const { error } = await supabase.from("lead_capture_configs").upsert(
+    {
+      user_id: user.id,
+      enabled: parsed.data.enabled,
+      header_text: parsed.data.headerText,
+      disclaimer_text: parsed.data.disclaimerText,
+      button_text: parsed.data.buttonText,
+      fields: normalizedFields as unknown as Json,
+    },
+    { onConflict: "user_id" }
+  );
+
+  if (error) {
+    return {
+      ok: false,
+      message: formatSchemaMissingNotice(error) ?? error.message,
+    };
+  }
+
+  revalidatePath("/leads/capture");
+  return { ok: true, message: "Lead capture form settings saved." };
+}
+
+/**
+ * Persists Follow Up Message configuration (PDF Page 16).
+ */
+export async function saveFollowUpMessageAction(
+  input: FollowUpMessageInput
+): Promise<LeadsActionResult> {
+  const parsed = followUpMessageSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message:
+        parsed.error.issues[0]?.message ??
+        "Please review your Follow Up Message fields.",
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, message: "Your session has expired. Please sign in again." };
+  }
+
+  const { error } = await supabase.from("follow_up_configs").upsert(
+    {
+      user_id: user.id,
+      message_enabled: parsed.data.messageEnabled,
+      message_platform: parsed.data.messagePlatform,
+      message_from_header: parsed.data.messageFromHeader,
+      message_body: parsed.data.messageBody,
+      message_cta: parsed.data.messageCta,
+      message_delay_minutes: parsed.data.messageDelayMinutes,
+      message_extra_fields: parsed.data.messageExtraFields as unknown as Json,
+    },
+    { onConflict: "user_id" }
+  );
+
+  if (error) {
+    return {
+      ok: false,
+      message: formatSchemaMissingNotice(error) ?? error.message,
+    };
+  }
+
+  revalidatePath("/leads/follow-up");
+  return { ok: true, message: "Follow-up message configuration saved." };
+}
+
+/**
+ * Persists Follow Up Email configuration (PDF Page 53).
+ */
+export async function saveFollowUpEmailAction(
+  input: FollowUpEmailInput
+): Promise<LeadsActionResult> {
+  const parsed = followUpEmailSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message:
+        parsed.error.issues[0]?.message ??
+        "Please review your Follow Up Email fields.",
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, message: "Your session has expired. Please sign in again." };
+  }
+
+  const { error } = await supabase.from("follow_up_configs").upsert(
+    {
+      user_id: user.id,
+      email_enabled: parsed.data.emailEnabled,
+      email_to: parsed.data.emailTo,
+      email_cc: parsed.data.emailCc,
+      email_subject: parsed.data.emailSubject,
+      email_body: parsed.data.emailBody,
+      email_delay_minutes: parsed.data.emailDelayMinutes,
+      email_extra_fields: parsed.data.emailExtraFields as unknown as Json,
+    },
+    { onConflict: "user_id" }
+  );
+
+  if (error) {
+    return {
+      ok: false,
+      message: formatSchemaMissingNotice(error) ?? error.message,
+    };
+  }
+
+  revalidatePath("/leads/follow-up-email");
+  return { ok: true, message: "Follow-up email configuration saved." };
+}
+
+/**
+ * Updates an authenticated owner's connection status (`pending` | `accepted` | `rejected`).
+ */
+export async function updateConnectionStatusAction(input: {
+  connectionId: string;
+  status: "pending" | "accepted" | "rejected";
+}): Promise<LeadsActionResult> {
+  const parsed = connectionStatusUpdateSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: parsed.error.issues[0]?.message ?? "Invalid connection update.",
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, message: "Your session has expired. Please sign in again." };
+  }
+
+  const { error } = await supabase
+    .from("connections")
+    .update({
+      status: parsed.data.status,
+      responded_at:
+        parsed.data.status === "pending" ? null : new Date().toISOString(),
+    })
+    .eq("id", parsed.data.connectionId)
+    .eq("user_id", user.id);
+
+  if (error) {
+    return {
+      ok: false,
+      message: formatSchemaMissingNotice(error) ?? error.message,
+    };
+  }
+
+  revalidatePath("/dashboard");
+  return {
+    ok: true,
+    message: `Connection marked as ${parsed.data.status}.`,
+  };
+}
+
+/**
+ * Schedules (or deduplicates) a persistent pending-connection reminder in `reminders` + `scheduled_jobs`.
+ */
+export async function schedulePendingReminderAction(input: {
+  connectionId: string;
+  delayMinutes?: number;
+}): Promise<LeadsActionResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, message: "Your session has expired. Please sign in again." };
+  }
+
+  const { data: connection, error: connErr } = await supabase
+    .from("connections")
+    .select("id, contact_name, status")
+    .eq("id", input.connectionId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (connErr) {
+    return {
+      ok: false,
+      message: formatSchemaMissingNotice(connErr) ?? connErr.message,
+    };
+  }
+
+  if (!connection) {
+    return { ok: false, message: "Connection record was not found." };
+  }
+
+  if (connection.status !== "pending") {
+    return {
+      ok: false,
+      message: "Reminders can only be scheduled for pending connections.",
+    };
+  }
+
+  const { data: settings } = await supabase
+    .from("user_settings")
+    .select("pending_connection_reminder_delay_minutes")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  const delayMinutes = Math.max(
+    5,
+    Math.min(
+      10080,
+      input.delayMinutes ?? settings?.pending_connection_reminder_delay_minutes ?? 30
+    )
+  );
+  const remindAt = new Date(Date.now() + delayMinutes * 60 * 1000).toISOString();
+
+  const { data: existingReminder } = await supabase
+    .from("reminders")
+    .select("id")
+    .eq("user_id", user.id)
+    .eq("connection_id", connection.id)
+    .eq("reminder_type", "pending_connection")
+    .eq("status", "scheduled")
+    .maybeSingle();
+
+  if (existingReminder) {
+    await supabase
+      .from("reminders")
+      .update({ remind_at: remindAt })
+      .eq("id", existingReminder.id)
+      .eq("user_id", user.id);
+
+    await supabase
+      .from("scheduled_jobs")
+      .update({ scheduled_for: remindAt })
+      .eq("reminder_id", existingReminder.id)
+      .eq("user_id", user.id)
+      .eq("status", "pending");
+
+    revalidatePath("/dashboard");
+    return {
+      ok: true,
+      message: `Updated pending reminder for ${connection.contact_name} (+${delayMinutes} min).`,
+    };
+  }
+
+  const { data: insertedReminder, error: remError } = await supabase
+    .from("reminders")
+    .insert({
+      user_id: user.id,
+      reminder_type: "pending_connection",
+      connection_id: connection.id,
+      person_name: connection.contact_name,
+      title: `Pending connection with ${connection.contact_name}`,
+      remind_at: remindAt,
+      status: "scheduled",
+    })
+    .select("id")
+    .single();
+
+  if (remError || !insertedReminder) {
+    return {
+      ok: false,
+      message: remError
+        ? formatSchemaMissingNotice(remError) ?? remError.message
+        : "Could not schedule reminder.",
+    };
+  }
+
+  const { error: jobError } = await supabase.from("scheduled_jobs").upsert(
+    {
+      user_id: user.id,
+      job_type: "pending_connection_reminder",
+      connection_id: connection.id,
+      reminder_id: insertedReminder.id,
+      idempotency_key: `pending-rem:${connection.id}:${insertedReminder.id}`,
+      scheduled_for: remindAt,
+      status: "pending",
+      payload: {
+        person_name: connection.contact_name,
+        connection_id: connection.id,
+        reminder_id: insertedReminder.id,
+      },
+    },
+    { onConflict: "idempotency_key" }
+  );
+
+  if (jobError) {
+    return {
+      ok: false,
+      message: formatSchemaMissingNotice(jobError) ?? jobError.message,
+    };
+  }
+
+  revalidatePath("/dashboard");
+  return {
+    ok: true,
+    message: `Reminder scheduled for ${connection.contact_name} in ${delayMinutes} minutes.`,
+  };
+}
+
+/**
+ * Cancels a single pending follow-up job for the authenticated user.
+ */
+export async function cancelScheduledJobAction(
+  jobId: string
+): Promise<LeadsActionResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, message: "Your session has expired. Please sign in again." };
+  }
+
+  const { error } = await supabase
+    .from("scheduled_jobs")
+    .update({
+      status: "cancelled",
+      processed_at: new Date().toISOString(),
+    })
+    .eq("id", jobId)
+    .eq("user_id", user.id)
+    .eq("status", "pending");
+
+  if (error) {
+    return {
+      ok: false,
+      message: formatSchemaMissingNotice(error) ?? error.message,
+    };
+  }
+
+  revalidatePath("/leads/follow-up");
+  revalidatePath("/leads/follow-up-email");
+  return { ok: true, message: "Scheduled follow-up cancelled." };
+}
