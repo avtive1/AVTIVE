@@ -19,15 +19,21 @@ export type EmailSendResult =
     error: string;
   };
 
+function resolveEmailFrom(): string {
+  return (
+    process.env.EMAIL_FROM?.trim() ||
+    process.env.RESEND_FROM_EMAIL?.trim() ||
+    ""
+  );
+}
+
 /**
  * Checks whether transactional email delivery (Resend) is configured on the server.
  * Never returns true without real server-side credentials.
  */
 export function isEmailProviderConfigured(): boolean {
   if (typeof window !== "undefined") return false;
-  return Boolean(
-    process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim()
-  );
+  return Boolean(process.env.RESEND_API_KEY?.trim() && resolveEmailFrom());
 }
 
 /**
@@ -47,7 +53,7 @@ export async function sendTransactionalEmail(
   }
 
   const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.EMAIL_FROM?.trim();
+  const from = resolveEmailFrom();
 
   if (!apiKey || !from) {
     return {
