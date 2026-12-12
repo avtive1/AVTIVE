@@ -4,7 +4,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database.types";
-import { buildCardScanDedupeKey } from "./card-scanner";
+import {
+  buildCardScanDedupeKey,
+  normalizeEmail,
+  normalizeHandle,
+  normalizePhone,
+  normalizeWebsiteUrl,
+} from "./card-scanner.helpers";
 import type { LinkedPlatformId } from "./integrations.types";
 
 export type IntegrationActionResult = {
@@ -42,11 +48,12 @@ const scannedContactSchema = z.object({
     .trim()
     .max(200)
     .refine(
-      (v) => !v || /^https?:\/\//i.test(v),
-      "Website URL must start with http:// or https://"
+      (v) => !v || Boolean(normalizeWebsiteUrl(v)),
+      "Please enter a valid website URL (e.g. https://example.com)."
     )
     .optional()
     .or(z.literal("")),
+  handle: z.string().trim().max(120).optional().or(z.literal("")),
   location: z.string().trim().max(120).optional().or(z.literal("")),
   notes: z.string().trim().max(1000).optional().or(z.literal("")),
   cardScanImagePath: z.string().trim().max(300).optional().nullable(),
@@ -54,7 +61,7 @@ const scannedContactSchema = z.object({
 
 /**
  * Saves an OCR-scanned business card as a real `card_scan` connection
- * with deterministic deduplication against existing connections.
+ * with deterministic normalized deduplication against existing connections.
  */
 export async function saveScannedConnectionAction(
   input: z.infer<typeof scannedContactSchema>
@@ -79,9 +86,15 @@ export async function saveScannedConnectionAction(
   }
 
   const data = parsed.data;
+  const normalizedEmail = normalizeEmail(data.email);
+  const normalizedPhone = normalizePhone(data.phone);
+  const normalizedWebsite = normalizeWebsiteUrl(data.website);
+  const normalizedHandle = normalizeHandle(data.handle);
+
   const dedupeKey = buildCardScanDedupeKey({
-    email: data.email || null,
-    phone: data.phone || null,
+    email: normalizedEmail,
+    phone: normalizedPhone,
+    handle: normalizedHandle,
     name: data.name,
     company: data.company || null,
   });
@@ -110,28 +123,62 @@ export async function saveScannedConnectionAction(
     };
   }
 
+  const insertPayload = {
+    user_id: user.id,
+    contact_name: data.name,
+    contact_title: data.title || null,
+    contact_company: data.company || null,
+    contact_email: normalizedEmail || null,
+    contact_phone: normalizedPhone || (data.phone?.trim() || null),
+    contact_website: normalizedWebsite || null,
+    contact_handle: normalizedHandle || (data.handle?.trim() || null),
+    location: data.location || null,
+    notes: data.notes || null,
+    card_scan_image_path: data.cardScanImagePath ?? null,
+    source: "card_scan",
+    status: "pending",
+    follow_up_status: "none",
+    dedupe_key: dedupeKey,
+  };
+
   const { data: inserted, error } = await supabase
     .from("connections")
-    .insert({
-      user_id: user.id,
-      contact_name: data.name,
-      contact_title: data.title || null,
-      contact_company: data.company || null,
-      contact_email: data.email || null,
-      contact_phone: data.phone || null,
-      contact_website: data.website || null,
-      location: data.location || null,
-      notes: data.notes || null,
-      card_scan_image_path: data.cardScanImagePath ?? null,
-      source: "card_scan",
-      status: "pending",
-      follow_up_status: "none",
-      dedupe_key: dedupeKey,
-    })
+    .insert(insertPayload)
     .select("id")
     .single();
 
   if (error) {
+    const missingHandleCol =
+      (error.code === "42703" || error.code === "PGRST204") &&
+      (error.message?.includes("contact_handle") ?? false);
+
+    if (missingHandleCol && !insertPayload.contact_handle) {
+      const legacyPayload = { ...insertPayload };
+      delete (legacyPayload as { contact_handle?: string | null }).contact_handle;
+      const retry = await supabase
+        .from("connections")
+        .insert(legacyPayload)
+        .select("id")
+        .single();
+      if (!retry.error && retry.data) {
+        revalidatePath("/dashboard");
+        revalidatePath("/dashboard/scanner");
+        return {
+          ok: true,
+          id: retry.data.id,
+          message: `${data.name} saved to your connections (source: Card scan).`,
+        };
+      }
+    }
+
+    if (missingHandleCol) {
+      return {
+        ok: false,
+        message:
+          "The card-matching SQL migration adding contact_handle has not been applied to Supabase yet.",
+      };
+    }
+
     if (error.code === "23505") {
       return {
         ok: false,

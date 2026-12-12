@@ -392,6 +392,7 @@ export type Database = {
           contact_email: string | null;
           contact_phone: string | null;
           contact_website: string | null;
+          contact_handle: string | null;
           location: string | null;
           meeting_at: string;
           source: string;
@@ -414,6 +415,7 @@ export type Database = {
           contact_email?: string | null;
           contact_phone?: string | null;
           contact_website?: string | null;
+          contact_handle?: string | null;
           location?: string | null;
           meeting_at?: string;
           source: string;
@@ -436,6 +438,7 @@ export type Database = {
           contact_email?: string | null;
           contact_phone?: string | null;
           contact_website?: string | null;
+          contact_handle?: string | null;
           location?: string | null;
           meeting_at?: string;
           source?: string;
@@ -874,6 +877,14 @@ export type Database = {
         Args: {
           p_token_hash: string;
           p_decision: string;
+        };
+        Returns: Json;
+      };
+      match_public_profile_from_card: {
+        Args: {
+          p_avtive_slug?: string | null;
+          p_email?: string | null;
+          p_phone?: string | null;
         };
         Returns: Json;
       };

@@ -253,4 +253,48 @@ describe("Versioned SQL migrations & RLS policies", () => {
     expect(stage5Sql).toContain("revoke all on public.linked_account_secrets from public, anon, authenticated;");
     expect(stage5Sql).not.toMatch(/grant .* on public\.linked_account_secrets to (?:anon|authenticated|public)/i);
   });
+
+  it("defines card-scan platform matching RPC and contact_handle additively with strict privacy & anti-enumeration guards", () => {
+    const matchSql = fs.readFileSync(
+      path.join(
+        ROOT,
+        "supabase",
+        "migrations",
+        "20261212074436_card_scan_matching_and_handle.sql"
+      ),
+      "utf8"
+    );
+
+    // Additive column on existing public.connections (never creates a duplicate contacts table)
+    expect(matchSql).toContain("alter table public.connections");
+    expect(matchSql).toContain("add column if not exists contact_handle text;");
+    expect(matchSql).not.toMatch(/create table .*public\.contacts\b/i);
+
+    // Phone normalizer helper & functional matching indexes
+    expect(matchSql).toContain("create or replace function public.normalize_phone_for_match(");
+    expect(matchSql).toContain("idx_contact_information_email_lower");
+    expect(matchSql).toContain("idx_contact_information_normalized_phone");
+
+    // Narrowly scoped authenticated RPC with caller exclusion, public-only visibility, and rate limiting
+    expect(matchSql).toContain("create or replace function public.match_public_profile_from_card(");
+    expect(matchSql).toContain("security definer");
+    expect(matchSql).toContain("set search_path = ''");
+    expect(matchSql).toContain("if v_caller_id is null then");
+    expect(matchSql).toContain("public.public_rate_limits");
+    expect(matchSql).toContain("where p.is_public = true");
+    expect(matchSql).toContain("and p.id <> v_caller_id");
+    expect(matchSql).toContain(
+      "revoke all on function public.match_public_profile_from_card(text, text, text) from public, anon;"
+    );
+    expect(matchSql).toContain(
+      "grant execute on function public.match_public_profile_from_card(text, text, text) to authenticated, service_role;"
+    );
+
+    // Allowlisted public fields only: never return private email or phone in matched JSON
+    const returnBlock = matchSql.slice(matchSql.lastIndexOf("'profile', jsonb_build_object("));
+    expect(returnBlock).toContain("'usernameSlug'");
+    expect(returnBlock).toContain("'profileUrl'");
+    expect(returnBlock).not.toContain("'email'");
+    expect(returnBlock).not.toContain("'phone'");
+  });
 });

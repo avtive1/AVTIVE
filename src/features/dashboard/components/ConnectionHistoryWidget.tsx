@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import {
+  AtSign,
   BellRing,
   Calendar,
   Check,
@@ -525,6 +526,12 @@ export function ConnectionHistoryWidget({
                           <p className="flex items-center gap-1.5 truncate">
                             <Phone className="size-3 shrink-0 text-gray-400" />
                             <span>{conn.contactPhone}</span>
+                          </p>
+                        ) : null}
+                        {conn.contactHandle ? (
+                          <p className="flex items-center gap-1.5 truncate">
+                            <AtSign className="size-3 shrink-0 text-gray-400" />
+                            <span className="truncate">{conn.contactHandle}</span>
                           </p>
                         ) : null}
                       </div>

@@ -188,14 +188,30 @@ export async function getUserConnectionsAndMetrics(userId: string): Promise<{
   tablesReady: boolean;
 }> {
   const supabase = await createClient();
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("connections")
     .select(
-      "id, contact_name, contact_title, contact_company, contact_email, contact_phone, contact_website, location, meeting_at, source, status, follow_up_status, notes, responded_at, created_at"
+      "id, contact_name, contact_title, contact_company, contact_email, contact_phone, contact_website, contact_handle, location, meeting_at, source, status, follow_up_status, notes, responded_at, created_at"
     )
     .eq("user_id", userId)
     .order("meeting_at", { ascending: false })
     .limit(200);
+
+  // Graceful fallback if additive contact_handle column migration is not yet pushed
+  if (error && (error.code === "42703" || error.message?.includes("contact_handle"))) {
+    const fallback = await supabase
+      .from("connections")
+      .select(
+        "id, contact_name, contact_title, contact_company, contact_email, contact_phone, contact_website, location, meeting_at, source, status, follow_up_status, notes, responded_at, created_at"
+      )
+      .eq("user_id", userId)
+      .order("meeting_at", { ascending: false })
+      .limit(200);
+    error = fallback.error;
+    data = fallback.data
+      ? fallback.data.map((row) => ({ ...row, contact_handle: null }))
+      : null;
+  }
 
   if (error) {
     return {
@@ -230,6 +246,7 @@ export async function getUserConnectionsAndMetrics(userId: string): Promise<{
       contactEmail: row.contact_email,
       contactPhone: row.contact_phone,
       contactWebsite: row.contact_website,
+      contactHandle: row.contact_handle ?? null,
       location: row.location,
       meetingAt: row.meeting_at,
       source: row.source as ConnectionSource,
