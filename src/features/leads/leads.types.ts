@@ -66,6 +66,7 @@ export type ConnectionRecord = {
   contactEmail: string | null;
   contactPhone: string | null;
   contactWebsite: string | null;
+  contactHandle: string | null;
   location: string | null;
   meetingAt: string;
   source: ConnectionSource;
