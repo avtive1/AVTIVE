@@ -22,7 +22,15 @@ const serverAdminEnvSchema = z.object({
   secretKey: z
     .string()
     .trim()
-    .min(1, "SUPABASE_SECRET_KEY is required on the server."),
+    .min(1, "SUPABASE_SECRET_KEY is required on the server.")
+    .regex(
+      /^[A-Za-z0-9._-]+$/,
+      "SUPABASE_SECRET_KEY must be an unmasked ASCII secret or service_role key without spaces or mask characters."
+    )
+    .refine(
+      (val) => !val.startsWith("sb_publishable_"),
+      "SUPABASE_SECRET_KEY must be a server secret/service_role key, not a publishable key."
+    ),
 });
 
 const siteUrlSchema = z

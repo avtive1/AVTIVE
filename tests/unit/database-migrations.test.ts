@@ -347,15 +347,17 @@ describe("Versioned SQL migrations & RLS policies", () => {
   });
 
   it("hardens submit_public_lead, respond_to_connection, triggers, workspace escalation, and profile-media listing in forward-only QA migration", () => {
-    const hardeningSql = fs.readFileSync(
-      path.join(
-        ROOT,
-        "supabase",
-        "migrations",
-        "20261213071043_production_qa_security_hardening.sql"
-      ),
-      "utf8"
-    );
+    const hardeningSql = fs
+      .readFileSync(
+        path.join(
+          ROOT,
+          "supabase",
+          "migrations",
+          "20261213071043_production_qa_security_hardening.sql"
+        ),
+        "utf8"
+      )
+      .replace(/\r\n/g, "\n");
 
     // Priority 1: submit_public_lead & respond_to_connection & check_public_rate_limit revoked from public, anon, authenticated and granted ONLY to service_role
     expect(hardeningSql).toContain(

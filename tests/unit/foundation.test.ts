@@ -4,6 +4,7 @@ import {
   getPublicSupabaseEnv,
   getServerSupabaseAdminEnv,
   getSiteUrl,
+  isServerSupabaseAdminConfigured,
 } from "@/lib/env";
 import { AppError, toUserSafeError } from "@/lib/errors";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -45,6 +46,30 @@ describe("Stage 1 foundation: env validation", () => {
     expect(() => createAdminClient()).toThrow(
       "cannot be accessed in the browser"
     );
+  });
+
+  it("rejects masked non-ASCII, whitespace-corrupted, or publishable keys as SUPABASE_SECRET_KEY", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+
+    // Reproduces masked output from `supabase projects api-keys` without `--reveal`
+    vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_abc123\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7");
+    expect(isServerSupabaseAdminConfigured()).toBe(false);
+    expect(() => getServerSupabaseAdminEnv()).toThrow(/unmasked ASCII/i);
+
+    // Rejects accidentally configured publishable key
+    vi.stubEnv("SUPABASE_SECRET_KEY", "sb_publishable_1234567890abcdef");
+    expect(isServerSupabaseAdminConfigured()).toBe(false);
+    expect(() => getServerSupabaseAdminEnv()).toThrow(/not a publishable key/i);
+
+    // Accepts genuine unmasked modern secret and legacy JWT service_role keys
+    vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_validKey_1234567890abcdef");
+    expect(isServerSupabaseAdminConfigured()).toBe(true);
+
+    vi.stubEnv(
+      "SUPABASE_SECRET_KEY",
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig123"
+    );
+    expect(isServerSupabaseAdminConfigured()).toBe(true);
   });
 
   it("validates site URL and strips trailing slashes", () => {

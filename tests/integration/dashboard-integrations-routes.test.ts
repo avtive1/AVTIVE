@@ -57,6 +57,7 @@ import { POST as cardScanPost } from "@/app/api/dashboard/card-scan/route";
 import { POST as smartNotesPost } from "@/app/api/dashboard/smart-notes/route";
 import { POST as assistantPost } from "@/app/api/dashboard/assistant/route";
 import { GET as linkedAccountConnectGet } from "@/app/api/linked-accounts/[provider]/connect/route";
+import { resolveLocalOcrAssets } from "@/features/onboarding/resume-ocr";
 
 describe("Stage 5 Dashboard Integration API Routes", () => {
   const origGemini = process.env.GEMINI_API_KEY;
@@ -166,4 +167,36 @@ describe("Stage 5 Dashboard Integration API Routes", () => {
     expect(loc).toContain("error=provider_unconfigured");
     expect(loc).toContain("provider=linkedin");
   });
+
+  it("uploads valid PNG to private card-scans storage and runs local OCR independently of SUPABASE_SECRET_KEY", async () => {
+    expect(resolveLocalOcrAssets()).not.toBeNull();
+    authUserState.user = { id: "user-1", email: "alex@avtive.app" };
+
+    // Valid minimal 1x1 PNG (blank image — should store cleanly and return 422 OCR_EMPTY rather than 500)
+    const minimalPng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64"
+    );
+    const form = new FormData();
+    form.append("file", new File([minimalPng], "blank-card.png", { type: "image/png" }));
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await cardScanPost(
+        new NextRequest("http://localhost:3000/api/dashboard/card-scan", {
+          method: "POST",
+          body: form,
+        })
+      );
+
+      expect(storageUploadMock).toHaveBeenCalledTimes(1);
+      expect(storageUploadMock.mock.calls[0]?.[0]).toMatch(/^user-1\/\d+-blank-card\.png$/);
+      expect(res.status).toBe(422);
+      const json = await res.json();
+      expect(json.reason).toBe("OCR_EMPTY");
+      expect(json.storagePath).toMatch(/^user-1\/\d+-blank-card\.png$/);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  }, 15_000);
 });

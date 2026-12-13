@@ -5,6 +5,10 @@ import { normalizePublicLeadSource } from "@/features/leads/leads.types";
 import { isServerSupabaseAdminConfigured } from "@/lib/env";
 import { extractTrustedClientIp } from "@/lib/security/client-ip";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  classifySupabaseRpcError,
+  sanitizeDiagnosticMessage,
+} from "@/lib/supabase/rpc-diagnostics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,6 +25,9 @@ function sha256Hex(value: string): string {
  */
 export async function POST(request: NextRequest) {
   if (!isServerSupabaseAdminConfigured()) {
+    console.error("[public/leads] server admin client misconfigured", {
+      category: "missing_config",
+    });
     return NextResponse.json(
       {
         error:
@@ -63,28 +70,35 @@ export async function POST(request: NextRequest) {
 
   try {
     const admin = createAdminClient();
-    const { data: rpcResult, error } = await admin.rpc("submit_public_lead", {
-      p_slug: data.slug,
-      p_rate_key: rateKey,
-      p_source: normalizedSource,
-      p_client_submission_id: data.clientSubmissionId,
-      p_visitor_name: data.visitorName,
-      p_visitor_email: data.visitorEmail || null,
-      p_visitor_phone: data.visitorPhone || null,
-      p_location: data.location || null,
-      p_custom_fields: data.customFields,
-      p_communication_consent: data.communicationConsent,
-      p_submitted_offline_at: data.submittedOfflineAt ?? null,
-      p_response_token_hash: responseTokenHash,
-    });
+    const { data: rpcResult, error, status: rpcStatus } = await admin.rpc(
+      "submit_public_lead",
+      {
+        p_slug: data.slug,
+        p_rate_key: rateKey,
+        p_source: normalizedSource,
+        p_client_submission_id: data.clientSubmissionId,
+        p_visitor_name: data.visitorName,
+        p_visitor_email: data.visitorEmail || null,
+        p_visitor_phone: data.visitorPhone || null,
+        p_location: data.location || null,
+        p_custom_fields: data.customFields,
+        p_communication_consent: data.communicationConsent,
+        p_submitted_offline_at: data.submittedOfflineAt ?? null,
+        p_response_token_hash: responseTokenHash,
+      }
+    );
 
     if (error) {
-      if (
-        error.code === "PGRST202" ||
-        error.code === "42883" ||
-        error.code === "PGRST205" ||
-        error.code === "42P01"
-      ) {
+      const diagnosed = classifySupabaseRpcError(error, rpcStatus);
+      console.error("[public/leads] submit_public_lead rpc failed", {
+        category: diagnosed.category,
+        code: diagnosed.code,
+        upstreamStatus: diagnosed.upstreamStatus,
+        source: normalizedSource,
+        message: diagnosed.sanitizedMessage,
+      });
+
+      if (diagnosed.category === "missing_migration") {
         return NextResponse.json(
           {
             error:
@@ -93,6 +107,17 @@ export async function POST(request: NextRequest) {
           { status: 503 }
         );
       }
+
+      if (diagnosed.category === "permission_or_auth") {
+        return NextResponse.json(
+          {
+            error:
+              "Lead capture service is temporarily unavailable due to a server permission issue. Please try again later.",
+          },
+          { status: 502 }
+        );
+      }
+
       return NextResponse.json(
         { error: "Could not submit your details right now. Please try again." },
         { status: 500 }
@@ -151,7 +176,11 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
     }
-  } catch {
+  } catch (err) {
+    console.error("[public/leads] unexpected server exception", {
+      category: "unexpected_exception",
+      message: sanitizeDiagnosticMessage(err),
+    });
     return NextResponse.json(
       { error: "Unexpected error while submitting your contact details." },
       { status: 500 }
