@@ -39,8 +39,7 @@ export function QrCodePreviewCanvas({
       style,
       logoUrl,
       showDefaultLogo,
-    }).then(() => {
-      if (!active) return;
+      isCancelled: () => !active,
     });
     return () => {
       active = false;

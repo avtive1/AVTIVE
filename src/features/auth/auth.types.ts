@@ -17,4 +17,5 @@ export type AuthActionResult =
       fieldErrors?: Record<string, string>;
       formError: string;
       needsVerificationEmail?: string;
+      showRecoveryLinks?: boolean;
     };

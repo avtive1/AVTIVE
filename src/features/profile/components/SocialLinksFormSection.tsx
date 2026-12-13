@@ -2,7 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import type { ExtractedSocialLink } from "@/features/onboarding/onboarding.types";
 import { saveSocialLinksAction } from "../profile.actions";
 import { SUPPORTED_SOCIAL_PLATFORMS } from "../profile.schemas";
@@ -62,6 +64,8 @@ export function SocialLinksFormSection({
       const normalized = result.data?.links ?? nonEmpty;
       onSaved(normalized);
       setStatusMessage(result.message);
+    } catch {
+      setFormError("Network error while saving social links. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -79,10 +83,11 @@ export function SocialLinksFormSection({
 
       <div className="space-y-4">
         {links.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-gray-200 bg-[#F9FAFB] px-4 py-6 text-center text-xs text-gray-500">
-            No social links added yet. Click &ldquo;Add Social Link&rdquo; below
-            to display social icons on your digital card.
-          </div>
+          <EmptyState
+            compact
+            title="No social links added yet"
+            description='Click "Add Social Link" below to display social icons on your digital card.'
+          />
         ) : (
           links.map((row, idx) => {
             const meta =
@@ -91,7 +96,7 @@ export function SocialLinksFormSection({
 
             return (
               <div key={`${row.platform}-${idx}`} className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <select
                     aria-label={`Select platform for social link ${idx + 1}`}
                     value={row.platform}
@@ -103,7 +108,7 @@ export function SocialLinksFormSection({
                         )
                       );
                     }}
-                    className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-semibold text-gray-800 outline-none focus:border-[#335CFF]"
+                    className="max-w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-800 outline-none focus:border-[#335CFF]"
                   >
                     {SUPPORTED_SOCIAL_PLATFORMS.map((opt) => (
                       <option
@@ -131,10 +136,12 @@ export function SocialLinksFormSection({
                   </button>
                 </div>
 
-                <div className="flex items-center overflow-hidden rounded-xl border border-gray-200 bg-white focus-within:border-[#335CFF]">
-                  <span className="shrink-0 border-r border-gray-200 bg-[#F9FAFB] px-3 py-2.5 text-xs text-gray-500">
-                    {meta.domainPrefix}
-                  </span>
+                <div className="flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white focus-within:border-[#335CFF] sm:flex-row sm:items-center">
+                  {!/^https?:\/\//i.test(row.username.trim()) ? (
+                    <span className="truncate border-b border-gray-200 bg-[#F9FAFB] px-3 py-1.5 text-[11px] text-gray-500 sm:shrink-0 sm:border-r sm:border-b-0 sm:py-2.5 sm:text-xs">
+                      {meta.domainPrefix}
+                    </span>
+                  ) : null}
                   <input
                     type="text"
                     aria-label={`${meta.label} profile URL or username`}
@@ -149,7 +156,7 @@ export function SocialLinksFormSection({
                       )
                     }
                     placeholder={meta.placeholder}
-                    className="h-11 min-w-0 flex-1 px-3 text-sm text-gray-900 outline-none"
+                    className="h-11 w-full min-w-0 flex-1 px-3 text-sm text-gray-900 outline-none"
                   />
                 </div>
               </div>
@@ -160,9 +167,10 @@ export function SocialLinksFormSection({
         {availablePlatforms.length > 0 ? (
           <Button
             type="button"
-            variant="outline"
+            variant="soft"
+            size="md"
             onClick={handleAddRow}
-            className="h-10 w-full gap-1.5 rounded-xl border-blue-100 bg-[#EEF2FF] text-xs font-semibold text-[#335CFF] hover:bg-[#E0E7FF]"
+            className="w-full text-xs font-semibold"
           >
             <Plus className="size-4" />
             <span>Add Social Link</span>
@@ -171,37 +179,31 @@ export function SocialLinksFormSection({
       </div>
 
       {formError ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700"
-        >
+        <Alert variant="error" className="text-xs">
           {formError}
-        </div>
+        </Alert>
       ) : null}
 
       {statusMessage ? (
-        <div
-          role="status"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-700"
-        >
+        <Alert variant="success" className="text-xs">
           {statusMessage}
-        </div>
+        </Alert>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 border-t border-gray-100 pt-5">
+      <div className="grid grid-cols-1 gap-3 border-t border-gray-100 pt-5 min-[360px]:grid-cols-2">
         <Button
           type="button"
           variant="outline"
+          size="xl"
           disabled={saving}
           onClick={handleDiscard}
-          className="h-11 rounded-xl border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50"
         >
           Cancel
         </Button>
         <Button
           type="submit"
-          disabled={saving}
-          className="h-11 rounded-xl bg-[#335CFF] text-sm font-medium text-white hover:bg-[#294EE0]"
+          size="xl"
+          loading={saving}
         >
           {saving ? "Updating..." : "Update"}
         </Button>

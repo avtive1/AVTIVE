@@ -31,11 +31,25 @@ export function VerifyEmailForm() {
   const hasError = Boolean(errorMessage);
 
   const handleChange = (index: number, raw: string) => {
-    const digit = raw.replace(/\D/g, "").slice(-1);
+    const digits = raw.replace(/\D/g, "");
     const next = [...code];
+    setErrorMessage("");
+
+    if (digits.length > 1) {
+      // Support browser/SMS `one-time-code` autofill and multi-digit entry
+      const sliced = digits.slice(0, CODE_LENGTH - index);
+      for (let i = 0; i < sliced.length; i += 1) {
+        next[index + i] = sliced[i];
+      }
+      setCode(next);
+      const focusIdx = Math.min(index + sliced.length, CODE_LENGTH - 1);
+      inputRefs.current[focusIdx]?.focus();
+      return;
+    }
+
+    const digit = digits.slice(-1);
     next[index] = digit;
     setCode(next);
-    setErrorMessage("");
     if (digit && index < CODE_LENGTH - 1) {
       inputRefs.current[index + 1]?.focus();
     }
@@ -175,7 +189,7 @@ export function VerifyEmailForm() {
               type="text"
               inputMode="numeric"
               autoComplete={index === 0 ? "one-time-code" : "off"}
-              maxLength={1}
+              maxLength={index === 0 ? CODE_LENGTH : 1}
               aria-label={`Verification digit ${index + 1}`}
               value={digit}
               disabled={loading}

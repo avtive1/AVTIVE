@@ -2,9 +2,13 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Award, Contact, Share2, UserCircle2 } from "lucide-react";
 import type { CardPreviewData } from "@/features/cards/cards.types";
-import { calculateProfileCompletion } from "@/features/dashboard/dashboard.utils";
+import {
+  calculateProfileCompletion,
+  getNextIncompleteProfileTarget,
+} from "@/features/dashboard/dashboard.utils";
 import type { ExtractedSocialLink } from "@/features/onboarding/onboarding.types";
 import type {
   ProfileSettingsSection,
@@ -65,6 +69,7 @@ export function ProfileSettingsEditor({
   initialProfile,
   initialSection = "user-info",
 }: ProfileSettingsEditorProps) {
+  const router = useRouter();
   const activeSection = initialSection;
 
   // Saved snapshots per section for accurate Discard/Cancel rollback
@@ -98,6 +103,30 @@ export function ProfileSettingsEditor({
   const [expertise, setExpertise] =
     useState<ExpertiseFormValues>(savedExpertise);
 
+  const [prevInitialCard, setPrevInitialCard] = useState(initialProfile.card);
+  if (prevInitialCard !== initialProfile.card) {
+    setPrevInitialCard(initialProfile.card);
+    const nextUserInfo: UserInfoFormValues = {
+      name: initialProfile.card.name,
+      title: initialProfile.card.title,
+      organization: initialProfile.card.organization,
+      location: initialProfile.card.location,
+      about: initialProfile.card.about,
+      usernameSlug: initialProfile.card.usernameSlug,
+      isPublic: initialProfile.card.isPublic,
+      avatarUrl: initialProfile.card.avatarUrl,
+      coverUrl: initialProfile.card.coverUrl,
+    };
+    setSavedUserInfo(nextUserInfo);
+    setUserInfo(nextUserInfo);
+    setSavedContact(initialProfile.card.contact);
+    setContact(initialProfile.card.contact);
+    setSavedSocialLinks(initialProfile.card.socialLinks);
+    setSocialLinks(initialProfile.card.socialLinks);
+    setSavedExpertise(initialProfile.card.expertise);
+    setExpertise(initialProfile.card.expertise);
+  }
+
   const liveCard = useMemo<CardPreviewData>(
     () => ({
       usernameSlug: userInfo.usernameSlug || initialProfile.card.usernameSlug,
@@ -124,25 +153,34 @@ export function ProfileSettingsEditor({
     ]
   );
 
-  const liveCompletionPercent = useMemo(
-    () =>
-      calculateProfileCompletion({
-        fullName: userInfo.name,
-        title: userInfo.title,
-        organization: userInfo.organization,
-        about: userInfo.about,
-        avatarUrl: userInfo.avatarUrl,
-        linksCount: socialLinks.filter((l) => l.username.trim()).length,
-        contactConfigured: Boolean(
-          contact.email.trim() && (contact.phone.trim() || contact.address.trim())
-        ),
-        skillsCount: expertise.skills.length + expertise.services.length,
-      }),
+  const completionInput = useMemo(
+    () => ({
+      fullName: userInfo.name,
+      title: userInfo.title,
+      organization: userInfo.organization,
+      about: userInfo.about,
+      avatarUrl: userInfo.avatarUrl,
+      linksCount: socialLinks.filter((l) => l.username.trim()).length,
+      contactConfigured: Boolean(
+        contact.email.trim() && (contact.phone.trim() || contact.address.trim())
+      ),
+      skillsCount: expertise.skills.length + expertise.services.length,
+    }),
     [userInfo, contact, socialLinks, expertise]
   );
 
+  const liveCompletionPercent = useMemo(
+    () => calculateProfileCompletion(completionInput),
+    [completionInput]
+  );
+
+  const nextIncompleteTarget = useMemo(
+    () => getNextIncompleteProfileTarget(completionInput),
+    [completionInput]
+  );
+
   const schemaNotice = !initialProfile.schemaReady.profileExtensions
-    ? "Stage 2 SQL migrations (public profile slug, organization/location, multiple contacts, and profile-media bucket) are authored and awaiting remote push approval. Core fields still save to existing tables."
+    ? "Some extended profile fields (custom URL handle, organization, multiple contacts) are temporarily unavailable. Core profile details still save cleanly."
     : null;
 
   return (
@@ -154,37 +192,46 @@ export function ProfileSettingsEditor({
         (userInfo.name.trim().charAt(0) || initialProfile.initial).toUpperCase()
       }
       workspaceName={initialProfile.workspaceName}
+      activeWorkspace={initialProfile.activeWorkspace}
+      workspaces={initialProfile.workspaces}
       avatarUrl={userInfo.avatarUrl}
       profileCompletionPercent={liveCompletionPercent}
+      nextIncompleteProfileHref={nextIncompleteTarget.href}
+      nextIncompleteProfileLabel={nextIncompleteTarget.label}
       liveCard={liveCard}
+      savedSlug={savedUserInfo.usernameSlug || initialProfile.card.usernameSlug}
+      notifications={initialProfile.notifications}
       schemaNotice={schemaNotice}
     >
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-12">
         {/* Left SELECT MENU card (Pages 12, 25, 35, 40) */}
-        <div className="md:col-span-4">
-          <div className="rounded-2xl border border-gray-200 bg-white p-3.5 shadow-2xs">
-            <p className="mb-2 px-2 text-[11px] font-semibold tracking-wider text-gray-400 uppercase">
+        <div className="min-w-0 md:col-span-4">
+          <div className="rounded-2xl border border-gray-200 bg-white p-3 shadow-2xs sm:p-3.5">
+            <p className="mb-2 px-1.5 text-[11px] font-semibold tracking-wider text-gray-400 uppercase md:px-2">
               Select Menu
             </p>
-            <nav aria-label="Profile settings sections" className="space-y-1">
+            <nav
+              aria-label="Profile settings sections"
+              className="grid grid-cols-2 gap-1.5 md:grid-cols-1 md:gap-1"
+            >
               {PROFILE_NAV_ITEMS.map(({ id, label, href, Icon }) => {
                 const active = activeSection === id;
                 return (
                   <Link
                     key={id}
                     href={href}
-                    className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                    className={`flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors sm:text-sm md:gap-2.5 md:px-3 md:py-2.5 ${
                       active
                         ? "bg-[#F3F4F6] text-gray-900"
                         : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
                     }`}
                   >
                     <Icon
-                      className={`size-4 ${
+                      className={`size-4 shrink-0 ${
                         active ? "text-[#335CFF]" : "text-gray-400"
                       }`}
                     />
-                    <span>{label}</span>
+                    <span className="truncate">{label}</span>
                   </Link>
                 );
               })}
@@ -193,8 +240,8 @@ export function ProfileSettingsEditor({
         </div>
 
         {/* Center Active Form Section */}
-        <div className="md:col-span-8">
-          <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs sm:p-6">
+        <div className="min-w-0 md:col-span-8">
+          <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-6">
             {activeSection === "user-info" ? (
               <UserInfoFormSection
                 values={userInfo}
@@ -203,6 +250,7 @@ export function ProfileSettingsEditor({
                 onSaved={(saved) => {
                   setSavedUserInfo(saved);
                   setUserInfo(saved);
+                  router.refresh();
                 }}
               />
             ) : activeSection === "contact" ? (
@@ -213,6 +261,7 @@ export function ProfileSettingsEditor({
                 onSaved={(saved) => {
                   setSavedContact(saved);
                   setContact(saved);
+                  router.refresh();
                 }}
               />
             ) : activeSection === "social-links" ? (
@@ -223,6 +272,7 @@ export function ProfileSettingsEditor({
                 onSaved={(saved) => {
                   setSavedSocialLinks(saved);
                   setSocialLinks(saved);
+                  router.refresh();
                 }}
               />
             ) : (
@@ -233,6 +283,7 @@ export function ProfileSettingsEditor({
                 onSaved={(saved) => {
                   setSavedExpertise(saved);
                   setExpertise(saved);
+                  router.refresh();
                 }}
               />
             )}

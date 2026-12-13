@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Check,
@@ -45,6 +45,16 @@ export function SharePopoverModal({
   const [showQrExpanded, setShowQrExpanded] = useState(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -62,6 +72,7 @@ export function SharePopoverModal({
   };
 
   const handleDownloadQr = async () => {
+    setDownloadError("");
     setDownloading(true);
     try {
       const png = await renderQrToDataUrl({
@@ -73,6 +84,8 @@ export function SharePopoverModal({
         showDefaultLogo: true,
       });
       triggerPngDownload(png, `${usernameSlug || "avtive"}-qr-code.png`);
+    } catch {
+      setDownloadError("Unable to export QR PNG right now. Please try again.");
     } finally {
       setDownloading(false);
     }
@@ -158,6 +171,14 @@ export function SharePopoverModal({
         </div>
 
         {/* Primary Share Action Circles (PDF Page 15) */}
+        {downloadError ? (
+          <p
+            role="alert"
+            className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+          >
+            {downloadError}
+          </p>
+        ) : null}
         <div className="mt-5 grid grid-cols-3 gap-3 sm:grid-cols-6">
           <Link
             href={`/p/${encodeURIComponent(usernameSlug)}`}

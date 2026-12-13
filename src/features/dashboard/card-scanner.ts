@@ -64,25 +64,37 @@ export async function scanBusinessCardImageBuffer(
   const timeoutMs = options?.timeoutMs ?? CARD_OCR_TIMEOUT_MS;
   let worker: Worker | null = null;
   let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+  let timedOut = false;
 
   const runOcr = async (): Promise<string> => {
-    worker = await createWorker("eng", OEM.LSTM_ONLY, {
+    const createdWorker = await createWorker("eng", OEM.LSTM_ONLY, {
       langPath: assets.langPath,
       workerPath: assets.workerPath,
       gzip: true,
       cacheMethod: "none",
       logger: () => {},
     });
+    if (timedOut) {
+      await createdWorker.terminate().catch(() => {});
+      throw new Error("OCR_TIMEOUT");
+    }
+    worker = createdWorker;
     const result = await worker.recognize(imageBuffer);
     return (result?.data?.text ?? "").trim();
   };
 
   try {
+    const ocrPromise = runOcr();
+    ocrPromise.catch(() => {});
+
     const timeoutPromise = new Promise<never>((_, reject) => {
-      timeoutHandle = setTimeout(() => reject(new Error("OCR_TIMEOUT")), timeoutMs);
+      timeoutHandle = setTimeout(() => {
+        timedOut = true;
+        reject(new Error("OCR_TIMEOUT"));
+      }, timeoutMs);
     });
 
-    const rawText = await Promise.race([runOcr(), timeoutPromise]);
+    const rawText = await Promise.race([ocrPromise, timeoutPromise]);
     if (!rawText || rawText.replace(/\s+/g, "").length < 3) {
       return {
         ok: false,

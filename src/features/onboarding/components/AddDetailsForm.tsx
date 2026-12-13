@@ -132,7 +132,7 @@ function ReviewedSectionPanel({
             htmlFor="reviewed-full-name"
             className="text-xs font-medium text-gray-700"
           >
-            Full Name (profiles.name)
+            Full Name
           </Label>
           <Input
             id="reviewed-full-name"
@@ -148,7 +148,7 @@ function ReviewedSectionPanel({
             htmlFor="reviewed-email"
             className="text-xs font-medium text-gray-700"
           >
-            Contact Email (contact_information.email)
+            Contact Email
           </Label>
           <Input
             id="reviewed-email"
@@ -165,7 +165,7 @@ function ReviewedSectionPanel({
             htmlFor="reviewed-phone"
             className="text-xs font-medium text-gray-700"
           >
-            Phone (contact_information.phone)
+            Phone Number
           </Label>
           <div className="flex gap-2">
             <Input
@@ -190,7 +190,7 @@ function ReviewedSectionPanel({
             htmlFor="reviewed-website"
             className="text-xs font-medium text-gray-700"
           >
-            Website (company_profiles.website_url)
+            Website
           </Label>
           <Input
             id="reviewed-website"
@@ -208,7 +208,7 @@ function ReviewedSectionPanel({
             htmlFor="reviewed-about"
             className="text-xs font-medium text-gray-700"
           >
-            About / Summary (profiles.about)
+            About / Professional Summary
           </Label>
           <span className="text-[11px] text-gray-400">
             {reviewedAbout.length}/200
@@ -227,9 +227,7 @@ function ReviewedSectionPanel({
 
       {reviewedSkills.length > 0 ? (
         <div className="space-y-1.5">
-          <p className="text-xs font-medium text-gray-700">
-            Skills (profile_expertise_skills.skills)
-          </p>
+          <p className="text-xs font-medium text-gray-700">Skills</p>
           <div className="flex flex-wrap gap-1.5">
             {reviewedSkills.map((skill) => (
               <span
@@ -257,9 +255,7 @@ function ReviewedSectionPanel({
 
       {reviewedServices.length > 0 ? (
         <div className="space-y-1.5">
-          <p className="text-xs font-medium text-gray-700">
-            Services (profile_expertise_skills.services)
-          </p>
+          <p className="text-xs font-medium text-gray-700">Services</p>
           <div className="flex flex-wrap gap-1.5">
             {reviewedServices.map((service) => (
               <span
@@ -287,9 +283,7 @@ function ReviewedSectionPanel({
 
       {reviewedSocialLinks.length > 0 ? (
         <div className="space-y-1.5">
-          <p className="text-xs font-medium text-gray-700">
-            Social Links (social_links)
-          </p>
+          <p className="text-xs font-medium text-gray-700">Social Links</p>
           <div className="space-y-1.5">
             {reviewedSocialLinks.map((link) => (
               <div
@@ -333,9 +327,7 @@ function ReviewedSectionPanel({
 
       {reviewedPortfolioLinks.length > 0 ? (
         <div className="space-y-1.5">
-          <p className="text-xs font-medium text-gray-700">
-            Portfolio Links (profile_expertise_skills.portfolio_links)
-          </p>
+          <p className="text-xs font-medium text-gray-700">Portfolio Links</p>
           <div className="space-y-1.5">
             {reviewedPortfolioLinks.map((link) => (
               <div
@@ -456,6 +448,17 @@ export function AddDetailsForm({
     setFieldErrors({});
     setFormError("");
 
+    const cleanedSocialLinks = reviewedSocialLinks.filter((l) => l.username.trim().length > 0);
+    if (
+      linkedinUrl.trim() &&
+      !cleanedSocialLinks.some((l) => l.platform.toLowerCase() === "linkedin")
+    ) {
+      cleanedSocialLinks.push({ platform: "linkedin", username: linkedinUrl.trim() });
+    }
+    const cleanedPortfolioLinks = reviewedPortfolioLinks.filter(
+      (l) => l.username.trim().length > 0
+    );
+
     const payload = {
       title: effectiveTitle,
       organization: effectiveOrganization,
@@ -467,12 +470,14 @@ export function AddDetailsForm({
             phone: reviewedPhone,
             about: reviewedAbout,
             websiteUrl: reviewedWebsite,
-            skills: reviewedSkills,
-            services: reviewedServices,
-            socialLinks: reviewedSocialLinks,
-            portfolioLinks: reviewedPortfolioLinks,
+            skills: reviewedSkills.slice(0, 20),
+            services: reviewedServices.slice(0, 12),
+            socialLinks: cleanedSocialLinks.slice(0, 12),
+            portfolioLinks: cleanedPortfolioLinks.slice(0, 10),
           }
-        : {}),
+        : cleanedSocialLinks.length > 0
+          ? { socialLinks: cleanedSocialLinks.slice(0, 12) }
+          : {}),
     };
 
     const parsed = reviewedOnboardingSchema.safeParse(payload);
@@ -485,6 +490,12 @@ export function AddDetailsForm({
         }
       }
       setFieldErrors(nextErrors);
+      const nonPrimaryIssue = parsed.error.issues.find(
+        (issue) => issue.path[0] !== "title" && issue.path[0] !== "organization"
+      );
+      if (nonPrimaryIssue) {
+        setFormError(nonPrimaryIssue.message);
+      }
       return;
     }
 

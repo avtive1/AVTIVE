@@ -62,6 +62,13 @@ export function EmailSignatureSection({ bundle }: EmailSignatureSectionProps) {
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
 
+  const [prevConfig, setPrevConfig] = useState(bundle.config);
+  if (prevConfig !== bundle.config) {
+    setPrevConfig(bundle.config);
+    setSavedConfig(bundle.config);
+    setConfig(bundle.config);
+  }
+
   const card = bundle.profile.card;
   const f = config.sigFields;
   const effectiveAvatar = config.sigAvatarUrl || card.avatarUrl;
@@ -114,39 +121,40 @@ export function EmailSignatureSection({ bundle }: EmailSignatureSectionProps) {
   };
 
   const handleCopySignature = async (asRawHtml: boolean) => {
-    const qrDataUrl = f.includeQrCode
-      ? await renderQrToDataUrl({
-          value: bundle.qrProfileUrl,
-          size: 160,
-          color: config.qrColor,
-          style: config.qrStyle,
-          logoUrl: config.qrLogoUrl,
-          showDefaultLogo: true,
-        })
-      : undefined;
-
-    const html = buildEmailSignatureHtml(
-      card,
-      config,
-      bundle.publicProfileUrl,
-      qrDataUrl
-    );
-
-    const plainText = [
-      f.name ? card.name : "",
-      f.jobTitle ? card.title : "",
-      f.company ? card.organization : "",
-      card.contact.email,
-      f.phoneNumber && card.contact.phone
-        ? `${card.contact.countryCode} ${card.contact.phone}`
-        : "",
-      config.sigLinkUrl || bundle.publicProfileUrl,
-      config.sigDisclaimer,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
+    setErrorMessage("");
     try {
+      const qrDataUrl = f.includeQrCode
+        ? await renderQrToDataUrl({
+            value: bundle.qrProfileUrl,
+            size: 160,
+            color: config.qrColor,
+            style: config.qrStyle,
+            logoUrl: config.qrLogoUrl,
+            showDefaultLogo: true,
+          })
+        : undefined;
+
+      const html = buildEmailSignatureHtml(
+        card,
+        config,
+        bundle.publicProfileUrl,
+        qrDataUrl
+      );
+
+      const plainText = [
+        f.name ? card.name : "",
+        f.jobTitle ? card.title : "",
+        f.company ? card.organization : "",
+        card.contact.email,
+        f.phoneNumber && card.contact.phone
+          ? `${card.contact.countryCode} ${card.contact.phone}`
+          : "",
+        config.sigLinkUrl || bundle.publicProfileUrl,
+        config.sigDisclaimer,
+      ]
+        .filter(Boolean)
+        .join("\n");
+
       if (
         !asRawHtml &&
         typeof ClipboardItem !== "undefined" &&
@@ -171,7 +179,9 @@ export function EmailSignatureSection({ bundle }: EmailSignatureSectionProps) {
         setTimeout(() => setCopiedRich(false), 2500);
       }
     } catch {
-      setErrorMessage("Clipboard write blocked by browser permissions.");
+      setErrorMessage(
+        "Could not generate or copy signature. Check browser clipboard permissions and try again."
+      );
     }
   };
 
@@ -193,6 +203,8 @@ export function EmailSignatureSection({ bundle }: EmailSignatureSectionProps) {
       }
       setSavedConfig(config);
       setStatusMessage("Email signature saved.");
+    } catch {
+      setErrorMessage("Network error while saving email signature.");
     } finally {
       setSaving(false);
     }

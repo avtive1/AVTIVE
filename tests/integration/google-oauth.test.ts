@@ -85,12 +85,12 @@ describe("Google OAuth client action & callback route", () => {
       provider: "google",
       options: {
         redirectTo:
-          "http://localhost:3000/auth/callback?next=/onboarding/welcome",
+          "http://localhost:3000/auth/callback?next=/onboarding/photo",
       },
     });
   });
 
-  it("exchanges OAuth code and routes returning vs new users correctly", async () => {
+  it("exchanges OAuth code and routes new, avatar-bearing, and returning users correctly", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_123");
 
@@ -100,10 +100,31 @@ describe("Google OAuth client action & callback route", () => {
     });
     const newRes = await GET(
       new NextRequest(
-        "http://localhost:3000/auth/callback?code=pkce-code&next=/onboarding/welcome"
+        "http://localhost:3000/auth/callback?code=pkce-code&next=/onboarding/photo"
       )
     );
     expect(newRes.headers.get("location")).toBe(
+      "http://localhost:3000/onboarding/photo"
+    );
+
+    mockExchangeCodeForSession.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: "u1b",
+          user_metadata: {
+            onboarding_completed: false,
+            avatar_url: "https://lh3.googleusercontent.com/a/photo.png",
+          },
+        },
+      },
+      error: null,
+    });
+    const oauthWithAvatarRes = await GET(
+      new NextRequest(
+        "http://localhost:3000/auth/callback?code=pkce-code&next=/onboarding/photo"
+      )
+    );
+    expect(oauthWithAvatarRes.headers.get("location")).toBe(
       "http://localhost:3000/onboarding/welcome"
     );
 
@@ -130,5 +151,20 @@ describe("Google OAuth client action & callback route", () => {
     expect(errRes.headers.get("location")).toBe(
       "http://localhost:3000/login?error=google_not_configured"
     );
+  });
+
+  it("blocks open redirect via spoofed x-forwarded-host and comma-chained proxy headers", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://avtive.app");
+    const res = await GET(
+      new NextRequest("http://localhost:3000/auth/callback?error=access_denied", {
+        headers: {
+          "x-forwarded-host": "evil.example.com, proxy.internal",
+          "x-forwarded-proto": "https, http",
+        },
+      })
+    );
+    const loc = res.headers.get("location") ?? "";
+    expect(loc).toBe("https://avtive.app/login?error=auth_callback_failed");
+    expect(loc).not.toContain("evil.example.com");
   });
 });

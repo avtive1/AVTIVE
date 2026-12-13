@@ -50,6 +50,13 @@ export function EventBadgeSection({ bundle }: EventBadgeSectionProps) {
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
 
+  const [prevConfig, setPrevConfig] = useState(bundle.config);
+  if (prevConfig !== bundle.config) {
+    setPrevConfig(bundle.config);
+    setSavedConfig(bundle.config);
+    setConfig(bundle.config);
+  }
+
   const card = bundle.profile.card;
   const f = config.badgeFields;
 
@@ -79,15 +86,22 @@ export function EventBadgeSection({ bundle }: EventBadgeSectionProps) {
       }
       setSavedConfig(config);
       setStatusMessage("Event badge preferences saved.");
+    } catch {
+      setErrorMessage("Network error while saving badge preferences.");
     } finally {
       setSaving(false);
     }
   };
 
   const handleDownload = async () => {
+    setErrorMessage("");
     setDownloading(true);
     try {
       await exportEventBadgePng(card, config, bundle.qrProfileUrl);
+    } catch {
+      setErrorMessage(
+        "Unable to export event badge PNG. Check image permissions or try again."
+      );
     } finally {
       setDownloading(false);
     }
@@ -266,6 +280,14 @@ export function EventBadgeSection({ bundle }: EventBadgeSectionProps) {
             ) : null}
             {f.location && card.location ? (
               <p className="pt-1 text-[10px] text-gray-400">{card.location}</p>
+            ) : null}
+            {f.socialMedia && card.socialLinks.length > 0 ? (
+              <p className="pt-1 text-[10px] font-semibold text-[#335CFF]">
+                {card.socialLinks
+                  .slice(0, 4)
+                  .map((s) => s.platform.toUpperCase())
+                  .join(" · ")}
+              </p>
             ) : null}
           </div>
         </div>

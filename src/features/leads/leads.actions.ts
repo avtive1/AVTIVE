@@ -1,13 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database.types";
 import {
+  cancelScheduledJobSchema,
   connectionStatusUpdateSchema,
   followUpEmailSchema,
   followUpMessageSchema,
   leadCaptureConfigSchema,
+  schedulePendingReminderSchema,
   type FollowUpEmailInput,
   type FollowUpMessageInput,
   type LeadCaptureConfigInput,
@@ -25,7 +28,7 @@ function formatSchemaMissingNotice(error: { code?: string; message?: string }): 
     error.code === "42P01" ||
     error.message?.includes("schema cache")
   ) {
-    return "Stage 4 SQL migration (20261210093507_individual_leads_connections_scheduler.sql) has not been pushed to Supabase yet.";
+    return "Lead management and scheduling tables are not available yet. Please try again after database setup completes.";
   }
   return null;
 }
@@ -36,6 +39,10 @@ function formatSchemaMissingNotice(error: { code?: string; message?: string }): 
 export async function saveLeadCaptureConfigAction(
   input: LeadCaptureConfigInput
 ): Promise<LeadsActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+
   const parsed = leadCaptureConfigSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -89,6 +96,10 @@ export async function saveLeadCaptureConfigAction(
 export async function saveFollowUpMessageAction(
   input: FollowUpMessageInput
 ): Promise<LeadsActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+
   const parsed = followUpMessageSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -140,6 +151,10 @@ export async function saveFollowUpMessageAction(
 export async function saveFollowUpEmailAction(
   input: FollowUpEmailInput
 ): Promise<LeadsActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+
   const parsed = followUpEmailSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -192,6 +207,10 @@ export async function updateConnectionStatusAction(input: {
   connectionId: string;
   status: "pending" | "accepted" | "rejected";
 }): Promise<LeadsActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+
   const parsed = connectionStatusUpdateSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -227,6 +246,7 @@ export async function updateConnectionStatusAction(input: {
   }
 
   revalidatePath("/dashboard");
+  revalidatePath("/dashboard/reminders");
   return {
     ok: true,
     message: `Connection marked as ${parsed.data.status}.`,
@@ -240,6 +260,18 @@ export async function schedulePendingReminderAction(input: {
   connectionId: string;
   delayMinutes?: number;
 }): Promise<LeadsActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+
+  const parsed = schedulePendingReminderSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: parsed.error.issues[0]?.message ?? "Invalid reminder request.",
+    };
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -252,7 +284,7 @@ export async function schedulePendingReminderAction(input: {
   const { data: connection, error: connErr } = await supabase
     .from("connections")
     .select("id, contact_name, status")
-    .eq("id", input.connectionId)
+    .eq("id", parsed.data.connectionId)
     .eq("user_id", user.id)
     .maybeSingle();
 
@@ -284,7 +316,7 @@ export async function schedulePendingReminderAction(input: {
     5,
     Math.min(
       10080,
-      input.delayMinutes ?? settings?.pending_connection_reminder_delay_minutes ?? 30
+      parsed.data.delayMinutes ?? settings?.pending_connection_reminder_delay_minutes ?? 30
     )
   );
   const remindAt = new Date(Date.now() + delayMinutes * 60 * 1000).toISOString();
@@ -299,20 +331,35 @@ export async function schedulePendingReminderAction(input: {
     .maybeSingle();
 
   if (existingReminder) {
-    await supabase
+    const { error: remUpdateErr } = await supabase
       .from("reminders")
       .update({ remind_at: remindAt })
       .eq("id", existingReminder.id)
       .eq("user_id", user.id);
 
-    await supabase
+    if (remUpdateErr) {
+      return {
+        ok: false,
+        message: formatSchemaMissingNotice(remUpdateErr) ?? remUpdateErr.message,
+      };
+    }
+
+    const { error: jobUpdateErr } = await supabase
       .from("scheduled_jobs")
       .update({ scheduled_for: remindAt })
       .eq("reminder_id", existingReminder.id)
       .eq("user_id", user.id)
       .eq("status", "pending");
 
+    if (jobUpdateErr) {
+      return {
+        ok: false,
+        message: formatSchemaMissingNotice(jobUpdateErr) ?? jobUpdateErr.message,
+      };
+    }
+
     revalidatePath("/dashboard");
+    revalidatePath("/dashboard/reminders");
     return {
       ok: true,
       message: `Updated pending reminder for ${connection.contact_name} (+${delayMinutes} min).`,
@@ -361,6 +408,12 @@ export async function schedulePendingReminderAction(input: {
   );
 
   if (jobError) {
+    await supabase
+      .from("reminders")
+      .delete()
+      .eq("id", insertedReminder.id)
+      .eq("user_id", user.id);
+
     return {
       ok: false,
       message: formatSchemaMissingNotice(jobError) ?? jobError.message,
@@ -368,6 +421,7 @@ export async function schedulePendingReminderAction(input: {
   }
 
   revalidatePath("/dashboard");
+  revalidatePath("/dashboard/reminders");
   return {
     ok: true,
     message: `Reminder scheduled for ${connection.contact_name} in ${delayMinutes} minutes.`,
@@ -380,6 +434,15 @@ export async function schedulePendingReminderAction(input: {
 export async function cancelScheduledJobAction(
   jobId: string
 ): Promise<LeadsActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+
+  const parsedJobId = cancelScheduledJobSchema.safeParse(jobId);
+  if (!parsedJobId.success) {
+    return { ok: false, message: "Invalid scheduled job ID." };
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -395,7 +458,7 @@ export async function cancelScheduledJobAction(
       status: "cancelled",
       processed_at: new Date().toISOString(),
     })
-    .eq("id", jobId)
+    .eq("id", parsedJobId.data)
     .eq("user_id", user.id)
     .eq("status", "pending");
 

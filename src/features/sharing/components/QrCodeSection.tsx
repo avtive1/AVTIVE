@@ -44,6 +44,13 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
 
+  const [prevConfig, setPrevConfig] = useState(bundle.config);
+  if (prevConfig !== bundle.config) {
+    setPrevConfig(bundle.config);
+    setSavedConfig(bundle.config);
+    setConfig(bundle.config);
+  }
+
   const handleUploadLogo = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -89,6 +96,7 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
   };
 
   const handleDownloadPng = async () => {
+    setErrorMessage("");
     setDownloading(true);
     try {
       const png = await renderQrToDataUrl({
@@ -102,6 +110,10 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
       triggerPngDownload(
         png,
         `${bundle.profile.card.usernameSlug || "avtive"}-qr-code.png`
+      );
+    } catch {
+      setErrorMessage(
+        "Unable to export QR PNG. Try resetting the custom logo or retrying."
       );
     } finally {
       setDownloading(false);
@@ -130,6 +142,8 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
       }
       setSavedConfig(config);
       setStatusMessage(res.message);
+    } catch {
+      setErrorMessage("Network error while saving QR settings.");
     } finally {
       setSaving(false);
     }

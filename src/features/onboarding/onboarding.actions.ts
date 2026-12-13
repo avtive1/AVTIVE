@@ -23,8 +23,100 @@ function isMissingTableError(message: string): boolean {
   );
 }
 
+function deriveInitialPublicSlug(fullName: string, userId: string): string {
+  const base = fullName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+  const suffix = userId.replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 6) || "member";
+  return `${base || "avtive-user"}-${suffix}`;
+}
+
 /**
- * Validates and persists a LinkedIn profile URL into user metadata for onboarding.
+ * Saves an optional onboarding profile picture URL to `profiles.avatar_url` and auth user metadata.
+ */
+export async function saveOnboardingAvatar(
+  avatarUrl: string | null
+): Promise<OnboardingActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, formError: UNCONFIGURED_MESSAGE };
+  }
+
+  const trimmed = avatarUrl?.trim() || null;
+  if (trimmed && !/^https?:\/\//i.test(trimmed)) {
+    return {
+      ok: false,
+      formError: "Invalid profile picture URL.",
+    };
+  }
+
+  try {
+    const supabase = createClient();
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+
+    if (userError || !user) {
+      return {
+        ok: false,
+        formError: "Your session has expired. Please sign in again.",
+      };
+    }
+
+    const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+    const resolvedFullName =
+      (typeof meta.full_name === "string" && meta.full_name.trim()) ||
+      user.email?.split("@")[0] ||
+      "Avtive User";
+    const now = new Date().toISOString();
+
+    const { error: profileError } = await supabase.from("profiles").upsert(
+      {
+        id: user.id,
+        name: resolvedFullName,
+        avatar_url: trimmed,
+        updated_at: now,
+      },
+      { onConflict: "id" }
+    );
+
+    if (profileError && !isMissingTableError(profileError.message || "")) {
+      return {
+        ok: false,
+        formError: profileError.message || "Unable to save profile picture.",
+      };
+    }
+
+    const { error: authError } = await supabase.auth.updateUser({
+      data: {
+        avatar_url: trimmed,
+      },
+    });
+
+    if (authError) {
+      return {
+        ok: false,
+        formError:
+          authError.message || "Unable to save profile picture to your account.",
+      };
+    }
+
+    return {
+      ok: true,
+      redirectTo: "/onboarding/welcome",
+    };
+  } catch {
+    return {
+      ok: false,
+      formError: "Unable to save your profile picture right now.",
+    };
+  }
+}
+
+/**
+ * Validates and persists a LinkedIn profile URL into user metadata and `social_links`.
  */
 export async function saveLinkedInUrl(
   rawUrl: string
@@ -71,6 +163,21 @@ export async function saveLinkedInUrl(
         ok: false,
         formError: error.message || "Unable to save LinkedIn URL.",
       };
+    }
+
+    // Best-effort persist into public.social_links so LinkedIn appears on Profile & Card immediately
+    try {
+      await supabase.from("social_links").upsert(
+        {
+          user_id: user.id,
+          platform: "linkedin",
+          username: parsed.data,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id,platform" }
+      );
+    } catch {
+      // Metadata fallback will still merge it during final onboarding save
     }
 
     return {
@@ -137,6 +244,28 @@ export async function saveReviewedOnboardingDetails(
       user.email?.split("@")[0] ||
       "Avtive User";
     const now = new Date().toISOString();
+    const shouldAssignInitialSlug = !meta.onboarding_completed;
+    const initialSlug = shouldAssignInitialSlug
+      ? deriveInitialPublicSlug(resolvedFullName, user.id)
+      : undefined;
+
+    const mergedSocialLinks = [...(data.socialLinks ?? [])];
+    const metaLinkedIn =
+      typeof meta.linkedin_url === "string" && meta.linkedin_url.trim()
+        ? meta.linkedin_url.trim()
+        : "";
+    if (
+      metaLinkedIn &&
+      !mergedSocialLinks.some((s) => s.platform.toLowerCase() === "linkedin")
+    ) {
+      const checkedLi = linkedinUrlSchema.safeParse(metaLinkedIn);
+      if (checkedLi.success) {
+        mergedSocialLinks.push({
+          platform: "linkedin",
+          username: checkedLi.data,
+        });
+      }
+    }
 
     const coreWrites: PromiseLike<{ error: { message?: string } | null }>[] = [
       supabase.from("profiles").upsert(
@@ -144,6 +273,8 @@ export async function saveReviewedOnboardingDetails(
           id: user.id,
           name: resolvedFullName,
           title: data.title,
+          organization: data.organization,
+          ...(initialSlug ? { username_slug: initialSlug } : {}),
           ...(data.about?.trim() ? { about: data.about.trim() } : {}),
           updated_at: now,
         },
@@ -163,7 +294,7 @@ export async function saveReviewedOnboardingDetails(
       ),
     ];
 
-    if (data.email?.trim() || data.phone?.trim()) {
+    if (data.email?.trim() || data.phone?.trim() || data.websiteUrl?.trim()) {
       coreWrites.push(
         supabase.from("contact_information").upsert(
           {
@@ -171,6 +302,9 @@ export async function saveReviewedOnboardingDetails(
             email: data.email?.trim() || null,
             country_code: data.countryCode?.trim() || null,
             phone: data.phone?.trim() || null,
+            ...(data.websiteUrl?.trim()
+              ? { website: data.websiteUrl.trim() }
+              : {}),
             updated_at: now,
           },
           { onConflict: "user_id" }
@@ -198,10 +332,10 @@ export async function saveReviewedOnboardingDetails(
       );
     }
 
-    if (data.socialLinks && data.socialLinks.length > 0) {
+    if (mergedSocialLinks.length > 0) {
       coreWrites.push(
         supabase.from("social_links").upsert(
-          data.socialLinks.map((link) => ({
+          mergedSocialLinks.map((link) => ({
             user_id: user.id,
             platform: link.platform,
             username: link.username,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -87,6 +87,14 @@ export function CardScannerWorkspace({
   } | null>(null);
   const [isSaving, startTransition] = useTransition();
 
+  useEffect(() => {
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
+
   const invalidateMatch = useCallback(() => {
     matchRequestSeq.current += 1;
     setMatchState((prev) =>
@@ -150,12 +158,21 @@ export function CardScannerWorkspace({
 
   const handleImageSelected = async (file: File | null) => {
     if (!file) return;
+    matchRequestSeq.current += 1;
     setScanError(null);
     setScanWarning(null);
     setSaveFeedback(null);
     setMatchState({ kind: "idle" });
+    setName("");
+    setTitle("");
+    setCompany("");
+    setEmail("");
+    setPhone("");
+    setWebsite("");
+    setHandle("");
+    setRawText("");
+    setStoragePath(null);
 
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(URL.createObjectURL(file));
 
     setScanning(true);
@@ -222,39 +239,48 @@ export function CardScannerWorkspace({
 
   const handleSaveConnection = (event: React.FormEvent) => {
     event.preventDefault();
+    if (matchState.kind === "platform_user") return;
     setSaveFeedback(null);
 
     startTransition(async () => {
-      const result = await saveScannedConnectionAction({
-        name,
-        title,
-        company,
-        email,
-        phone,
-        website,
-        handle,
-        location,
-        notes,
-        cardScanImagePath: storagePath,
-      });
+      try {
+        const result = await saveScannedConnectionAction({
+          name,
+          title,
+          company,
+          email,
+          phone,
+          website,
+          handle,
+          location,
+          notes,
+          cardScanImagePath: storagePath,
+        });
 
-      if (result.ok) {
-        setSaveFeedback({ type: "success", text: result.message });
-        setName("");
-        setTitle("");
-        setCompany("");
-        setEmail("");
-        setPhone("");
-        setWebsite("");
-        setHandle("");
-        setLocation("");
-        setNotes("");
-        setRawText("");
-        setStoragePath(null);
-        setMatchState({ kind: "idle" });
-        router.refresh();
-      } else {
-        setSaveFeedback({ type: "error", text: result.message });
+        if (result.ok) {
+          setSaveFeedback({ type: "success", text: result.message });
+          setName("");
+          setTitle("");
+          setCompany("");
+          setEmail("");
+          setPhone("");
+          setWebsite("");
+          setHandle("");
+          setLocation("");
+          setNotes("");
+          setRawText("");
+          setStoragePath(null);
+          setPreviewUrl(null);
+          setMatchState({ kind: "idle" });
+          router.refresh();
+        } else {
+          setSaveFeedback({ type: "error", text: result.message });
+        }
+      } catch {
+        setSaveFeedback({
+          type: "error",
+          text: "Could not save scanned contact. Please try again.",
+        });
       }
     });
   };
@@ -287,14 +313,22 @@ export function CardScannerWorkspace({
             accept="image/jpeg,image/png,image/webp"
             capture="environment"
             className="hidden"
-            onChange={(e) => void handleImageSelected(e.target.files?.[0] ?? null)}
+            onChange={(e) => {
+              const file = e.target.files?.[0] ?? null;
+              e.target.value = "";
+              void handleImageSelected(file);
+            }}
           />
           <input
             ref={uploadInputRef}
             type="file"
             accept="image/jpeg,image/png,image/webp"
             className="hidden"
-            onChange={(e) => void handleImageSelected(e.target.files?.[0] ?? null)}
+            onChange={(e) => {
+              const file = e.target.files?.[0] ?? null;
+              e.target.value = "";
+              void handleImageSelected(file);
+            }}
           />
 
           <div className="grid grid-cols-2 gap-3">

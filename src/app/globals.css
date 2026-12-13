@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "../styles/design-tokens.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -26,6 +27,10 @@
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
+  --color-brand-primary: var(--avtive-primary);
+  --color-brand-primary-hover: var(--avtive-primary-hover);
+  --color-brand-primary-subtle: var(--avtive-primary-subtle);
+  --color-surface-canvas: var(--avtive-bg-canvas);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -55,8 +60,8 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.518 0.207 264);
-  --primary-foreground: oklch(0.985 0 0);
+  --primary: var(--avtive-primary);
+  --primary-foreground: var(--avtive-primary-foreground);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
@@ -124,11 +129,14 @@
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
-  }
   html {
     @apply font-sans;
+    overflow-x: clip;
+  }
+  body {
+    @apply bg-background text-foreground;
+    overflow-x: clip;
+    -webkit-overflow-scrolling: touch;
   }
 
   /* Responsive app container to center content on large screens */
@@ -184,5 +192,90 @@
   img, picture, video {
     max-width: 100%;
     height: auto;
+  }
+}
+
+@keyframes avtive-avatar-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(10px);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.03) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes avtive-badge-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  75% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes avtive-halo-pulse {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.38);
+  }
+}
+
+@keyframes avtive-confetti-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0) rotate(0deg) scale(0.8);
+  }
+  15% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--confetti-x, 12px), var(--confetti-y, 96px), 0)
+      rotate(var(--confetti-rot, 160deg)) scale(0.9);
+  }
+}
+
+.avtive-avatar-enter {
+  animation: avtive-avatar-pop 550ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.avtive-badge-enter {
+  animation: avtive-badge-pop 480ms cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
+}
+
+.avtive-halo-ring {
+  animation: avtive-halo-pulse 1100ms ease-out 180ms 1 both;
+}
+
+.avtive-confetti-piece {
+  animation: avtive-confetti-drift var(--confetti-dur, 2400ms)
+    cubic-bezier(0.18, 0.7, 0.25, 1) var(--confetti-delay, 0ms) 1 both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avtive-avatar-enter,
+  .avtive-badge-enter,
+  .avtive-halo-ring,
+  .avtive-confetti-piece {
+    animation: none !important;
   }
 }

@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           {
             error:
-              "Lead capture database migration (Stage 4) is awaiting approval and push to Supabase.",
+              "Lead capture service is currently unavailable. Please try again shortly.",
           },
           { status: 503 }
         );

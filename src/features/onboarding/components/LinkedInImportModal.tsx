@@ -29,6 +29,12 @@ export function LinkedInImportModal({
   const [errorMessage, setErrorMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const [prevInitialUrl, setPrevInitialUrl] = useState(initialUrl);
+  if (prevInitialUrl !== initialUrl) {
+    setPrevInitialUrl(initialUrl);
+    setUrl(initialUrl);
+  }
+
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMessage("");
@@ -61,7 +67,7 @@ export function LinkedInImportModal({
       open={open}
       onOpenChange={onOpenChange}
       title="Link LinkedIn"
-      description="Import from your linkedIn account"
+      description="Import from your LinkedIn account"
       icon={
         <span className="flex size-7 items-center justify-center rounded-sm bg-gray-600 text-xs font-bold text-white">
           in

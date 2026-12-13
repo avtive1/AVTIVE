@@ -8,9 +8,12 @@ import { getUserNotifications } from "./integrations.queries";
  */
 export async function getDashboardOverview(): Promise<DashboardOverview> {
   const profile = await getFullUserProfile();
+  const scopedWorkspaceId = profile.activeWorkspace.isPersonal
+    ? null
+    : profile.activeWorkspace.id;
   const [{ connections, metrics, tablesReady }, notifications] =
     await Promise.all([
-      getUserConnectionsAndMetrics(profile.userId),
+      getUserConnectionsAndMetrics(profile.userId, scopedWorkspaceId),
       getUserNotifications(profile.userId),
     ]);
 
@@ -21,6 +24,9 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
     firstName: profile.firstName,
     initial: profile.initial,
     workspaceName: profile.workspaceName,
+    activeWorkspace: profile.activeWorkspace,
+    workspaces: profile.workspaces,
+    workspacesReady: profile.workspacesReady,
     accountType: profile.accountType,
     title: profile.card.title,
     organization: profile.card.organization,
@@ -31,6 +37,8 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
     entitledTier: profile.entitledTier,
     onboardingCompleted: profile.onboardingCompleted,
     profileCompletionPercent: profile.profileCompletionPercent,
+    nextIncompleteProfileHref: profile.nextIncompleteProfileHref,
+    nextIncompleteProfileLabel: profile.nextIncompleteProfileLabel,
     connectionMetrics: metrics,
     connections,
     connectionsTableReady: tablesReady,

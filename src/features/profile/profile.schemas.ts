@@ -149,6 +149,15 @@ const VALID_SOCIAL_PLATFORM_IDS = new Set(
 
 export const USERNAME_SLUG_REGEX = /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/;
 
+export function sanitizeSlugWhileTyping(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+/, "")
+    .slice(0, 50);
+}
+
 export function sanitizeSlugInput(raw: string): string {
   return raw
     .trim()
@@ -209,6 +218,7 @@ export function normalizeSocialUrl(
 export function normalizeHttpUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return "";
+  if (/\s/.test(trimmed)) return null;
   if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
     return null;
   }
@@ -220,10 +230,44 @@ export function normalizeHttpUrl(raw: string): string | null {
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
       return null;
     }
+    const host = parsed.hostname.toLowerCase();
+    if (!host || !host.includes(".")) {
+      return null;
+    }
     return parsed.toString();
   } catch {
     return null;
   }
+}
+
+/**
+ * Normalizes a portfolio URL or handle using the selected portfolio platform's baseUrl
+ * when a bare handle is provided, rejecting non-HTTP(S) schemes and invalid hosts.
+ */
+export function normalizePortfolioUrl(
+  platform: string,
+  raw: string
+): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
+    return null;
+  }
+  if (/^https?:\/\//i.test(trimmed) || /^[a-z0-9.-]+\.[a-z]{2,}(?:\/|$)/i.test(trimmed)) {
+    return normalizeHttpUrl(trimmed);
+  }
+  const normalizedPlatform = platform.trim().toLowerCase();
+  const meta = PORTFOLIO_PLATFORMS.find(
+    (p) =>
+      p.id === normalizedPlatform ||
+      p.label.toLowerCase() === normalizedPlatform
+  );
+  if (meta && meta.baseUrl !== "https://") {
+    const cleanHandle = trimmed.replace(/^[@/]+/, "");
+    if (!cleanHandle || /[\s:]/.test(cleanHandle)) return null;
+    return normalizeHttpUrl(`${meta.baseUrl}${cleanHandle}`);
+  }
+  return normalizeHttpUrl(trimmed);
 }
 
 const optionalImageUrlSchema = z

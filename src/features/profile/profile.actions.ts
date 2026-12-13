@@ -1,12 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
+import { canEditWorkspace } from "@/features/workspaces/workspaces.schemas";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import type { Json } from "@/types/database.types";
 import {
   contactInfoSchema,
   expertiseSkillsSchema,
   normalizeHttpUrl,
+  normalizePortfolioUrl,
   normalizeSocialUrl,
   sanitizeSlugInput,
   socialLinksSchema,
@@ -47,9 +51,20 @@ function isMissingColumnError(message: string): boolean {
 export async function saveUserInfoAction(
   input: UserInfoInput
 ): Promise<ProfileActionResult<{ usernameSlug: string }>> {
-  const normalizedSlug = input.usernameSlug
-    ? sanitizeSlugInput(input.usernameSlug)
-    : "";
+  const rawSlug = (input.usernameSlug ?? "").trim();
+  const normalizedSlug = rawSlug ? sanitizeSlugInput(rawSlug) : "";
+
+  if (rawSlug && !normalizedSlug) {
+    return {
+      ok: false,
+      fieldErrors: {
+        usernameSlug:
+          "Profile URL handle must use lowercase letters, numbers, or hyphens.",
+      },
+      formError:
+        "Profile URL handle must use lowercase letters, numbers, or hyphens.",
+    };
+  }
 
   const parsed = userInfoSchema.safeParse({
     ...input,
@@ -87,6 +102,61 @@ export async function saveUserInfoAction(
   const finalSlug = data.usernameSlug || fallbackSlug;
   const now = new Date().toISOString();
 
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (wsCtx.workspaceId) {
+    if (!canEditWorkspace(wsCtx.role)) {
+      return {
+        ok: false,
+        formError:
+          "Only workspace owners and admins can edit this workspace's digital card.",
+      };
+    }
+
+    const { error: wsCardErr } = await supabase.from("workspace_cards").upsert(
+      {
+        workspace_id: wsCtx.workspaceId,
+        name: data.name,
+        title: data.title,
+        organization: data.organization || null,
+        location: data.location || null,
+        about: data.about || null,
+        username_slug: finalSlug,
+        is_public: data.isPublic,
+        avatar_url: data.avatarUrl ?? null,
+        cover_url: data.coverUrl ?? null,
+        updated_at: now,
+      },
+      { onConflict: "workspace_id" }
+    );
+
+    if (wsCardErr) {
+      if (wsCardErr.code === "23505" || wsCardErr.message?.includes("username_slug")) {
+        return {
+          ok: false,
+          fieldErrors: {
+            usernameSlug: "That public profile URL handle is already taken.",
+          },
+          formError: "That public profile URL handle is already taken.",
+        };
+      }
+      return {
+        ok: false,
+        formError: wsCardErr.message || "Unable to save workspace card info.",
+      };
+    }
+
+    revalidatePath("/profile");
+    revalidatePath("/settings");
+    revalidatePath("/dashboard");
+    revalidatePath(`/p/${finalSlug}`);
+
+    return {
+      ok: true,
+      data: { usernameSlug: finalSlug },
+      message: "Workspace card information updated.",
+    };
+  }
+
   const fullPayload = {
     id: user.id,
     name: data.name,
@@ -104,9 +174,10 @@ export async function saveUserInfoAction(
   let { error } = await supabase
     .from("profiles")
     .upsert(fullPayload, { onConflict: "id" });
+  let usedLegacyFallback = false;
 
   if (error && isMissingColumnError(error.message ?? "")) {
-    // Fallback cleanly to Stage 1 columns until Stage 2 SQL migration is pushed
+    usedLegacyFallback = true;
     const fallbackRes = await supabase.from("profiles").upsert(
       {
         id: user.id,
@@ -135,6 +206,26 @@ export async function saveUserInfoAction(
     return { ok: false, formError: error.message || "Unable to save User Info." };
   }
 
+  // Keep company_profiles.company_name in sync when clearing/updating organization so stale onboarding values do not reappear
+  try {
+    const companyTable = supabase.from("company_profiles") as {
+      update?: (values: Record<string, unknown>) => {
+        eq: (col: string, val: string) => PromiseLike<unknown>;
+      };
+    };
+    if (typeof companyTable.update === "function") {
+      await companyTable
+        .update({
+          company_name: data.organization || "",
+          title: data.title,
+          updated_at: now,
+        })
+        .eq("user_id", user.id);
+    }
+  } catch {
+    // Non-fatal if company_profiles row does not exist
+  }
+
   await supabase.auth.updateUser({
     data: {
       full_name: data.name,
@@ -153,7 +244,9 @@ export async function saveUserInfoAction(
   return {
     ok: true,
     data: { usernameSlug: finalSlug },
-    message: "Profile information updated.",
+    message: usedLegacyFallback
+      ? "Core profile fields updated. Extended fields (handle, organization, location) require database schema updates."
+      : "Profile information updated.",
   };
 }
 
@@ -193,6 +286,44 @@ export async function saveContactInfoAction(
     : null;
   const now = new Date().toISOString();
 
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (wsCtx.workspaceId) {
+    if (!canEditWorkspace(wsCtx.role)) {
+      return {
+        ok: false,
+        formError:
+          "Only workspace owners and admins can edit this workspace's contact information.",
+      };
+    }
+
+    const { error: wsErr } = await supabase.from("workspace_cards").upsert(
+      {
+        workspace_id: wsCtx.workspaceId,
+        contact_email: data.email,
+        contact_country_code: data.countryCode || "+1",
+        contact_phone: data.phone || null,
+        contact_address: data.address || null,
+        contact_website: normalizedWebsite || null,
+        additional_emails: data.additionalEmails as unknown as Json,
+        additional_phones: data.additionalPhones as unknown as Json,
+        updated_at: now,
+      },
+      { onConflict: "workspace_id" }
+    );
+
+    if (wsErr) {
+      return {
+        ok: false,
+        formError: wsErr.message || "Unable to save workspace contact details.",
+      };
+    }
+
+    revalidatePath("/profile");
+    revalidatePath("/profile/contact");
+    revalidatePath("/dashboard");
+    return { ok: true, message: "Workspace contact information updated." };
+  }
+
   let { error } = await supabase.from("contact_information").upsert(
     {
       user_id: user.id,
@@ -228,6 +359,25 @@ export async function saveContactInfoAction(
       ok: false,
       formError: error.message || "Unable to save Contact Information.",
     };
+  }
+
+  // Keep company_profiles.website_url in sync so clearing website does not revert on reload
+  try {
+    const companyTable = supabase.from("company_profiles") as {
+      update?: (values: Record<string, unknown>) => {
+        eq: (col: string, val: string) => PromiseLike<unknown>;
+      };
+    };
+    if (typeof companyTable.update === "function") {
+      await companyTable
+        .update({
+          website_url: normalizedWebsite || null,
+          updated_at: now,
+        })
+        .eq("user_id", user.id);
+    }
+  } catch {
+    // Non-fatal if company_profiles row does not exist
   }
 
   revalidatePath("/profile");
@@ -279,6 +429,45 @@ export async function saveSocialLinksAction(
 
   if (authError || !user) {
     return { ok: false, formError: "Your session has expired. Please sign in again." };
+  }
+
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (wsCtx.workspaceId) {
+    if (!canEditWorkspace(wsCtx.role)) {
+      return {
+        ok: false,
+        formError:
+          "Only workspace owners and admins can edit this workspace's social links.",
+      };
+    }
+
+    const normalizedLinks = Array.from(normalizedMap.entries()).map(
+      ([platform, username]) => ({ platform, username })
+    );
+    const { error: wsErr } = await supabase.from("workspace_cards").upsert(
+      {
+        workspace_id: wsCtx.workspaceId,
+        social_links: normalizedLinks as unknown as Json,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "workspace_id" }
+    );
+
+    if (wsErr) {
+      return {
+        ok: false,
+        formError: wsErr.message || "Unable to save workspace social links.",
+      };
+    }
+
+    revalidatePath("/profile");
+    revalidatePath("/profile/social-links");
+    revalidatePath("/dashboard");
+    return {
+      ok: true,
+      data: { links: normalizedLinks },
+      message: "Workspace social links updated.",
+    };
   }
 
   const { data: existingRows, error: fetchError } = await supabase
@@ -353,7 +542,11 @@ export async function saveSocialLinksAction(
  */
 export async function saveExpertiseSkillsAction(
   input: ExpertiseSkillsInput
-): Promise<ProfileActionResult> {
+): Promise<
+  ProfileActionResult<{
+    portfolioLinks: ExpertiseSkillsInput["portfolioLinks"];
+  }>
+> {
   const parsed = expertiseSkillsSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -366,7 +559,7 @@ export async function saveExpertiseSkillsAction(
 
   const normalizedPortfolios = [];
   for (const link of parsed.data.portfolioLinks) {
-    const normalized = normalizeHttpUrl(link.username);
+    const normalized = normalizePortfolioUrl(link.platform, link.username);
     if (!normalized) {
       return {
         ok: false,
@@ -395,6 +588,45 @@ export async function saveExpertiseSkillsAction(
   }
 
   const now = new Date().toISOString();
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (wsCtx.workspaceId) {
+    if (!canEditWorkspace(wsCtx.role)) {
+      return {
+        ok: false,
+        formError:
+          "Only workspace owners and admins can edit this workspace's expertise and skills.",
+      };
+    }
+
+    const { error: wsErr } = await supabase.from("workspace_cards").upsert(
+      {
+        workspace_id: wsCtx.workspaceId,
+        services: parsed.data.services as unknown as Json,
+        portfolio_links: normalizedPortfolios as unknown as Json,
+        cover_letter: parsed.data.coverLetter || null,
+        skills: parsed.data.skills as unknown as Json,
+        updated_at: now,
+      },
+      { onConflict: "workspace_id" }
+    );
+
+    if (wsErr) {
+      return {
+        ok: false,
+        formError: wsErr.message || "Unable to save workspace expertise & skills.",
+      };
+    }
+
+    revalidatePath("/profile");
+    revalidatePath("/profile/expertise");
+    revalidatePath("/dashboard");
+    return {
+      ok: true,
+      data: { portfolioLinks: normalizedPortfolios },
+      message: "Workspace expertise & skills updated.",
+    };
+  }
+
   const { error } = await supabase.from("profile_expertise_skills").upsert(
     {
       user_id: user.id,
@@ -418,5 +650,9 @@ export async function saveExpertiseSkillsAction(
   revalidatePath("/profile/expertise");
   revalidatePath("/dashboard");
 
-  return { ok: true, message: "Expertise & skills updated." };
+  return {
+    ok: true,
+    data: { portfolioLinks: normalizedPortfolios },
+    message: "Expertise & skills updated.",
+  };
 }

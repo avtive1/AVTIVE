@@ -103,9 +103,17 @@ export function UpdatePasswordForm() {
         {formError ? (
           <div
             role="alert"
-            className="w-full rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-600"
+            className="w-full space-y-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-600"
           >
-            {formError}
+            <p>{formError}</p>
+            {formError.toLowerCase().includes("reset link") ? (
+              <Link
+                href="/forgot-password"
+                className="inline-block font-semibold text-[#335CFF] underline underline-offset-4"
+              >
+                Request a new reset link
+              </Link>
+            ) : null}
           </div>
         ) : null}
 

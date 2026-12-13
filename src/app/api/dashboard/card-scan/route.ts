@@ -119,8 +119,9 @@ export async function POST(request: NextRequest) {
     });
 
   if (uploadError) {
-    storageWarning =
-      "Private card-scans bucket is awaiting migration push; OCR ran locally without storing the image.";
+    storageWarning = uploadError.message?.toLowerCase().includes("bucket")
+      ? "Private card-scans storage bucket is not available yet; OCR ran locally without storing the image."
+      : "Could not save the card image to private storage; OCR ran locally without storing the image.";
   } else {
     storedPath = storagePath;
   }

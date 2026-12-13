@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
 import { ChevronDown, Clock, Info, Plus, X } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import {
   cancelScheduledJobAction,
@@ -57,7 +58,9 @@ const JOB_STATUS_STYLES: Record<string, { label: string; className: string }> = 
   },
 };
 
-function formatScheduledTime(iso: string): string {
+const subscribeHydration = () => () => { };
+
+function formatScheduledTime(iso: string, useLocalTime: boolean): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleString("en-US", {
@@ -65,6 +68,7 @@ function formatScheduledTime(iso: string): string {
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    ...(useLocalTime ? {} : { timeZone: "UTC" }),
   });
 }
 
@@ -103,7 +107,31 @@ export function FollowUpMessageSection({
     type: "success" | "error";
     text: string;
   } | null>(null);
+  const mounted = useSyncExternalStore(
+    subscribeHydration,
+    () => true,
+    () => false
+  );
   const [isPending, startTransition] = useTransition();
+
+  const [prevInitialConfig, setPrevInitialConfig] = useState(initialConfig);
+  if (prevInitialConfig !== initialConfig) {
+    setPrevInitialConfig(initialConfig);
+    setSaved(initialConfig);
+    setEnabled(initialConfig.messageEnabled);
+    setPlatform(initialConfig.messagePlatform);
+    setFromHeader(initialConfig.messageFromHeader);
+    setMessageBody(initialConfig.messageBody);
+    setCta(initialConfig.messageCta);
+    setDelayMinutes(initialConfig.messageDelayMinutes);
+    setExtraFields(initialConfig.messageExtraFields);
+  }
+
+  const [prevInitialJobs, setPrevInitialJobs] = useState(initialJobs);
+  if (prevInitialJobs !== initialJobs) {
+    setPrevInitialJobs(initialJobs);
+    setJobs(initialJobs.filter((job) => job.jobType === "follow_up_message"));
+  }
 
   const { hours, minutes } = splitDelayMinutes(delayMinutes);
 
@@ -142,19 +170,8 @@ export function FollowUpMessageSection({
   const handleSave = () => {
     setFeedback(null);
     startTransition(async () => {
-      const result = await saveFollowUpMessageAction({
-        messageEnabled: enabled,
-        messagePlatform: platform,
-        messageFromHeader: fromHeader.trim() || profile.card.name,
-        messageBody,
-        messageCta: cta,
-        messageDelayMinutes: delayMinutes,
-        messageExtraFields: extraFields,
-      });
-
-      if (result.ok) {
-        setSaved((prev) => ({
-          ...prev,
+      try {
+        const result = await saveFollowUpMessageAction({
           messageEnabled: enabled,
           messagePlatform: platform,
           messageFromHeader: fromHeader.trim() || profile.card.name,
@@ -162,23 +179,52 @@ export function FollowUpMessageSection({
           messageCta: cta,
           messageDelayMinutes: delayMinutes,
           messageExtraFields: extraFields,
-        }));
-        setFeedback({ type: "success", text: result.message });
-      } else {
-        setFeedback({ type: "error", text: result.message });
+        });
+
+        if (result.ok) {
+          setSaved((prev) => ({
+            ...prev,
+            messageEnabled: enabled,
+            messagePlatform: platform,
+            messageFromHeader: fromHeader.trim() || profile.card.name,
+            messageBody,
+            messageCta: cta,
+            messageDelayMinutes: delayMinutes,
+            messageExtraFields: extraFields,
+          }));
+          setFeedback({ type: "success", text: result.message });
+        } else {
+          setFeedback({ type: "error", text: result.message });
+        }
+      } catch {
+        setFeedback({
+          type: "error",
+          text: "Could not save follow-up message settings. Please try again.",
+        });
       }
     });
   };
 
   const handleCancelJob = (jobId: string) => {
+    setFeedback(null);
     startTransition(async () => {
-      const result = await cancelScheduledJobAction(jobId);
-      if (result.ok) {
-        setJobs((prev) =>
-          prev.map((job) =>
-            job.id === jobId ? { ...job, status: "cancelled" } : job
-          )
-        );
+      try {
+        const result = await cancelScheduledJobAction(jobId);
+        if (result.ok) {
+          setJobs((prev) =>
+            prev.map((job) =>
+              job.id === jobId ? { ...job, status: "cancelled" } : job
+            )
+          );
+          setFeedback({ type: "success", text: result.message });
+        } else {
+          setFeedback({ type: "error", text: result.message });
+        }
+      } catch {
+        setFeedback({
+          type: "error",
+          text: "Could not cancel scheduled follow-up. Please try again.",
+        });
       }
     });
   };
@@ -260,7 +306,7 @@ export function FollowUpMessageSection({
                         <span className="truncate">{job.recipientLabel}</span>
                       </div>
                       <span className="shrink-0 font-medium text-emerald-800">
-                        {formatScheduledTime(job.scheduledFor)}
+                        {formatScheduledTime(job.scheduledFor, mounted)}
                       </span>
                     </div>
                     <div className="mt-1.5 flex items-center justify-between gap-2">
@@ -305,20 +351,12 @@ export function FollowUpMessageSection({
       <div className="space-y-5">
         {/* Header Toggle Row */}
         <div className="flex items-start gap-3 border-b border-gray-100 pb-4">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={enabled}
+          <Switch
+            checked={enabled}
+            onCheckedChange={setEnabled}
             aria-label="Enable Follow Up Social Media"
-            onClick={() => setEnabled((prev) => !prev)}
-            className={`mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${enabled ? "bg-[#335CFF]" : "bg-gray-300"
-              }`}
-          >
-            <span
-              className={`size-4 rounded-full bg-white shadow-xs transition-transform ${enabled ? "translate-x-4" : "translate-x-0"
-                }`}
-            />
-          </button>
+            className="mt-0.5"
+          />
           <div>
             <h1 className="text-sm font-semibold text-gray-900">
               Follow Up Social Media
@@ -331,7 +369,22 @@ export function FollowUpMessageSection({
         </div>
 
         {/* Honest Provider Status Banner */}
-        {!providers.messagingConfigured ? (
+        {platform !== "whatsapp" ? (
+          <div className="flex items-start gap-2.5 rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-2.5 text-xs text-blue-900">
+            <Info className="mt-0.5 size-4 shrink-0 text-[#335CFF]" />
+            <p>
+              <strong>
+                {platform === "sms" ? "SMS" : "LinkedIn"} provider awaiting
+                integration:
+              </strong>{" "}
+              Your configuration saves and follow-up jobs schedule persistently
+              in Supabase, while automated{" "}
+              {platform === "sms" ? "SMS" : "LinkedIn"} dispatch requires a
+              connected provider adapter. Avtive never simulates message
+              delivery.
+            </p>
+          </div>
+        ) : !providers.messagingConfigured ? (
           <div className="flex items-start gap-2.5 rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-2.5 text-xs text-blue-900">
             <Info className="mt-0.5 size-4 shrink-0 text-[#335CFF]" />
             <p>
@@ -429,6 +482,11 @@ export function FollowUpMessageSection({
             onChange={(event) => setCta(event.target.value)}
             className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
           >
+            {!FOLLOW_UP_CTA_OPTIONS.includes(
+              cta as (typeof FOLLOW_UP_CTA_OPTIONS)[number]
+            ) && cta ? (
+              <option value={cta}>{cta}</option>
+            ) : null}
             {FOLLOW_UP_CTA_OPTIONS.map((option) => (
               <option key={option} value={option}>
                 {option}

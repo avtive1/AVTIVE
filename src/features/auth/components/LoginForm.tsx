@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Lock, Mail, UserCheck } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -33,6 +34,12 @@ export function LoginForm({ initialError = "" }: LoginFormProps) {
   const [formError, setFormError] = useState(initialError);
   const [unverifiedEmail, setUnverifiedEmail] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const [prevInitialError, setPrevInitialError] = useState(initialError);
+  if (prevInitialError !== initialError) {
+    setPrevInitialError(initialError);
+    setFormError(initialError);
+  }
 
   const supabaseConfigured = isPublicSupabaseConfigured();
 
@@ -109,30 +116,24 @@ export function LoginForm({ initialError = "" }: LoginFormProps) {
         <SocialLoginButtons onError={setFormError} />
 
         {!supabaseConfigured ? (
-          <div
-            role="status"
-            className="w-full rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800"
-          >
+          <Alert variant="warning" className="w-full text-xs">
             Authentication backend is not configured in this environment. Form
             validation runs locally; sign-in requires Supabase keys.
-          </div>
+          </Alert>
         ) : null}
 
         {formError && !fieldErrors.email && !fieldErrors.password ? (
-          <div
-            role="alert"
-            className="w-full rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-600"
-          >
-            <p>{formError}</p>
+          <Alert variant="error" className="w-full text-xs">
+            <p className="font-medium">{formError}</p>
             {unverifiedEmail ? (
               <Link
                 href={`/verify-email?email=${encodeURIComponent(unverifiedEmail)}`}
-                className="mt-1 inline-block font-semibold text-[#335CFF] underline underline-offset-4"
+                className="mt-1 inline-block font-semibold text-[var(--avtive-primary)] underline underline-offset-4"
               >
                 Enter verification code
               </Link>
             ) : null}
-          </div>
+          </Alert>
         ) : null}
 
         <form onSubmit={handleSubmit} noValidate className="flex w-full flex-col gap-4">
@@ -204,7 +205,7 @@ export function LoginForm({ initialError = "" }: LoginFormProps) {
                 id="keepLoggedIn"
                 checked={keepLoggedIn}
                 onCheckedChange={(checked) => setKeepLoggedIn(checked === true)}
-                className="size-4 rounded border-gray-300 data-checked:border-[#335CFF] data-checked:bg-[#335CFF]"
+                className="size-4 rounded"
               />
               <label
                 htmlFor="keepLoggedIn"
@@ -224,8 +225,9 @@ export function LoginForm({ initialError = "" }: LoginFormProps) {
 
           <Button
             type="submit"
-            disabled={loading}
-            className="mt-1 h-11 w-full rounded-lg bg-[#335CFF] text-sm font-semibold text-white hover:bg-[#294EE0]"
+            size="xl"
+            loading={loading}
+            className="mt-1 w-full rounded-lg"
           >
             {loading ? "Logging in..." : "Login"}
           </Button>

@@ -62,7 +62,35 @@ async function handleCronDispatch(request: NextRequest) {
   }
 
   const admin = createAdminClient();
-  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const staleBeforeIso = new Date(nowMs - 10 * 60 * 1000).toISOString();
+  const siteUrl = (
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() || request.nextUrl.origin
+  ).replace(/\/+$/, "");
+
+  // Reclaim stale `processing` jobs left behind by crashed workers so they are not stuck forever
+  await admin
+    .from("scheduled_jobs")
+    .update({
+      status: "failed",
+      last_error: "Job timed out while processing after multiple attempts.",
+      processed_at: nowIso,
+      updated_at: nowIso,
+    })
+    .eq("status", "processing")
+    .lt("updated_at", staleBeforeIso)
+    .gte("attempts", 3);
+
+  await admin
+    .from("scheduled_jobs")
+    .update({
+      status: "pending",
+      updated_at: nowIso,
+    })
+    .eq("status", "processing")
+    .lt("updated_at", staleBeforeIso)
+    .lt("attempts", 3);
 
   const { data: dueJobs, error: fetchError } = await admin
     .from("scheduled_jobs")
@@ -80,6 +108,37 @@ async function handleCronDispatch(request: NextRequest) {
   }
 
   const jobs: ScheduledJobRow[] = dueJobs ?? [];
+  const ownerProfileCache = new Map<
+    string,
+    { title: string; profileUrl: string }
+  >();
+
+  async function resolveOwnerTemplateContext(userId: string): Promise<{
+    title: string;
+    profileUrl: string;
+  }> {
+    const cached = ownerProfileCache.get(userId);
+    if (cached) return cached;
+
+    const { data: profileRow } = await admin
+      .from("profiles")
+      .select("title, username_slug")
+      .eq("id", userId)
+      .maybeSingle();
+
+    const slug =
+      typeof profileRow?.username_slug === "string"
+        ? profileRow.username_slug.trim()
+        : "";
+    const resolved = {
+      title:
+        typeof profileRow?.title === "string" ? profileRow.title.trim() : "",
+      profileUrl: slug ? `${siteUrl}/p/${encodeURIComponent(slug)}` : "",
+    };
+    ownerProfileCache.set(userId, resolved);
+    return resolved;
+  }
+
   const summary = {
     scanned: jobs.length,
     sent: 0,
@@ -112,6 +171,7 @@ async function handleCronDispatch(request: NextRequest) {
         : {};
 
     const processedAt = new Date().toISOString();
+    let connectionFollowUpStatus: string | null = null;
 
     try {
       // Re-verify connection & opt-out eligibility before every send
@@ -134,6 +194,8 @@ async function handleCronDispatch(request: NextRequest) {
           summary.cancelled += 1;
           continue;
         }
+
+        connectionFollowUpStatus = connection.follow_up_status;
 
         if (
           job.job_type === "pending_connection_reminder" &&
@@ -198,22 +260,26 @@ async function handleCronDispatch(request: NextRequest) {
       }
 
       if (job.job_type === "follow_up_email") {
+        const ownerCtx = await resolveOwnerTemplateContext(job.user_id);
         const ownerName =
           typeof payload.owner_name === "string" ? payload.owner_name : "Avtive Member";
         const leadName =
           typeof payload.lead_name === "string" ? payload.lead_name : "New Connection";
         const leadEmail =
           typeof payload.lead_email === "string" ? payload.lead_email.trim() : "";
+        const templateVars = {
+          ownerName,
+          leadName,
+          leadEmail,
+          ownerTitle: ownerCtx.title,
+          profileUrl: ownerCtx.profileUrl,
+        };
 
         const rawTo =
           typeof payload.to === "string" && payload.to.trim()
             ? payload.to
             : "{{lead_email}}";
-        const resolvedTo = renderFollowUpTemplate(rawTo, {
-          ownerName,
-          leadName,
-          leadEmail,
-        });
+        const resolvedTo = renderFollowUpTemplate(rawTo, templateVars);
         const toList = parseEmailList(resolvedTo);
         const ccList =
           typeof payload.cc === "string" ? parseEmailList(payload.cc) : [];
@@ -222,11 +288,11 @@ async function handleCronDispatch(request: NextRequest) {
           typeof payload.subject === "string"
             ? payload.subject
             : "{{owner_name}} <> {{lead_name}} | Avtive Intro",
-          { ownerName, leadName, leadEmail }
+          templateVars
         );
         const body = renderFollowUpTemplate(
           typeof payload.body === "string" ? payload.body : "",
-          { ownerName, leadName, leadEmail }
+          templateVars
         );
 
         const result = await sendTransactionalEmail({
@@ -237,7 +303,7 @@ async function handleCronDispatch(request: NextRequest) {
         });
 
         if (result.ok) {
-          await admin
+          const { error: sentErr } = await admin
             .from("scheduled_jobs")
             .update({
               status: "sent",
@@ -245,6 +311,9 @@ async function handleCronDispatch(request: NextRequest) {
               processed_at: processedAt,
             })
             .eq("id", job.id);
+          if (sentErr) {
+            throw new Error(sentErr.message);
+          }
 
           if (job.connection_id) {
             await admin
@@ -257,7 +326,7 @@ async function handleCronDispatch(request: NextRequest) {
           const nextStatus = result.unconfigured
             ? "provider_unconfigured"
             : "failed";
-          await admin
+          const { error: failErr } = await admin
             .from("scheduled_jobs")
             .update({
               status: nextStatus,
@@ -265,12 +334,16 @@ async function handleCronDispatch(request: NextRequest) {
               processed_at: processedAt,
             })
             .eq("id", job.id);
+          if (failErr) {
+            throw new Error(failErr.message);
+          }
 
-          if (job.connection_id) {
+          if (job.connection_id && connectionFollowUpStatus !== "sent") {
             await admin
               .from("connections")
               .update({ follow_up_status: "failed" })
-              .eq("id", job.connection_id);
+              .eq("id", job.connection_id)
+              .neq("follow_up_status", "sent");
           }
 
           if (result.unconfigured) {
@@ -283,6 +356,7 @@ async function handleCronDispatch(request: NextRequest) {
       }
 
       if (job.job_type === "follow_up_message") {
+        const ownerCtx = await resolveOwnerTemplateContext(job.user_id);
         const ownerName =
           typeof payload.owner_name === "string" ? payload.owner_name : "Avtive Member";
         const leadName =
@@ -300,7 +374,13 @@ async function handleCronDispatch(request: NextRequest) {
 
         const text = renderFollowUpTemplate(
           typeof payload.body === "string" ? payload.body : "",
-          { ownerName, leadName, leadEmail }
+          {
+            ownerName,
+            leadName,
+            leadEmail,
+            ownerTitle: ownerCtx.title,
+            profileUrl: ownerCtx.profileUrl,
+          }
         );
 
         const result = await sendFollowUpMessage({
@@ -310,7 +390,7 @@ async function handleCronDispatch(request: NextRequest) {
         });
 
         if (result.ok) {
-          await admin
+          const { error: sentErr } = await admin
             .from("scheduled_jobs")
             .update({
               status: "sent",
@@ -318,6 +398,9 @@ async function handleCronDispatch(request: NextRequest) {
               processed_at: processedAt,
             })
             .eq("id", job.id);
+          if (sentErr) {
+            throw new Error(sentErr.message);
+          }
           if (job.connection_id) {
             await admin
               .from("connections")
@@ -329,7 +412,7 @@ async function handleCronDispatch(request: NextRequest) {
           const nextStatus = result.unconfigured
             ? "provider_unconfigured"
             : "failed";
-          await admin
+          const { error: failErr } = await admin
             .from("scheduled_jobs")
             .update({
               status: nextStatus,
@@ -337,11 +420,15 @@ async function handleCronDispatch(request: NextRequest) {
               processed_at: processedAt,
             })
             .eq("id", job.id);
-          if (job.connection_id) {
+          if (failErr) {
+            throw new Error(failErr.message);
+          }
+          if (job.connection_id && connectionFollowUpStatus !== "sent") {
             await admin
               .from("connections")
               .update({ follow_up_status: "failed" })
-              .eq("id", job.connection_id);
+              .eq("id", job.connection_id)
+              .neq("follow_up_status", "sent");
           }
           if (result.unconfigured) {
             summary.providerUnconfigured += 1;
@@ -358,31 +445,47 @@ async function handleCronDispatch(request: NextRequest) {
       ) {
         const personName =
           typeof payload.person_name === "string" ? payload.person_name : "Contact";
+        const customTitle =
+          typeof payload.title === "string" && payload.title.trim()
+            ? payload.title.trim()
+            : "";
         const title =
           job.job_type === "personal_reminder"
-            ? `Meeting reminder: ${personName}`
+            ? customTitle
+              ? customTitle.toLowerCase().includes(personName.toLowerCase())
+                ? customTitle
+                : `${customTitle} (${personName})`
+              : `Meeting reminder: ${personName}`
             : `Pending connection reminder: ${personName}`;
         const body =
           job.job_type === "personal_reminder"
-            ? `Scheduled reminder for your meeting with ${personName}.`
+            ? customTitle
+              ? `Scheduled reminder: ${customTitle} with ${personName}.`
+              : `Scheduled reminder for your meeting with ${personName}.`
             : `Your connection with ${personName} is still pending. Open Connection History to follow up.`;
 
-        await admin.from("notifications").insert({
+        const { error: notifError } = await admin.from("notifications").insert({
           user_id: job.user_id,
           type: job.job_type,
           title,
           body,
           connection_id: job.connection_id,
         });
+        if (notifError) {
+          throw new Error(notifError.message);
+        }
 
         if (job.reminder_id) {
-          await admin
+          const { error: remUpdateErr } = await admin
             .from("reminders")
             .update({ status: "sent", error_message: null })
             .eq("id", job.reminder_id);
+          if (remUpdateErr) {
+            throw new Error(remUpdateErr.message);
+          }
         }
 
-        await admin
+        const { error: jobUpdateErr } = await admin
           .from("scheduled_jobs")
           .update({
             status: "sent",
@@ -390,6 +493,9 @@ async function handleCronDispatch(request: NextRequest) {
             processed_at: processedAt,
           })
           .eq("id", job.id);
+        if (jobUpdateErr) {
+          throw new Error(jobUpdateErr.message);
+        }
 
         summary.sent += 1;
       }

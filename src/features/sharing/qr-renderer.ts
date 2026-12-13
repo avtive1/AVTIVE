@@ -8,6 +8,7 @@ export type QrRenderOptions = {
   style: QrStyle;
   logoUrl?: string | null;
   showDefaultLogo?: boolean;
+  isCancelled?: () => boolean;
 };
 
 function isFinderPatternModule(row: number, col: number, count: number): boolean {
@@ -55,7 +56,16 @@ export async function renderQrToCanvas(
   canvas: HTMLCanvasElement,
   options: QrRenderOptions
 ): Promise<void> {
-  const { value, size, color, style, logoUrl, showDefaultLogo = true } = options;
+  const {
+    value,
+    size,
+    color,
+    style,
+    logoUrl,
+    showDefaultLogo = true,
+    isCancelled,
+  } = options;
+  if (isCancelled?.()) return;
   const qr = QRCode.create(value || "https://avtive.app", {
     errorCorrectionLevel: "H",
   });
@@ -128,6 +138,7 @@ export async function renderQrToCanvas(
 
   if (effectiveLogo) {
     const img = await loadImageSafe(effectiveLogo);
+    if (isCancelled?.()) return;
     const badgeSize = Math.round(size * 0.2);
     const badgeX = Math.round((size - badgeSize) / 2);
     const badgeY = Math.round((size - badgeSize) / 2);

@@ -10,7 +10,9 @@ export const dynamic = "force-dynamic";
 export default async function DashboardNfcPage() {
   const profile = await getFullUserProfile();
   const notifications = await getUserNotifications(profile.userId);
-  const publicProfileUrl = resolvePublicProfileUrl(profile.card.usernameSlug);
+  const publicProfileUrl = await resolvePublicProfileUrl(
+    profile.card.usernameSlug
+  );
 
   return (
     <EffortlessSharingWorkspace

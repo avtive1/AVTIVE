@@ -1,7 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { BellRing, CalendarClock, Clock, Info, Trash2 } from "lucide-react";
+import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { BellRing, CalendarClock, Clock, Trash2 } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { schedulePendingReminderAction } from "@/features/leads/leads.actions";
 import type { ConnectionRecord } from "@/features/leads/leads.types";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
@@ -49,7 +53,7 @@ const REMINDER_STATUS_BADGE: Record<
   },
 };
 
-function formatDateTime(iso: string): string {
+function formatDateTime(iso: string, useLocalTime: boolean): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleString("en-US", {
@@ -58,8 +62,11 @@ function formatDateTime(iso: string): string {
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    ...(useLocalTime ? {} : { timeZone: "UTC" }),
   });
 }
+
+const subscribeHydration = () => () => {};
 
 function defaultFutureDatetimeLocal(): string {
   const target = new Date(Date.now() + 60 * 60 * 1000);
@@ -83,10 +90,22 @@ export function AutoReminderWorkspace({
   tablesReady,
   notifications,
 }: AutoReminderWorkspaceProps) {
+  const router = useRouter();
   const [reminders, setReminders] = useState<ReminderRecord[]>(initialReminders);
   const [personName, setPersonName] = useState("");
   const [title, setTitle] = useState("");
-  const [remindAt, setRemindAt] = useState(defaultFutureDatetimeLocal);
+  const [remindAtInput, setRemindAtInput] = useState<string | null>(null);
+  const mounted = useSyncExternalStore(
+    subscribeHydration,
+    () => true,
+    () => false
+  );
+  const defaultRemindAt = useMemo(
+    () => (mounted ? defaultFutureDatetimeLocal() : ""),
+    [mounted]
+  );
+  const remindAt = remindAtInput ?? defaultRemindAt;
+  const setRemindAt = (value: string) => setRemindAtInput(value);
 
   const [pendingEnabled, setPendingEnabled] = useState(initialPendingEnabled);
   const [pendingDelayMinutes, setPendingDelayMinutes] = useState(
@@ -103,49 +122,94 @@ export function AutoReminderWorkspace({
   } | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  const [prevInitialReminders, setPrevInitialReminders] =
+    useState(initialReminders);
+  if (prevInitialReminders !== initialReminders) {
+    setPrevInitialReminders(initialReminders);
+    setReminders(initialReminders);
+  }
+
+  const pendingKey = `${initialPendingEnabled}|${initialPendingDelayMinutes}`;
+  const [prevPendingKey, setPrevPendingKey] = useState(pendingKey);
+  if (prevPendingKey !== pendingKey) {
+    setPrevPendingKey(pendingKey);
+    setPendingEnabled(initialPendingEnabled);
+    setPendingDelayMinutes(initialPendingDelayMinutes);
+  }
+
   const handleCreatePersonal = (event: React.FormEvent) => {
     event.preventDefault();
     setPersonalFeedback(null);
 
-    startTransition(async () => {
-      const result = await createPersonalReminderAction({
-        personName,
-        title,
-        remindAt,
+    const parsedDate = new Date(remindAt);
+    if (!remindAt || Number.isNaN(parsedDate.getTime())) {
+      setPersonalFeedback({
+        type: "error",
+        text: "Please choose a valid reminder date and time.",
       });
-      if (result.ok && result.id) {
-        setReminders((prev) => [
-          {
-            id: result.id!,
-            reminderType: "personal",
-            connectionId: null,
-            personName: personName.trim(),
-            title: title.trim() || `Meeting with ${personName.trim()}`,
-            remindAt: new Date(remindAt).toISOString(),
-            status: "scheduled",
-            errorMessage: null,
-            createdAt: new Date().toISOString(),
-          },
-          ...prev,
-        ]);
-        setPersonName("");
-        setTitle("");
-        setPersonalFeedback({ type: "success", text: result.message });
-      } else {
-        setPersonalFeedback({ type: "error", text: result.message });
+      return;
+    }
+
+    const remindAtIso = parsedDate.toISOString();
+
+    startTransition(async () => {
+      try {
+        const result = await createPersonalReminderAction({
+          personName,
+          title,
+          remindAt: remindAtIso,
+        });
+        if (result.ok && result.id) {
+          setReminders((prev) => [
+            {
+              id: result.id!,
+              reminderType: "personal",
+              connectionId: null,
+              personName: personName.trim(),
+              title: title.trim() || `Meeting with ${personName.trim()}`,
+              remindAt: remindAtIso,
+              status: "scheduled",
+              errorMessage: null,
+              createdAt: new Date().toISOString(),
+            },
+            ...prev,
+          ]);
+          setPersonName("");
+          setTitle("");
+          setRemindAt(defaultFutureDatetimeLocal());
+          setPersonalFeedback({ type: "success", text: result.message });
+        } else {
+          setPersonalFeedback({ type: "error", text: result.message });
+        }
+      } catch {
+        setPersonalFeedback({
+          type: "error",
+          text: "Could not schedule reminder. Please try again.",
+        });
       }
     });
   };
 
   const handleCancelReminder = (reminderId: string) => {
+    setPersonalFeedback(null);
     startTransition(async () => {
-      const result = await cancelReminderAction(reminderId);
-      if (result.ok) {
-        setReminders((prev) =>
-          prev.map((r) =>
-            r.id === reminderId ? { ...r, status: "cancelled" } : r
-          )
-        );
+      try {
+        const result = await cancelReminderAction(reminderId);
+        if (result.ok) {
+          setReminders((prev) =>
+            prev.map((r) =>
+              r.id === reminderId ? { ...r, status: "cancelled" } : r
+            )
+          );
+          setPersonalFeedback({ type: "success", text: result.message });
+        } else {
+          setPersonalFeedback({ type: "error", text: result.message });
+        }
+      } catch {
+        setPersonalFeedback({
+          type: "error",
+          text: "Could not cancel reminder. Please try again.",
+        });
       }
     });
   };
@@ -153,28 +217,45 @@ export function AutoReminderWorkspace({
   const handleSavePendingPrefs = () => {
     setPendingFeedback(null);
     startTransition(async () => {
-      const result = await savePendingReminderPreferencesAction({
-        enabled: pendingEnabled,
-        delayMinutes: pendingDelayMinutes,
-      });
-      setPendingFeedback({
-        type: result.ok ? "success" : "error",
-        text: result.message,
-      });
+      try {
+        const result = await savePendingReminderPreferencesAction({
+          enabled: pendingEnabled,
+          delayMinutes: pendingDelayMinutes,
+        });
+        setPendingFeedback({
+          type: result.ok ? "success" : "error",
+          text: result.message,
+        });
+      } catch {
+        setPendingFeedback({
+          type: "error",
+          text: "Could not save reminder settings. Please try again.",
+        });
+      }
     });
   };
 
   const handleScheduleForPendingConnection = (connectionId: string) => {
     setPendingFeedback(null);
     startTransition(async () => {
-      const result = await schedulePendingReminderAction({
-        connectionId,
-        delayMinutes: pendingDelayMinutes,
-      });
-      setPendingFeedback({
-        type: result.ok ? "success" : "error",
-        text: result.message,
-      });
+      try {
+        const result = await schedulePendingReminderAction({
+          connectionId,
+          delayMinutes: pendingDelayMinutes,
+        });
+        setPendingFeedback({
+          type: result.ok ? "success" : "error",
+          text: result.message,
+        });
+        if (result.ok) {
+          router.refresh();
+        }
+      } catch {
+        setPendingFeedback({
+          type: "error",
+          text: "Could not schedule pending connection reminder. Please try again.",
+        });
+      }
     });
   };
 
@@ -187,19 +268,14 @@ export function AutoReminderWorkspace({
       badge={cronConfigured ? "Cron Scheduler Active" : "Persistent Queue Ready"}
     >
       {!tablesReady ? (
-        <div
-          role="status"
-          className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
-        >
-          Stage 4 SQL migration (
-          <code>20261210093507_individual_leads_connections_scheduler.sql</code>)
-          is awaiting remote push approval before reminders can persist to Supabase.
-        </div>
+        <Alert variant="warning" className="mb-5 text-xs">
+          Reminder database tables are not available in Supabase yet. Saving
+          reminders will activate once database setup completes.
+        </Alert>
       ) : null}
 
       {!cronConfigured ? (
-        <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3 text-xs text-blue-900">
-          <Info className="mt-0.5 size-4 shrink-0 text-[#335CFF]" />
+        <Alert variant="info" className="mb-5 text-xs">
           <p>
             <strong>Background scheduler configuration:</strong> Reminders save
             persistently in Supabase (independent of your browser tab staying
@@ -208,7 +284,7 @@ export function AutoReminderWorkspace({
             trigger <code>/api/cron/process-jobs</code> every 1–5 minutes via
             Vercel Cron or Supabase <code>pg_cron</code>.
           </p>
-        </div>
+        </Alert>
       ) : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -281,25 +357,23 @@ export function AutoReminderWorkspace({
               </div>
 
               {personalFeedback ? (
-                <p
-                  role="status"
-                  className={`rounded-lg border px-3 py-2 text-xs ${
-                    personalFeedback.type === "success"
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                      : "border-red-200 bg-red-50 text-red-700"
-                  }`}
+                <Alert
+                  variant={personalFeedback.type === "success" ? "success" : "error"}
+                  className="text-xs"
                 >
                   {personalFeedback.text}
-                </p>
+                </Alert>
               ) : null}
 
-              <button
+              <Button
                 type="submit"
-                disabled={isPending || !personName.trim()}
-                className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#335CFF] text-sm font-medium text-white hover:bg-[#294EE0] disabled:opacity-60"
+                size="md"
+                loading={isPending}
+                disabled={!personName.trim()}
+                className="w-full rounded-lg"
               >
                 {isPending ? "Scheduling..." : "Set Reminder"}
-              </button>
+              </Button>
             </form>
           </section>
 
@@ -316,22 +390,11 @@ export function AutoReminderWorkspace({
                   or declined.
                 </p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={pendingEnabled}
+              <Switch
+                checked={pendingEnabled}
+                onCheckedChange={setPendingEnabled}
                 aria-label="Enable pending connection reminders"
-                onClick={() => setPendingEnabled((prev) => !prev)}
-                className={`inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
-                  pendingEnabled ? "bg-[#335CFF]" : "bg-gray-300"
-                }`}
-              >
-                <span
-                  className={`size-4 rounded-full bg-white shadow-xs transition-transform ${
-                    pendingEnabled ? "translate-x-4" : "translate-x-0"
-                  }`}
-                />
-              </button>
+              />
             </div>
 
             <div className="mt-4 space-y-2">
@@ -469,7 +532,7 @@ export function AutoReminderWorkspace({
                           </p>
                         ) : null}
                         <p className="mt-1 text-[11px] text-gray-500">
-                          {formatDateTime(rem.remindAt)} ·{" "}
+                          {formatDateTime(rem.remindAt, mounted)} ·{" "}
                           {rem.reminderType === "personal"
                             ? "Personal reminder"
                             : "Pending connection"}

@@ -43,6 +43,9 @@ vi.mock("@/lib/supabase/admin", () => ({
             filters[col] = val;
             return chain;
           },
+          neq: () => chain,
+          lt: () => chain,
+          gte: () => chain,
           select: () => ({
             maybeSingle: async () => ({
               data: { id: filters.id },

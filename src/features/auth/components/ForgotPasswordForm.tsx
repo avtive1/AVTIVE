@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Info, KeyRound, Mail, MailCheck } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -65,11 +66,12 @@ export function ForgotPasswordForm() {
             </h1>
             <p className="text-sm text-gray-500">{successMessage}</p>
           </div>
-          <Link href="/login" className="w-full">
-            <Button className="h-11 w-full rounded-lg bg-[#335CFF] text-sm font-semibold text-white hover:bg-[#294EE0]">
-              Back to Login
-            </Button>
-          </Link>
+          <Button
+            asChild
+            className="h-11 w-full rounded-lg bg-[#335CFF] text-sm font-semibold text-white hover:bg-[#294EE0]"
+          >
+            <Link href="/login">Back to Login</Link>
+          </Button>
         </div>
       </AuthSplitLayout>
     );
@@ -94,13 +96,10 @@ export function ForgotPasswordForm() {
         <div className="h-px w-full bg-gray-100" />
 
         {!supabaseConfigured ? (
-          <div
-            role="status"
-            className="w-full rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800"
-          >
+          <Alert variant="warning" className="w-full text-xs">
             Password reset email delivery is not configured yet in this
             environment.
-          </div>
+          </Alert>
         ) : null}
 
         <form onSubmit={handleSubmit} noValidate className="flex w-full flex-col gap-4">
@@ -142,8 +141,9 @@ export function ForgotPasswordForm() {
 
           <Button
             type="submit"
-            disabled={loading}
-            className="mt-1 h-11 w-full rounded-lg bg-[#335CFF] text-sm font-semibold text-white hover:bg-[#294EE0]"
+            size="xl"
+            loading={loading}
+            className="mt-1 w-full rounded-lg"
           >
             {loading ? "Sending..." : "Reset Password"}
           </Button>

@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { MailPlus, MessageSquarePlus, UserPlus } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { DashboardHeader } from "@/features/dashboard/components/DashboardHeader";
 import { DashboardSidebar } from "@/features/dashboard/components/DashboardSidebar";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
@@ -56,12 +57,14 @@ export function LeadsWorkspaceShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <div className="flex min-h-screen bg-[#F9FAFB]">
+    <div className="flex min-h-dvh w-full bg-[#F9FAFB]">
       <DashboardSidebar
         fullName={profile.card.name}
         email={profile.authEmail}
         initial={profile.initial}
         workspaceName={profile.workspaceName}
+        activeWorkspace={profile.activeWorkspace}
+        workspaces={profile.workspaces}
         avatarUrl={profile.card.avatarUrl}
         activeNav="my-card"
         mobileOpen={mobileMenuOpen}
@@ -72,7 +75,10 @@ export function LeadsWorkspaceShell({
         <DashboardHeader
           fullName={profile.card.name}
           profileCompletionPercent={profile.profileCompletionPercent}
+          nextIncompleteProfileHref={profile.nextIncompleteProfileHref}
+          nextIncompleteProfileLabel={profile.nextIncompleteProfileLabel}
           publicSlug={profile.card.usernameSlug}
+          notifications={profile.notifications}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
@@ -111,16 +117,11 @@ export function LeadsWorkspaceShell({
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
           {!tablesReady ? (
-            <div
-              role="status"
-              className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
-            >
-              Stage 4 SQL migration (
-              <code>20261210093507_individual_leads_connections_scheduler.sql</code>)
-              is authored locally and awaiting remote push approval. You can configure
-              and preview workflows now; saving to Supabase requires pushing the
-              migration.
-            </div>
+            <Alert variant="warning" className="mb-5 text-xs">
+              Lead capture and follow-up tables are not available in Supabase yet.
+              You can preview settings now, and saving will activate once database
+              setup completes.
+            </Alert>
           ) : null}
 
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">

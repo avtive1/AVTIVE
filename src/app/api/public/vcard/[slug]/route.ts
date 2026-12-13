@@ -9,7 +9,7 @@ export const runtime = "nodejs";
  * Generates and downloads an RFC vCard (.vcf) contact file for a published public card slug.
  */
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await context.params;
@@ -22,12 +22,13 @@ export async function GET(
     );
   }
 
-  let profileUrl: string | undefined;
+  let siteUrl = request.nextUrl.origin.replace(/\/+$/, "");
   try {
-    profileUrl = `${getSiteUrl()}/p/${encodeURIComponent(card.usernameSlug)}`;
+    siteUrl = getSiteUrl();
   } catch {
-    profileUrl = undefined;
+    // Fall back to incoming request origin when NEXT_PUBLIC_SITE_URL is unset
   }
+  const profileUrl = `${siteUrl}/p/${encodeURIComponent(card.usernameSlug)}`;
 
   const vcf = generateVCardString(card, profileUrl);
   const safeFilename = `${card.usernameSlug.replace(/[^a-z0-9-]/gi, "") || "contact"}.vcf`;

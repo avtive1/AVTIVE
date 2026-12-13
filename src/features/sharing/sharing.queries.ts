@@ -1,5 +1,6 @@
 import { getFullUserProfile } from "@/features/profile/profile.queries";
-import { getSiteUrl, isPublicSupabaseConfigured } from "@/lib/env";
+import { isPublicSupabaseConfigured } from "@/lib/env";
+import { resolveRequestSiteUrl } from "@/lib/site-url";
 import { createClient } from "@/lib/supabase/server";
 import {
   DEFAULT_SHARING_CONFIG,
@@ -34,12 +35,7 @@ function mergeBooleanRecord<T extends Record<string, boolean>>(
 export async function getSharingWorkspaceBundle(): Promise<SharingWorkspaceBundle> {
   const profile = await getFullUserProfile();
 
-  let siteBase = "http://localhost:3000";
-  try {
-    siteBase = getSiteUrl();
-  } catch {
-    // Keep localhost fallback when NEXT_PUBLIC_SITE_URL is absent
-  }
+  const siteBase = await resolveRequestSiteUrl();
 
   const slug = encodeURIComponent(profile.card.usernameSlug);
   const publicProfileUrl = `${siteBase}/p/${slug}`;

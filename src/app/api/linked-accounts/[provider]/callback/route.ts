@@ -40,7 +40,13 @@ export async function GET(
 
   const clearStateAndRedirect = (url: URL) => {
     const res = NextResponse.redirect(url);
-    res.cookies.delete(`avtive_oauth_state_${provider}`);
+    res.cookies.set(`avtive_oauth_state_${provider}`, "", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/api/linked-accounts",
+      maxAge: 0,
+    });
     return res;
   };
 
@@ -70,6 +76,12 @@ export async function GET(
   const [expectedState, codeVerifier] = (cookieVal ?? "").split(".");
 
   if (!code || !returnedState || !expectedState || returnedState !== expectedState) {
+    returnUrl.searchParams.set("error", "oauth_state_mismatch");
+    returnUrl.searchParams.set("provider", provider);
+    return clearStateAndRedirect(returnUrl);
+  }
+
+  if (provider === "x" && !codeVerifier) {
     returnUrl.searchParams.set("error", "oauth_state_mismatch");
     returnUrl.searchParams.set("provider", provider);
     return clearStateAndRedirect(returnUrl);
@@ -120,8 +132,11 @@ export async function GET(
         name?: string;
         email?: string;
       } | null;
-      providerAccountId = profile?.sub || user.id;
-      accountHandle = profile?.name || profile?.email || "LinkedIn Account";
+      if (!userInfoRes.ok || !profile?.sub) {
+        throw new Error("LinkedIn user profile lookup failed.");
+      }
+      providerAccountId = profile.sub;
+      accountHandle = profile.name || profile.email || "LinkedIn Account";
       profileUrl = "https://www.linkedin.com/feed/";
     } else if (provider === "facebook" || provider === "instagram") {
       const tokenUrl = new URL("https://graph.facebook.com/v21.0/oauth/access_token");
@@ -148,8 +163,11 @@ export async function GET(
         id?: string;
         name?: string;
       } | null;
-      providerAccountId = meJson?.id || user.id;
-      accountHandle = meJson?.name || `${provider} account`;
+      if (!meRes.ok || !meJson?.id) {
+        throw new Error("Meta profile lookup failed.");
+      }
+      providerAccountId = meJson.id;
+      accountHandle = meJson.name || `${provider} account`;
       profileUrl =
         provider === "instagram"
           ? "https://www.instagram.com/"
@@ -189,11 +207,14 @@ export async function GET(
       const meJson = (await meRes.json().catch(() => null)) as {
         data?: { id?: string; username?: string };
       } | null;
-      providerAccountId = meJson?.data?.id || user.id;
-      accountHandle = meJson?.data?.username
+      if (!meRes.ok || !meJson?.data?.id) {
+        throw new Error("X profile lookup failed.");
+      }
+      providerAccountId = meJson.data.id;
+      accountHandle = meJson.data.username
         ? `@${meJson.data.username}`
         : "X Account";
-      profileUrl = meJson?.data?.username
+      profileUrl = meJson.data.username
         ? `https://x.com/${encodeURIComponent(meJson.data.username)}`
         : "https://x.com/";
     }
@@ -224,7 +245,7 @@ export async function GET(
       ? new Date(Date.now() + expiresInSeconds * 1000).toISOString()
       : null;
 
-    await admin.from("linked_account_secrets").upsert(
+    const { error: secretError } = await admin.from("linked_account_secrets").upsert(
       {
         linked_account_id: linkedRow.id,
         encrypted_access_token: encryptOAuthToken(accessToken),
@@ -235,6 +256,15 @@ export async function GET(
       },
       { onConflict: "linked_account_id" }
     );
+
+    if (secretError) {
+      await admin
+        .from("linked_accounts")
+        .delete()
+        .eq("id", linkedRow.id)
+        .eq("user_id", user.id);
+      throw new Error(secretError.message || "Failed to store encrypted OAuth credentials.");
+    }
 
     returnUrl.searchParams.set("connected", provider);
     return clearStateAndRedirect(returnUrl);

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Check, Copy, ExternalLink, IdCard, Pencil } from "lucide-react";
+import { Avatar } from "@/components/ui/avatar";
 
 type VCardTab = "profile" | "invite" | "share";
 
@@ -103,18 +104,13 @@ export function VCardWidget({
 
       {activeTab === "profile" ? (
         <div className="my-5 flex flex-col items-center text-center">
-          {avatarUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={avatarUrl}
-              alt={fullName}
-              className="size-20 rounded-full border-2 border-gray-100 object-cover"
-            />
-          ) : (
-            <div className="flex size-20 items-center justify-center rounded-full bg-linear-to-br from-rose-100 via-pink-50 to-indigo-50 text-2xl font-semibold text-[#335CFF] ring-1 ring-gray-200">
-              {initial}
-            </div>
-          )}
+          <Avatar
+            src={avatarUrl}
+            alt={fullName}
+            fallback={initial}
+            variant="soft"
+            className="size-20 border-2 border-[var(--avtive-border)] text-2xl"
+          />
 
           <p className="mt-3 text-base font-semibold text-gray-900">
             {fullName}

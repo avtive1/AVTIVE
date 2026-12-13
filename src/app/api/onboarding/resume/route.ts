@@ -10,7 +10,9 @@ import {
 } from "@/features/onboarding/onboarding.schemas";
 import type { ResumeStorageStatus } from "@/features/onboarding/onboarding.types";
 import {
+  assessResumeDocument,
   extractResumeContentFromBuffer,
+  NOT_A_RESUME_ERROR_MESSAGE,
   parseResumeText,
   ResumeParseError,
 } from "@/features/onboarding/resume-parser";
@@ -140,58 +142,40 @@ export async function POST(request: NextRequest) {
     path: null,
   };
 
-  try {
-    const { data: uploadData, error: uploadError } = await supabase.storage
-      .from("resumes")
-      .upload(objectPath, buffer, {
-        contentType: canonicalMime,
-        upsert: false,
-      });
-
-    if (uploadError) {
-      storageStatus.error = uploadError.message;
-    } else {
-      storageStatus.uploaded = true;
-      storageStatus.path = uploadData?.path ?? objectPath;
-    }
-  } catch (err) {
-    storageStatus.error =
-      err instanceof Error ? err.message : "Failed to upload to private storage.";
-  }
+  // Parse before uploading so unreadable/failed scans never leave orphaned objects in Storage.
+  let extraction: Awaited<ReturnType<typeof extractResumeContentFromBuffer>>;
+  let parsed: ReturnType<typeof parseResumeText>["parsed"];
+  let extractedFieldCount: number;
+  let parseWarnings: string[];
 
   try {
-    const extraction = await extractResumeContentFromBuffer(buffer, docType);
-    const { parsed, extractedFieldCount, warnings: parseWarnings } = parseResumeText(
+    extraction = await extractResumeContentFromBuffer(buffer, docType);
+    const parsedResult = parseResumeText(extraction.text, {
+      annotationLinks: extraction.links,
+    });
+    const assessment = assessResumeDocument(
       extraction.text,
-      { annotationLinks: extraction.links }
+      parsedResult.parsed,
+      extraction.method
     );
 
-    const warnings = [...extraction.warnings, ...parseWarnings];
-
-    if (!storageStatus.uploaded) {
-      warnings.unshift(
-        `Private Supabase storage upload did not complete (${
-          storageStatus.error ?? "bucket or policy unavailable"
-        }). Extracted fields below are parsed locally for review only.`
+    if (!assessment.isResume) {
+      if (assessment.status === "ambiguous") {
+        throw new ResumeParseError(
+          "AMBIGUOUS_RESUME",
+          assessment.reason ||
+            "OCR readability was too low to confirm resume details. Please retry with a clearer file or enter details manually."
+        );
+      }
+      throw new ResumeParseError(
+        "NOT_A_RESUME",
+        assessment.reason || NOT_A_RESUME_ERROR_MESSAGE
       );
     }
 
-    return NextResponse.json(
-      {
-        ok: true,
-        fileName: sanitizedFileName,
-        fileSize: buffer.byteLength,
-        fileType: docType,
-        extractionMethod: extraction.method,
-        pagesProcessed: extraction.pagesProcessed,
-        totalPages: extraction.totalPages,
-        storage: storageStatus,
-        parsed,
-        extractedFieldCount,
-        warnings,
-      },
-      { status: 200 }
-    );
+    parsed = parsedResult.parsed;
+    extractedFieldCount = parsedResult.extractedFieldCount;
+    parseWarnings = parsedResult.warnings;
   } catch (error) {
     if (error instanceof ResumeParseError) {
       return NextResponse.json(
@@ -216,4 +200,50 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
+
+  try {
+    const { data: uploadData, error: uploadError } = await supabase.storage
+      .from("resumes")
+      .upload(objectPath, buffer, {
+        contentType: canonicalMime,
+        upsert: false,
+      });
+
+    if (uploadError) {
+      storageStatus.error = uploadError.message;
+    } else {
+      storageStatus.uploaded = true;
+      storageStatus.path = uploadData?.path ?? objectPath;
+    }
+  } catch (err) {
+    storageStatus.error =
+      err instanceof Error ? err.message : "Failed to upload to private storage.";
+  }
+
+  const warnings = [...extraction.warnings, ...parseWarnings];
+
+  if (!storageStatus.uploaded) {
+    warnings.unshift(
+      `Private Supabase storage upload did not complete (${
+        storageStatus.error ?? "bucket or policy unavailable"
+      }). Extracted fields below are parsed locally for review only.`
+    );
+  }
+
+  return NextResponse.json(
+    {
+      ok: true,
+      fileName: sanitizedFileName,
+      fileSize: buffer.byteLength,
+      fileType: docType,
+      extractionMethod: extraction.method,
+      pagesProcessed: extraction.pagesProcessed,
+      totalPages: extraction.totalPages,
+      storage: storageStatus,
+      parsed,
+      extractedFieldCount,
+      warnings,
+    },
+    { status: 200 }
+  );
 }

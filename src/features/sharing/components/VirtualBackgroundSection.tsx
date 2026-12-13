@@ -47,6 +47,13 @@ export function VirtualBackgroundSection({
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
 
+  const [prevConfig, setPrevConfig] = useState(bundle.config);
+  if (prevConfig !== bundle.config) {
+    setPrevConfig(bundle.config);
+    setSavedConfig(bundle.config);
+    setConfig(bundle.config);
+  }
+
   const card = bundle.profile.card;
   const f = config.vbFields;
 
@@ -112,15 +119,22 @@ export function VirtualBackgroundSection({
       }
       setSavedConfig(config);
       setStatusMessage("Virtual background settings saved.");
+    } catch {
+      setErrorMessage("Network error while saving virtual background settings.");
     } finally {
       setSaving(false);
     }
   };
 
   const handleDownload = async () => {
+    setErrorMessage("");
     setDownloading(true);
     try {
       await exportVirtualBackgroundPng(card, config, bundle.qrProfileUrl);
+    } catch {
+      setErrorMessage(
+        "Unable to export virtual background PNG. Check image permissions or try another background."
+      );
     } finally {
       setDownloading(false);
     }

@@ -2,8 +2,10 @@ import zlib from "node:zlib";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import {
+  assessResumeDocument,
   extractResumeContentFromBuffer,
   extractTextFromResumeBuffer,
+  NOT_A_RESUME_ERROR_MESSAGE,
   parseResumeText,
   ResumeParseError,
 } from "@/features/onboarding/resume-parser";
@@ -404,5 +406,86 @@ describe("Local resume parser & binary extractors", () => {
     expect(parsed.organization).toBe("");
     expect(parsed.skills).toEqual([]);
     expect(warnings.length).toBeGreaterThan(0);
+  });
+
+  it("accepts genuine resumes while rejecting invoices, reports, academic assignments, and random text", () => {
+    const validResume = [
+      "Daniel Brooks",
+      "Senior Software Engineer at Northstar Cloud",
+      "daniel.brooks@northstar.io | +1 415 555 0144",
+      "Experience",
+      "Senior Software Engineer — Northstar Cloud (2021 - Present)",
+      "Architected and developed distributed APIs and mentored 6 engineers.",
+      "Education",
+      "B.S. Computer Science, University of Washington",
+      "Skills",
+      "TypeScript, React, PostgreSQL, AWS",
+    ].join("\n");
+    const validAssessment = assessResumeDocument(
+      validResume,
+      parseResumeText(validResume).parsed
+    );
+    expect(validAssessment.isResume).toBe(true);
+    expect(validAssessment.status).toBe("valid");
+
+    const invoiceText = [
+      "INVOICE #INV-2026-8841",
+      "Invoice Date: 2026-10-01",
+      "Bill To: Acme Logistics Corp",
+      "Ship To: 440 Market St, San Francisco",
+      "Description | Qty | Unit Price | Amount",
+      "Cloud Hosting Plan | 1 | $1,200.00 | $1,200.00",
+      "Subtotal: $1,200.00",
+      "Tax Rate: 10%",
+      "Total Due: $1,320.00",
+      "Payment Terms: Net 30 | billing@vendorcloud.io",
+    ].join("\n");
+    const invoiceAssessment = assessResumeDocument(
+      invoiceText,
+      parseResumeText(invoiceText).parsed
+    );
+    expect(invoiceAssessment.isResume).toBe(false);
+    expect(invoiceAssessment.status).toBe("not_resume");
+    expect(invoiceAssessment.reason).toBe(NOT_A_RESUME_ERROR_MESSAGE);
+
+    const reportText = [
+      "Q3 2026 Market Analysis Report",
+      "Table of Contents",
+      "Executive Summary",
+      "Quarterly report covering revenue growth and operating margin across fiscal year 2026.",
+      "Prepared for: Enterprise Stakeholders",
+      "Contact: analytics@globalcorp.example",
+    ].join("\n");
+    const reportAssessment = assessResumeDocument(
+      reportText,
+      parseResumeText(reportText).parsed
+    );
+    expect(reportAssessment.isResume).toBe(false);
+    expect(reportAssessment.status).toBe("not_resume");
+
+    const assignmentText = [
+      "Assignment 3: Graph Algorithms",
+      "Course Code: CS-410",
+      "Student ID: 2048192",
+      "Instructor: Dr. Helen Park",
+      "Due Date: November 18, 2026",
+      "Submission Guidelines: Upload PDF before midnight.",
+      "Question 1: Prove Dijkstra's algorithm fails with negative edge weights.",
+    ].join("\n");
+    const assignmentAssessment = assessResumeDocument(
+      assignmentText,
+      parseResumeText(assignmentText).parsed
+    );
+    expect(assignmentAssessment.isResume).toBe(false);
+    expect(assignmentAssessment.status).toBe("not_resume");
+
+    const randomTxt =
+      "CV notes for grocery shopping tomorrow: buy apples, oat milk, coffee beans, and detergent before 6pm.";
+    const randomAssessment = assessResumeDocument(
+      randomTxt,
+      parseResumeText(randomTxt).parsed
+    );
+    expect(randomAssessment.isResume).toBe(false);
+    expect(randomAssessment.status).toBe("not_resume");
   });
 });

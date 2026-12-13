@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import type { NotificationRecord } from "../integrations.types";
 import { DashboardHeader } from "./DashboardHeader";
@@ -32,12 +33,14 @@ export function DashboardToolShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <div className="flex min-h-screen bg-[#F9FAFB]">
+    <div className="flex min-h-dvh w-full bg-[#F9FAFB]">
       <DashboardSidebar
         fullName={profile.card.name}
         email={profile.authEmail}
         initial={profile.initial}
         workspaceName={profile.workspaceName}
+        activeWorkspace={profile.activeWorkspace}
+        workspaces={profile.workspaces}
         avatarUrl={profile.card.avatarUrl}
         activeNav="dashboard"
         mobileOpen={mobileMenuOpen}
@@ -48,6 +51,8 @@ export function DashboardToolShell({
         <DashboardHeader
           fullName={profile.card.name}
           profileCompletionPercent={profile.profileCompletionPercent}
+          nextIncompleteProfileHref={profile.nextIncompleteProfileHref}
+          nextIncompleteProfileLabel={profile.nextIncompleteProfileLabel}
           publicSlug={profile.card.usernameSlug}
           notifications={notifications}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
@@ -66,9 +71,9 @@ export function DashboardToolShell({
               <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
                 <h2 className="text-xl font-semibold text-gray-900">{title}</h2>
                 {badge ? (
-                  <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-[#335CFF]">
+                  <Badge variant="primary" size="sm">
                     {badge}
-                  </span>
+                  </Badge>
                 ) : null}
               </div>
               <p className="mt-0.5 text-sm text-gray-500">{subtitle}</p>

@@ -1,4 +1,8 @@
 import type { CardPreviewData } from "@/features/cards/cards.types";
+import {
+  normalizeHttpUrl,
+  normalizeSocialUrl,
+} from "@/features/profile/profile.schemas";
 import { renderQrToCanvas, triggerPngDownload } from "./qr-renderer";
 import type { SharingConfig } from "./sharing.types";
 
@@ -140,6 +144,17 @@ export async function exportEventBadgePng(
       ctx.fillText(card.location, width - 56, 865);
       ctx.textAlign = "left";
     }
+    if (config.badgeFields.socialMedia && card.socialLinks.length > 0) {
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#335CFF";
+      ctx.font = "600 20px sans-serif";
+      const socialLabel = card.socialLinks
+        .slice(0, 4)
+        .map((s) => s.platform.toUpperCase())
+        .join(" · ");
+      ctx.fillText(socialLabel, width - 56, 902);
+      ctx.textAlign = "left";
+    }
 
     if (config.badgeFields.profilePhoto) {
       const r = 56;
@@ -223,7 +238,16 @@ export async function exportEventBadgePng(
     if (config.badgeFields.location && card.location) {
       ctx.fillStyle = "#6B7280";
       ctx.font = "400 22px sans-serif";
-      ctx.fillText(card.location, 72, height - 72);
+      ctx.fillText(card.location, 72, height - 102);
+    }
+    if (config.badgeFields.socialMedia && card.socialLinks.length > 0) {
+      ctx.fillStyle = "#335CFF";
+      ctx.font = "600 20px sans-serif";
+      const socialLabel = card.socialLinks
+        .slice(0, 4)
+        .map((s) => s.platform.toUpperCase())
+        .join(" · ");
+      ctx.fillText(socialLabel, 72, height - 62);
     }
 
     if (config.badgeFields.qrCode) {
@@ -356,6 +380,13 @@ function escapeHtml(raw: string): string {
     .replace(/"/g, "&quot;");
 }
 
+function sanitizeEmailHref(raw: string, fallback: string): string {
+  const normalized = normalizeHttpUrl(raw);
+  if (normalized) return normalized;
+  const fallbackNorm = normalizeHttpUrl(fallback);
+  return fallbackNorm || "https://avtive.app";
+}
+
 /**
  * Generates clean, table-based Gmail/Outlook-compatible HTML email signature markup (Page 50).
  */
@@ -365,8 +396,10 @@ export function buildEmailSignatureHtml(
   profileUrl: string,
   qrDataUrl?: string
 ): string {
-  const linkHref = config.sigLinkUrl.trim() || profileUrl;
+  const linkHref = sanitizeEmailHref(config.sigLinkUrl.trim() || profileUrl, profileUrl);
   const avatar = config.sigAvatarUrl || card.avatarUrl;
+  const hasQr = Boolean(config.sigFields.includeQrCode && qrDataUrl);
+  const totalCols = 2 + (avatar ? 1 : 0) + (hasQr ? 1 : 0);
   const rows: string[] = [];
 
   if (config.sigFields.phoneNumber && card.contact.phone) {
@@ -380,9 +413,9 @@ export function buildEmailSignatureHtml(
     );
   }
   if (config.sigFields.website && (card.contact.website || linkHref)) {
-    const url = card.contact.website || linkHref;
+    const safeWebsiteUrl = sanitizeEmailHref(card.contact.website || linkHref, linkHref);
     rows.push(
-      `<tr><td style="font-size:12px;color:#4B5563;padding-bottom:4px;"><a href="${escapeHtml(url)}" style="color:#335CFF;text-decoration:none;">${escapeHtml(url)}</a></td></tr>`
+      `<tr><td style="font-size:12px;color:#4B5563;padding-bottom:4px;"><a href="${escapeHtml(safeWebsiteUrl)}" style="color:#335CFF;text-decoration:none;">${escapeHtml(safeWebsiteUrl)}</a></td></tr>`
     );
   }
   if (config.sigFields.location && (card.location || card.contact.address)) {
@@ -391,23 +424,29 @@ export function buildEmailSignatureHtml(
     );
   }
 
+  const safeSocialAnchors = config.sigFields.socialMedia
+    ? card.socialLinks
+        .slice(0, 5)
+        .map((s) => {
+          const check = normalizeSocialUrl(s.platform, s.username);
+          const href = check.ok ? check.url : normalizeHttpUrl(s.username);
+          if (!href) return "";
+          return `<a href="${escapeHtml(href)}" style="display:inline-block;margin-right:8px;font-size:11px;font-weight:600;color:#335CFF;text-decoration:none;text-transform:uppercase;">${escapeHtml(s.platform)}</a>`;
+        })
+        .filter(Boolean)
+    : [];
+
   const socialHtml =
-    config.sigFields.socialMedia && card.socialLinks.length > 0
-      ? `<div style="margin-top:8px;">${card.socialLinks
-          .slice(0, 5)
-          .map(
-            (s) =>
-              `<a href="${escapeHtml(s.username)}" style="display:inline-block;margin-right:8px;font-size:11px;font-weight:600;color:#335CFF;text-decoration:none;text-transform:uppercase;">${escapeHtml(s.platform)}</a>`
-          )
-          .join("")}</div>`
+    safeSocialAnchors.length > 0
+      ? `<div style="margin-top:8px;">${safeSocialAnchors.join("")}</div>`
       : "";
 
   const bannerHtml = config.sigBannerUrl
-    ? `<tr><td colspan="3" style="padding-top:10px;"><a href="${escapeHtml(linkHref)}"><img src="${escapeHtml(config.sigBannerUrl)}" alt="Signature banner" style="max-width:480px;height:auto;border-radius:8px;display:block;" /></a></td></tr>`
+    ? `<tr><td colspan="${totalCols}" style="padding-top:10px;"><a href="${escapeHtml(linkHref)}"><img src="${escapeHtml(config.sigBannerUrl)}" alt="Signature banner" style="max-width:480px;height:auto;border-radius:8px;display:block;" /></a></td></tr>`
     : "";
 
   const disclaimerHtml = config.sigDisclaimer.trim()
-    ? `<tr><td colspan="3" style="padding-top:10px;font-size:10px;line-height:1.4;color:#9CA3AF;border-top:1px solid #E5E7EB;">${escapeHtml(config.sigDisclaimer.trim())}</td></tr>`
+    ? `<tr><td colspan="${totalCols}" style="padding-top:10px;font-size:10px;line-height:1.4;color:#9CA3AF;border-top:1px solid #E5E7EB;">${escapeHtml(config.sigDisclaimer.trim())}</td></tr>`
     : "";
 
   return `<table cellpadding="0" cellspacing="0" border="0" style="font-family:Arial,Helvetica,sans-serif;color:#111827;max-width:520px;border:1px solid #E5E7EB;border-radius:12px;padding:14px;background:#FFFFFF;">
