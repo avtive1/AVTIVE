@@ -18,6 +18,37 @@ import type { AuthActionResult, OAuthProvider } from "./auth.types";
 const UNCONFIGURED_AUTH_MESSAGE =
   "Authentication service is not configured yet. Configure Supabase environment variables to continue.";
 
+const REGISTRATION_CONFLICT_MESSAGE =
+  "We couldn't complete registration with this email. If you already have an account, please log in or use Forgot Password.";
+
+function formatSafeAuthError(
+  error: { message?: string; status?: number; code?: string } | null | undefined,
+  fallback: string
+): string {
+  const lowered = (error?.message ?? "").toLowerCase();
+  const code = (error?.code ?? "").toLowerCase();
+
+  if (
+    error?.status === 429 ||
+    code.includes("rate_limit") ||
+    lowered.includes("rate limit") ||
+    lowered.includes("too many") ||
+    lowered.includes("for security purposes")
+  ) {
+    return "Too many attempts right now. Please wait a moment and try again.";
+  }
+  if (code === "email_address_invalid" || lowered.includes("invalid email")) {
+    return "Please enter a valid email address.";
+  }
+  if (code === "weak_password" || lowered.includes("password should be")) {
+    return "Password does not meet security requirements. Use at least 8 characters with 1 uppercase letter and 1 number.";
+  }
+  if (code === "signup_disabled" || lowered.includes("signups not allowed")) {
+    return "New account registration is currently unavailable. Please try again later.";
+  }
+  return fallback;
+}
+
 function zodFieldErrors(
   issues: { path: (string | number)[]; message: string }[]
 ): Record<string, string> {
@@ -52,13 +83,13 @@ export async function registerWithEmail(input: {
 
   try {
     const supabase = createClient();
-    const normalizedEmail = parsed.data.email.toLowerCase();
+    const normalizedEmail = parsed.data.email.trim().toLowerCase();
 
     const { data, error } = await supabase.auth.signUp({
       email: normalizedEmail,
       password: parsed.data.password,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=/onboarding/welcome`,
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=/onboarding/photo`,
         data: {
           full_name: parsed.data.fullName,
           account_type: parsed.data.accountType,
@@ -67,33 +98,52 @@ export async function registerWithEmail(input: {
     });
 
     if (error) {
-      const lowered = error.message.toLowerCase();
-      if (lowered.includes("already registered") || lowered.includes("already exists")) {
+      const lowered = (error.message ?? "").toLowerCase();
+      const code = ((error as { code?: string }).code ?? "").toLowerCase();
+      if (
+        code === "user_already_exists" ||
+        code === "email_exists" ||
+        lowered.includes("already registered") ||
+        lowered.includes("already exists") ||
+        lowered.includes("already been registered")
+      ) {
         return {
           ok: false,
-          fieldErrors: { email: "Email already exists" },
-          formError: "Email already exists",
+          fieldErrors: { email: REGISTRATION_CONFLICT_MESSAGE },
+          formError: REGISTRATION_CONFLICT_MESSAGE,
+          showRecoveryLinks: true,
         };
       }
 
       return {
         ok: false,
-        formError: error.message || "Unable to create account.",
+        formError: formatSafeAuthError(
+          error as { message?: string; status?: number; code?: string },
+          "Unable to create your account right now. Please try again."
+        ),
       };
     }
 
-    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+    // Supabase returns an obfuscated user object with an empty identities array when
+    // an email is already registered and email confirmation is enabled.
+    const isObfuscatedExistingAccount =
+      !data.user ||
+      !Array.isArray(data.user.identities) ||
+      data.user.identities.length === 0;
+
+    if (!data.session && isObfuscatedExistingAccount) {
       return {
         ok: false,
-        fieldErrors: { email: "Email already exists" },
-        formError: "Email already exists",
+        fieldErrors: { email: REGISTRATION_CONFLICT_MESSAGE },
+        formError: REGISTRATION_CONFLICT_MESSAGE,
+        showRecoveryLinks: true,
       };
     }
 
     if (data.session) {
       return {
         ok: true,
-        redirectTo: "/onboarding/welcome",
+        redirectTo: "/onboarding/photo",
       };
     }
 
@@ -145,20 +195,52 @@ export async function loginWithPassword(input: {
         };
       }
 
+      if (
+        error?.status === 429 ||
+        lowered.includes("rate limit") ||
+        lowered.includes("too many")
+      ) {
+        return {
+          ok: false,
+          formError: "Too many sign-in attempts. Please wait a moment and try again.",
+        };
+      }
+
+      if (
+        lowered.includes("invalid login credentials") ||
+        lowered.includes("invalid credentials")
+      ) {
+        return {
+          ok: false,
+          fieldErrors: { password: "Incorrect email or password." },
+          formError: "Invalid email or password.",
+        };
+      }
+
       return {
         ok: false,
-        fieldErrors: { password: "Incorrect Password" },
-        formError: "Invalid email or password.",
+        formError: formatSafeAuthError(
+          error as { message?: string; status?: number; code?: string },
+          "Unable to sign in right now. Please try again."
+        ),
       };
     }
 
     const onboardingCompleted = Boolean(
       data.user.user_metadata?.onboarding_completed
     );
+    const hasAvatar = Boolean(
+      typeof data.user.user_metadata?.avatar_url === "string" &&
+        data.user.user_metadata.avatar_url.trim()
+    );
 
     return {
       ok: true,
-      redirectTo: onboardingCompleted ? "/dashboard" : "/onboarding/welcome",
+      redirectTo: onboardingCompleted
+        ? "/dashboard"
+        : hasAvatar
+          ? "/onboarding/welcome"
+          : "/onboarding/photo",
     };
   } catch {
     return {
@@ -213,7 +295,7 @@ export async function verifyEmailOtp(input: {
 
     return {
       ok: true,
-      redirectTo: "/onboarding/welcome",
+      redirectTo: "/onboarding/photo",
       message: "Email verified successfully.",
     };
   } catch {
@@ -243,14 +325,17 @@ export async function resendVerificationOtp(email: string): Promise<AuthActionRe
       type: "signup",
       email: trimmed,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=/onboarding/welcome`,
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=/onboarding/photo`,
       },
     });
 
     if (error) {
       return {
         ok: false,
-        formError: error.message || "Unable to resend verification code.",
+        formError: formatSafeAuthError(
+          error as { message?: string; status?: number; code?: string },
+          "Unable to resend verification code right now. Please try again."
+        ),
       };
     }
 
@@ -345,6 +430,9 @@ export async function updateUserPassword(input: {
       };
     }
 
+    // Clear the temporary recovery session so signing in again with the new password is clean
+    await supabase.auth.signOut().catch(() => {});
+
     return {
       ok: true,
       redirectTo: "/login",
@@ -404,7 +492,7 @@ export async function signInWithOAuthProvider(
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=/onboarding/welcome`,
+        redirectTo: `${window.location.origin}/auth/callback?next=/onboarding/photo`,
       },
     });
 

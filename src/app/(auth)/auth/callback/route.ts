@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { sanitizeRedirectPath } from "@/features/auth/auth.schemas";
-import { isPublicSupabaseConfigured } from "@/lib/env";
+import { getSiteUrl, isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
 const ALLOWED_OTP_TYPES = new Set<EmailOtpType>([
@@ -15,16 +15,42 @@ const ALLOWED_OTP_TYPES = new Set<EmailOtpType>([
 
 function resolveRequestOrigin(request: NextRequest): string {
   const url = new URL(request.url);
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const forwardedProto = request.headers.get("x-forwarded-proto");
-  if (forwardedHost) {
-    const protocol = forwardedProto || url.protocol.replace(":", "") || "https";
-    return `${protocol}://${forwardedHost}`;
+  let allowedHost: string | null = null;
+
+  try {
+    const configured = new URL(getSiteUrl());
+    allowedHost = configured.host.toLowerCase();
+  } catch {
+    allowedHost = null;
   }
 
-  const host = request.headers.get("host");
-  if (host) {
-    return `${url.protocol}//${host}`;
+  const forwardedHost = request.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+  const rawForwardedProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  const safeProto =
+    rawForwardedProto === "http" || rawForwardedProto === "https"
+      ? rawForwardedProto
+      : url.protocol.replace(":", "") || "https";
+
+  // Only trust x-forwarded-host when it matches the configured canonical site host
+  // or the actual request host (prevents open redirect via spoofed proxy headers).
+  if (
+    forwardedHost &&
+    /^[a-z0-9.-]+(?::\d{1,5})?$/i.test(forwardedHost) &&
+    (forwardedHost.toLowerCase() === url.host.toLowerCase() ||
+      (allowedHost !== null && forwardedHost.toLowerCase() === allowedHost))
+  ) {
+    return `${safeProto}://${forwardedHost}`;
+  }
+
+  if (allowedHost && url.hostname === "localhost" && !allowedHost.startsWith("localhost")) {
+    return `${safeProto}://${allowedHost}`;
   }
 
   return url.origin;
@@ -51,8 +77,26 @@ export async function GET(request: NextRequest) {
   }
 
   const defaultNext =
-    typeParam === "recovery" ? "/update-password" : "/onboarding/welcome";
+    typeParam === "recovery" ? "/update-password" : "/onboarding/photo";
   const nextPath = sanitizeRedirectPath(rawNext, defaultNext);
+
+  function resolvePostAuthDestination(userMetadata?: Record<string, unknown>) {
+    const onboardingCompleted = Boolean(userMetadata?.onboarding_completed);
+    const hasAvatar = Boolean(
+      typeof userMetadata?.avatar_url === "string" &&
+        userMetadata.avatar_url.trim()
+    );
+    const isOnboardingEntry =
+      nextPath === "/onboarding/photo" || nextPath === "/onboarding/welcome";
+
+    if (isOnboardingEntry && onboardingCompleted) {
+      return "/dashboard";
+    }
+    if (nextPath === "/onboarding/photo" && hasAvatar) {
+      return "/onboarding/welcome";
+    }
+    return nextPath;
+  }
 
   if (!isPublicSupabaseConfigured()) {
     return NextResponse.redirect(`${origin}/login?error=auth_not_configured`);
@@ -64,24 +108,23 @@ export async function GET(request: NextRequest) {
     if (code) {
       const { data, error } = await supabase.auth.exchangeCodeForSession(code);
       if (!error) {
-        const onboardingCompleted = Boolean(
-          data.user?.user_metadata?.onboarding_completed
+        const resolvedNext = resolvePostAuthDestination(
+          (data.user?.user_metadata ?? {}) as Record<string, unknown>
         );
-        const resolvedNext =
-          nextPath === "/onboarding/welcome" && onboardingCompleted
-            ? "/dashboard"
-            : nextPath;
         return NextResponse.redirect(`${origin}${resolvedNext}`);
       }
     }
 
     if (tokenHash && typeParam && ALLOWED_OTP_TYPES.has(typeParam as EmailOtpType)) {
-      const { error } = await supabase.auth.verifyOtp({
+      const { data, error } = await supabase.auth.verifyOtp({
         type: typeParam as EmailOtpType,
         token_hash: tokenHash,
       });
       if (!error) {
-        return NextResponse.redirect(`${origin}${nextPath}`);
+        const resolvedNext = resolvePostAuthDestination(
+          (data.user?.user_metadata ?? {}) as Record<string, unknown>
+        );
+        return NextResponse.redirect(`${origin}${resolvedNext}`);
       }
     }
   } catch {

@@ -1,6 +1,6 @@
 import { getFullUserProfile } from "@/features/profile/profile.queries";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
-import { getSiteUrl } from "@/lib/env";
+import { resolveRequestSiteUrl } from "@/lib/site-url";
 import { isEmailProviderConfigured } from "@/lib/providers/email";
 import { isMessagingProviderConfigured } from "@/lib/providers/messaging";
 import { createClient } from "@/lib/supabase/server";
@@ -64,12 +64,8 @@ export async function getLeadsWorkspaceBundle(): Promise<LeadsWorkspaceBundle> {
   const profile = await getFullUserProfile();
   const supabase = await createClient();
 
-  let publicProfileUrl = `/p/${encodeURIComponent(profile.card.usernameSlug)}`;
-  try {
-    publicProfileUrl = `${getSiteUrl()}/p/${encodeURIComponent(profile.card.usernameSlug)}`;
-  } catch {
-    // Keep relative URL when NEXT_PUBLIC_SITE_URL is unset
-  }
+  const siteUrl = await resolveRequestSiteUrl();
+  const publicProfileUrl = `${siteUrl}/p/${encodeURIComponent(profile.card.usernameSlug)}`;
 
   const defaultCapture = createDefaultLeadCaptureConfig(profile.card.name);
   const defaultFollowUp = createDefaultFollowUpConfig(profile.card.name);
@@ -107,13 +103,13 @@ export async function getLeadsWorkspaceBundle(): Promise<LeadsWorkspaceBundle> {
   const captureRow = captureRes.data;
   const leadCapture: LeadCaptureConfig = captureRow
     ? {
-        enabled: captureRow.enabled,
-        headerText: captureRow.header_text || defaultCapture.headerText,
-        disclaimerText:
-          captureRow.disclaimer_text || defaultCapture.disclaimerText,
-        buttonText: captureRow.button_text || defaultCapture.buttonText,
-        fields: parseLeadCaptureFields(captureRow.fields),
-      }
+      enabled: captureRow.enabled,
+      headerText: captureRow.header_text || defaultCapture.headerText,
+      disclaimerText:
+        captureRow.disclaimer_text || defaultCapture.disclaimerText,
+      buttonText: captureRow.button_text || defaultCapture.buttonText,
+      fields: parseLeadCaptureFields(captureRow.fields),
+    }
     : defaultCapture;
 
   const followUpRow = followUpRes.data;
@@ -125,23 +121,23 @@ export async function getLeadsWorkspaceBundle(): Promise<LeadsWorkspaceBundle> {
 
   const followUp: FollowUpConfig = followUpRow
     ? {
-        messageEnabled: followUpRow.message_enabled,
-        messagePlatform,
-        messageFromHeader:
-          followUpRow.message_from_header || profile.card.name,
-        messageBody: followUpRow.message_body || defaultFollowUp.messageBody,
-        messageCta: followUpRow.message_cta || defaultFollowUp.messageCta,
-        messageDelayMinutes: followUpRow.message_delay_minutes ?? 0,
-        messageExtraFields: parseStringArray(followUpRow.message_extra_fields),
-        emailEnabled: followUpRow.email_enabled,
-        emailTo: followUpRow.email_to || "{{lead_email}}",
-        emailCc: followUpRow.email_cc || "",
-        emailSubject:
-          followUpRow.email_subject || defaultFollowUp.emailSubject,
-        emailBody: followUpRow.email_body || defaultFollowUp.emailBody,
-        emailDelayMinutes: followUpRow.email_delay_minutes ?? 0,
-        emailExtraFields: parseStringArray(followUpRow.email_extra_fields),
-      }
+      messageEnabled: followUpRow.message_enabled,
+      messagePlatform,
+      messageFromHeader:
+        followUpRow.message_from_header || profile.card.name,
+      messageBody: followUpRow.message_body || defaultFollowUp.messageBody,
+      messageCta: followUpRow.message_cta || defaultFollowUp.messageCta,
+      messageDelayMinutes: followUpRow.message_delay_minutes ?? 0,
+      messageExtraFields: parseStringArray(followUpRow.message_extra_fields),
+      emailEnabled: followUpRow.email_enabled,
+      emailTo: followUpRow.email_to || "{{lead_email}}",
+      emailCc: followUpRow.email_cc || "",
+      emailSubject:
+        followUpRow.email_subject || defaultFollowUp.emailSubject,
+      emailBody: followUpRow.email_body || defaultFollowUp.emailBody,
+      emailDelayMinutes: followUpRow.email_delay_minutes ?? 0,
+      emailExtraFields: parseStringArray(followUpRow.email_extra_fields),
+    }
     : defaultFollowUp;
 
   const scheduledJobs: ScheduledJobSummary[] = (jobsRes.data ?? []).map((row) => {
@@ -180,25 +176,49 @@ export async function getLeadsWorkspaceBundle(): Promise<LeadsWorkspaceBundle> {
 }
 
 /**
- * Loads authenticated user's connections and computes real Daily / Weekly / Monthly metrics.
+ * Loads authenticated user's connections scoped to the active workspace
+ * (`workspaceId === null` for personal, UUID for shared/additional workspace)
+ * and computes real Daily / Weekly / Monthly metrics.
  */
-export async function getUserConnectionsAndMetrics(userId: string): Promise<{
+export async function getUserConnectionsAndMetrics(
+  userId: string,
+  workspaceId: string | null = null
+): Promise<{
   connections: ConnectionRecord[];
   metrics: { daily: number; weekly: number; monthly: number };
   tablesReady: boolean;
 }> {
   const supabase = await createClient();
-  let { data, error } = await supabase
+  let query = supabase
     .from("connections")
     .select(
       "id, contact_name, contact_title, contact_company, contact_email, contact_phone, contact_website, contact_handle, location, meeting_at, source, status, follow_up_status, notes, responded_at, created_at"
-    )
-    .eq("user_id", userId)
+    );
+
+  if (workspaceId) {
+    query = query.eq("workspace_id", workspaceId);
+  } else {
+    query = query.eq("user_id", userId).is("workspace_id", null);
+  }
+
+  let { data, error } = await query
     .order("meeting_at", { ascending: false })
     .limit(200);
 
-  // Graceful fallback if additive contact_handle column migration is not yet pushed
-  if (error && (error.code === "42703" || error.message?.includes("contact_handle"))) {
+  // Graceful fallback if additive workspace_id or contact_handle migrations are not yet pushed
+  if (
+    error &&
+    (error.code === "42703" ||
+      error.message?.includes("contact_handle") ||
+      error.message?.includes("workspace_id"))
+  ) {
+    if (workspaceId && error.message?.includes("workspace_id")) {
+      return {
+        connections: [],
+        metrics: { daily: 0, weekly: 0, monthly: 0 },
+        tablesReady: true,
+      };
+    }
     const fallback = await supabase
       .from("connections")
       .select(
@@ -226,16 +246,16 @@ export async function getUserConnectionsAndMetrics(userId: string): Promise<{
   const weekAgo = now - 7 * 24 * 60 * 60 * 1000;
   const monthAgo = now - 30 * 24 * 60 * 60 * 1000;
 
-  let daily = 0;
-  let weekly = 0;
-  let monthly = 0;
+  let fallbackDaily = 0;
+  let fallbackWeekly = 0;
+  let fallbackMonthly = 0;
 
   const connections: ConnectionRecord[] = (data ?? []).map((row) => {
     const ts = Date.parse(row.meeting_at || row.created_at);
     if (!Number.isNaN(ts)) {
-      if (ts >= dayAgo) daily += 1;
-      if (ts >= weekAgo) weekly += 1;
-      if (ts >= monthAgo) monthly += 1;
+      if (ts >= dayAgo) fallbackDaily += 1;
+      if (ts >= weekAgo) fallbackWeekly += 1;
+      if (ts >= monthAgo) fallbackMonthly += 1;
     }
 
     return {
@@ -257,6 +277,41 @@ export async function getUserConnectionsAndMetrics(userId: string): Promise<{
       createdAt: row.created_at,
     };
   });
+
+  // Compute exact period metrics across all user connections when the 200-row UI slice is saturated
+  let daily = fallbackDaily;
+  let weekly = fallbackWeekly;
+  let monthly = fallbackMonthly;
+
+  if ((data?.length ?? 0) >= 200) {
+    const [dailyCountRes, weeklyCountRes, monthlyCountRes] = await Promise.all([
+      supabase
+        .from("connections")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .gte("meeting_at", new Date(dayAgo).toISOString()),
+      supabase
+        .from("connections")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .gte("meeting_at", new Date(weekAgo).toISOString()),
+      supabase
+        .from("connections")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .gte("meeting_at", new Date(monthAgo).toISOString()),
+    ]);
+
+    if (!dailyCountRes.error && typeof dailyCountRes.count === "number") {
+      daily = dailyCountRes.count;
+    }
+    if (!weeklyCountRes.error && typeof weeklyCountRes.count === "number") {
+      weekly = weeklyCountRes.count;
+    }
+    if (!monthlyCountRes.error && typeof monthlyCountRes.count === "number") {
+      monthly = monthlyCountRes.count;
+    }
+  }
 
   return {
     connections,

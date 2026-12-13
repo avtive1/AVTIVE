@@ -151,46 +151,57 @@ describe("POST /api/onboarding/resume", () => {
 
       const buildScanPdf = (blank: boolean): Buffer => {
         const glyphs: Record<string, string[]> = {
+          A: ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
           D: ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
           E: ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
           G: ["01111", "10000", "10000", "10111", "10001", "10001", "01110"],
           I: ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
           K: ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
           L: ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
+          M: ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
           N: ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
           O: ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
           R: ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
           S: ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
           T: ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
           U: ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
+          Y: ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
           ":": ["00000", "01100", "01100", "00000", "01100", "01100", "00000"],
           ",": ["00000", "00000", "00000", "00000", "00000", "00100", "01000"],
           " ": ["00000", "00000", "00000", "00000", "00000", "00000", "00000"],
         };
-        const lines = ["SKILLS: DESIGN, STUDIO, STRATEGY, DESIGN"];
+        const lines = [
+          "NAME: SARA ALI",
+          "ROLE: SENIOR DESIGNER",
+          "SKILLS: DESIGN, STUDIO, STRATEGY",
+        ];
         const scale = 5;
-        const width = lines[0].length * 7 * scale + 80;
-        const height = 140;
+        const maxLen = Math.max(...lines.map((l) => l.length));
+        const width = maxLen * 7 * scale + 80;
+        const height = lines.length * 11 * scale + 80;
         const rgb = Buffer.alloc(width * height * 3, 255);
         if (!blank) {
-          for (let i = 0; i < lines[0].length; i += 1) {
-            const g = glyphs[lines[0][i]] ?? glyphs[" "];
-            const bx = 40 + i * 7 * scale;
-            for (let gy = 0; gy < 7; gy += 1) {
-              for (let gx = 0; gx < 5; gx += 1) {
-                if (g[gy][gx] === "1") {
-                  for (let sy = 0; sy < scale; sy += 1) {
-                    for (let sx = 0; sx < scale; sx += 1) {
-                      const idx = ((40 + gy * scale + sy) * width + bx + gx * scale + sx) * 3;
-                      rgb[idx] = 0;
-                      rgb[idx + 1] = 0;
-                      rgb[idx + 2] = 0;
+          lines.forEach((line, lineIdx) => {
+            const baseY = 40 + lineIdx * 11 * scale;
+            for (let i = 0; i < line.length; i += 1) {
+              const g = glyphs[line[i]] ?? glyphs[" "];
+              const bx = 40 + i * 7 * scale;
+              for (let gy = 0; gy < 7; gy += 1) {
+                for (let gx = 0; gx < 5; gx += 1) {
+                  if (g[gy][gx] === "1") {
+                    for (let sy = 0; sy < scale; sy += 1) {
+                      for (let sx = 0; sx < scale; sx += 1) {
+                        const idx = ((baseY + gy * scale + sy) * width + bx + gx * scale + sx) * 3;
+                        rgb[idx] = 0;
+                        rgb[idx + 1] = 0;
+                        rgb[idx + 2] = 0;
+                      }
                     }
                   }
                 }
               }
             }
-          }
+          });
         }
         const zipRgb = zlib.deflateSync(rgb);
         const cs = `q\n${width} 0 0 ${height} 20 100 cm\n/Im1 Do\nQ`;
@@ -252,4 +263,126 @@ describe("POST /api/onboarding/resume", () => {
       expect(failJson.code).toBe("OCR_FAILED");
     }
   );
+
+  it("rejects non-resume documents (invoices, reports, assignments, random TXT, corrupted/empty files) with 422 and never uploads them to storage", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_123");
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" } },
+      error: null,
+    });
+
+    const buildTextPdf = (lines: string[]): Uint8Array<ArrayBuffer> => {
+      const textOps = lines
+        .map(
+          (l, idx) =>
+            `BT /F1 12 Tf 72 ${720 - idx * 18} Td (${l.replace(/[()\\]/g, " ")}) Tj ET`
+        )
+        .join("\n");
+      const objects = [
+        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n",
+        `4 0 obj\n<< /Length ${Buffer.byteLength(textOps)} >>\nstream\n${textOps}\nendstream\nendobj\n`,
+        "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+      ];
+      let body = "%PDF-1.4\n";
+      const offs = [0];
+      for (const obj of objects) {
+        offs.push(Buffer.byteLength(body));
+        body += obj;
+      }
+      const xrefOffset = Buffer.byteLength(body);
+      let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+      for (let i = 1; i <= objects.length; i += 1) {
+        xref += `${String(offs[i]).padStart(10, "0")} 00000 n \n`;
+      }
+      return Uint8Array.from(
+        Buffer.from(
+          `${body}${xref}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`,
+          "latin1"
+        )
+      );
+    };
+
+    const invoicePdf = new File(
+      [
+        buildTextPdf([
+          "INVOICE #INV-9021",
+          "Bill To: Northwind Trading",
+          "Subtotal: 500.00 USD",
+          "Total Due: 550.00 USD",
+          "Payment Terms: Net 15",
+          "billing@northwind.example",
+        ]),
+      ],
+      "my_cv_resume.pdf",
+      { type: "application/pdf" }
+    );
+    const invoiceRes = await POST(uploadRequestWithFile(invoicePdf));
+    expect(invoiceRes.status).toBe(422);
+    const invoiceJson = (await invoiceRes.json()) as { code?: string; error?: string };
+    expect(invoiceJson.code).toBe("NOT_A_RESUME");
+    expect(invoiceJson.error).toBe(
+      "This document doesn't appear to be a resume or CV. Please upload your professional resume."
+    );
+
+    const reportPdf = new File(
+      [
+        buildTextPdf([
+          "Q4 2026 Financial Report",
+          "Table of Contents",
+          "Executive Summary",
+          "Quarterly report analyzing revenue growth and fiscal year targets.",
+        ]),
+      ],
+      "report.pdf",
+      { type: "application/pdf" }
+    );
+    const reportRes = await POST(uploadRequestWithFile(reportPdf));
+    expect(reportRes.status).toBe(422);
+    expect(((await reportRes.json()) as { code?: string }).code).toBe("NOT_A_RESUME");
+
+    const assignmentPdf = new File(
+      [
+        buildTextPdf([
+          "Assignment 2: Operating Systems",
+          "Course Code: CS-302",
+          "Student ID: 992011",
+          "Instructor: Prof. Alan Grant",
+          "Due Date: Dec 10",
+          "Question 1: Explain deadlock avoidance.",
+        ]),
+      ],
+      "assignment.pdf",
+      { type: "application/pdf" }
+    );
+    const assignmentRes = await POST(uploadRequestWithFile(assignmentPdf));
+    expect(assignmentRes.status).toBe(422);
+    expect(((await assignmentRes.json()) as { code?: string }).code).toBe("NOT_A_RESUME");
+
+    const randomTxt = new File(
+      ["Weekend shopping notes: pick up coffee, oat milk, and paper towels from the store."],
+      "notes.txt",
+      { type: "text/plain" }
+    );
+    const randomRes = await POST(uploadRequestWithFile(randomTxt));
+    expect(randomRes.status).toBe(422);
+    expect(((await randomRes.json()) as { code?: string }).code).toBe("NOT_A_RESUME");
+
+    const corruptedPdf = new File(
+      [Buffer.from("%PDF-1.4\n%%%CORRUPT_BINARY_PAYLOAD%%%", "latin1")],
+      "corrupted.pdf",
+      { type: "application/pdf" }
+    );
+    const corruptRes = await POST(uploadRequestWithFile(corruptedPdf));
+    expect(corruptRes.status).toBe(422);
+    expect(((await corruptRes.json()) as { code?: string }).code).toBe("UNREADABLE_FILE");
+
+    const emptyFile = new File([], "empty.pdf", { type: "application/pdf" });
+    const emptyRes = await POST(uploadRequestWithFile(emptyFile));
+    expect(emptyRes.status).toBe(400);
+
+    expect(mockStorageUpload).not.toHaveBeenCalled();
+  });
 });

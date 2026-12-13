@@ -1,4 +1,5 @@
 import { requireAuthenticatedUser } from "@/features/auth/auth.queries";
+import { normalizeLanguageCode } from "@/features/cards/cards.schemas";
 import {
   normalizeSubscriptionTier,
   normalizeVCardTheme,
@@ -6,12 +7,17 @@ import {
   type AdditionalPhoneEntry,
   type SubscriptionTier,
 } from "@/features/cards/cards.types";
-import { calculateProfileCompletion } from "@/features/dashboard/dashboard.utils";
+import {
+  calculateProfileCompletion,
+  getNextIncompleteProfileTarget,
+} from "@/features/dashboard/dashboard.utils";
+import type { NotificationRecord } from "@/features/dashboard/integrations.types";
 import type {
   ExtractedPortfolioLink,
   ExtractedSkillItem,
   ExtractedSocialLink,
 } from "@/features/onboarding/onboarding.types";
+import { getUserWorkspacesState } from "@/features/workspaces/workspaces.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { sanitizeSlugInput } from "./profile.schemas";
@@ -153,6 +159,7 @@ export async function getFullUserProfile(): Promise<UserProfileBundle> {
 
   let profileExtensionsReady = true;
   let entitlementsReady = true;
+  let notifications: NotificationRecord[] = [];
 
   if (isPublicSupabaseConfigured()) {
     const supabase = await createClient();
@@ -165,6 +172,7 @@ export async function getFullUserProfile(): Promise<UserProfileBundle> {
       extSettingsRes,
       entitlementRes,
       companyRes,
+      notificationsRes,
     ] = await Promise.all([
       supabase
         .from("profiles")
@@ -207,6 +215,12 @@ export async function getFullUserProfile(): Promise<UserProfileBundle> {
         .select("company_name, title, website_url")
         .eq("user_id", user.id)
         .maybeSingle(),
+      supabase
+        .from("notifications")
+        .select("id, type, title, body, connection_id, read_at, created_at")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(20),
     ]);
 
     // Fallback gracefully to Stage 1 columns if Stage 2 SQL migrations are not yet applied remotely
@@ -293,17 +307,29 @@ export async function getFullUserProfile(): Promise<UserProfileBundle> {
         .eq("user_id", user.id)
         .maybeSingle();
       if (baseSettingsRes.data) {
-        if (baseSettingsRes.data.language?.trim()) language = baseSettingsRes.data.language.trim();
+        language = normalizeLanguageCode(baseSettingsRes.data.language);
         subscriptionTheme = normalizeSubscriptionTier(baseSettingsRes.data.subscription_theme);
         vcardTheme = normalizeVCardTheme(baseSettingsRes.data.vcard_theme);
       }
     } else if (extSettingsRes.data) {
-      if (extSettingsRes.data.language?.trim()) language = extSettingsRes.data.language.trim();
+      language = normalizeLanguageCode(extSettingsRes.data.language);
       subscriptionTheme = normalizeSubscriptionTier(extSettingsRes.data.subscription_theme);
       vcardTheme = normalizeVCardTheme(extSettingsRes.data.vcard_theme);
       pendingConnectionReminderEnabled = extSettingsRes.data.pending_connection_reminder_enabled;
       pendingConnectionReminderDelayMinutes =
         extSettingsRes.data.pending_connection_reminder_delay_minutes;
+    }
+
+    if (!notificationsRes.error && notificationsRes.data) {
+      notifications = notificationsRes.data.map((row) => ({
+        id: row.id,
+        type: row.type as NotificationRecord["type"],
+        title: row.title,
+        body: row.body,
+        connectionId: row.connection_id,
+        readAt: row.read_at,
+        createdAt: row.created_at,
+      }));
     }
 
     if (entitlementRes.error) {
@@ -321,9 +347,70 @@ export async function getFullUserProfile(): Promise<UserProfileBundle> {
 
   const firstName = name.split(/\s+/)[0] || "User";
   const initial = firstName.charAt(0).toUpperCase() || "A";
-  const workspaceName = `${firstName}'s Workspace`;
+  const defaultWorkspaceName = `${firstName}'s Workspace`;
 
-  const profileCompletionPercent = calculateProfileCompletion({
+  const workspacesState = await getUserWorkspacesState(
+    user.id,
+    defaultWorkspaceName
+  );
+  const activeWorkspace = workspacesState.activeWorkspace;
+  const workspaceName = activeWorkspace.name;
+
+  // When an additional (non-personal) workspace is active, load its isolated workspace card
+  // so personal private data is never leaked across unrelated workspaces.
+  if (
+    isPublicSupabaseConfigured() &&
+    workspacesState.tablesReady &&
+    !activeWorkspace.isPersonal
+  ) {
+    const supabase = await createClient();
+    const { data: wsCard } = await supabase
+      .from("workspace_cards")
+      .select("*")
+      .eq("workspace_id", activeWorkspace.id)
+      .maybeSingle();
+
+    name = wsCard?.name?.trim() || activeWorkspace.name;
+    title = wsCard?.title?.trim() || "";
+    organization = wsCard?.organization?.trim() || "";
+    location = wsCard?.location?.trim() || "";
+    about = wsCard?.about?.trim() || "";
+    avatarUrl = wsCard?.avatar_url?.trim() || activeWorkspace.iconUrl || null;
+    coverUrl = wsCard?.cover_url?.trim() || null;
+    usernameSlug = wsCard?.username_slug?.trim() || activeWorkspace.slug;
+    isPublic = typeof wsCard?.is_public === "boolean" ? wsCard.is_public : true;
+    vcardTheme = normalizeVCardTheme(wsCard?.vcard_theme ?? vcardTheme);
+
+    contactEmail = wsCard?.contact_email?.trim() || "";
+    countryCode = wsCard?.contact_country_code?.trim() || "+1";
+    phone = wsCard?.contact_phone?.trim() || "";
+    address = wsCard?.contact_address?.trim() || "";
+    website = wsCard?.contact_website?.trim() || "";
+    additionalEmails = parseAdditionalEmails(wsCard?.additional_emails);
+    additionalPhones = parseAdditionalPhones(wsCard?.additional_phones);
+
+    socialLinks = Array.isArray(wsCard?.social_links)
+      ? (wsCard.social_links as unknown[])
+          .filter(
+            (item): item is { platform: string; username: string } =>
+              typeof item === "object" &&
+              item !== null &&
+              typeof (item as Record<string, unknown>).platform === "string" &&
+              typeof (item as Record<string, unknown>).username === "string"
+          )
+          .map((item) => ({
+            platform: item.platform,
+            username: item.username,
+          }))
+      : [];
+
+    services = parseJsonStringArray(wsCard?.services);
+    skills = parseJsonSkills(wsCard?.skills);
+    portfolioLinks = parseJsonPortfolioLinks(wsCard?.portfolio_links);
+    coverLetter = wsCard?.cover_letter?.trim() || "";
+  }
+
+  const completionInput = {
     fullName: name,
     title,
     organization,
@@ -332,7 +419,9 @@ export async function getFullUserProfile(): Promise<UserProfileBundle> {
     linksCount: socialLinks.length,
     contactConfigured: Boolean(contactEmail && (phone || address)),
     skillsCount: skills.length + services.length,
-  });
+  };
+  const profileCompletionPercent = calculateProfileCompletion(completionInput);
+  const nextIncompleteTarget = getNextIncompleteProfileTarget(completionInput);
 
   return {
     userId: user.id,
@@ -341,6 +430,9 @@ export async function getFullUserProfile(): Promise<UserProfileBundle> {
     firstName,
     initial,
     workspaceName,
+    activeWorkspace,
+    workspaces: workspacesState.workspaces,
+    workspacesReady: workspacesState.tablesReady,
     card: {
       usernameSlug,
       isPublic,
@@ -378,8 +470,11 @@ export async function getFullUserProfile(): Promise<UserProfileBundle> {
     },
     entitledTier,
     profileCompletionPercent,
+    nextIncompleteProfileHref: nextIncompleteTarget.href,
+    nextIncompleteProfileLabel: nextIncompleteTarget.label,
     onboardingCompleted:
       Boolean(meta.onboarding_completed) || Boolean(name && title),
+    notifications,
     schemaReady: {
       profileExtensions: profileExtensionsReady,
       entitlements: entitlementsReady,

@@ -5,8 +5,10 @@ import Link from "next/link";
 import { CreditCard } from "lucide-react";
 import { DashboardHeader } from "@/features/dashboard/components/DashboardHeader";
 import { DashboardSidebar } from "@/features/dashboard/components/DashboardSidebar";
+import type { NotificationRecord } from "@/features/dashboard/integrations.types";
 import { CardLivePreview } from "@/features/cards/components/CardLivePreview";
 import type { CardPreviewData } from "@/features/cards/cards.types";
+import type { WorkspaceSummary } from "@/features/workspaces/workspaces.types";
 
 export type MyCardTopTab = "general" | "profile" | "sharing" | "follow-up";
 
@@ -16,9 +18,15 @@ type MyCardWorkspaceShellProps = {
   email: string;
   initial: string;
   workspaceName: string;
+  activeWorkspace?: WorkspaceSummary;
+  workspaces?: WorkspaceSummary[];
   avatarUrl?: string | null;
   profileCompletionPercent: number;
+  nextIncompleteProfileHref?: string;
+  nextIncompleteProfileLabel?: string;
   liveCard: CardPreviewData;
+  savedSlug?: string;
+  notifications?: NotificationRecord[];
   schemaNotice?: string | null;
   children: ReactNode;
 };
@@ -33,23 +41,33 @@ export function MyCardWorkspaceShell({
   email,
   initial,
   workspaceName,
+  activeWorkspace,
+  workspaces,
   avatarUrl,
   profileCompletionPercent,
+  nextIncompleteProfileHref,
+  nextIncompleteProfileLabel,
   liveCard,
+  savedSlug,
+  notifications = [],
   schemaNotice,
   children,
 }: MyCardWorkspaceShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const sidebarNav = activeTab === "general" ? "settings" : "my-card";
+  const persistedSlug = savedSlug || liveCard.usernameSlug;
+  const previewProfileUrl = `/p/${encodeURIComponent(persistedSlug)}`;
 
   return (
-    <div className="flex min-h-screen bg-[#F9FAFB]">
+    <div className="flex min-h-dvh w-full bg-[#F9FAFB]">
       <DashboardSidebar
         fullName={fullName}
         email={email}
         initial={initial}
         workspaceName={workspaceName}
+        activeWorkspace={activeWorkspace}
+        workspaces={workspaces}
         avatarUrl={avatarUrl}
         activeNav={sidebarNav}
         mobileOpen={mobileMenuOpen}
@@ -60,15 +78,18 @@ export function MyCardWorkspaceShell({
         <DashboardHeader
           fullName={fullName}
           profileCompletionPercent={profileCompletionPercent}
-          publicSlug={liveCard.usernameSlug}
+          nextIncompleteProfileHref={nextIncompleteProfileHref}
+          nextIncompleteProfileLabel={nextIncompleteProfileLabel}
+          publicSlug={persistedSlug}
+          notifications={notifications}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
         {/* Top horizontal tab strip matching PDF Pages 11, 12, 14, 16 (Company Settings excluded) */}
-        <div className="border-b border-gray-200 bg-white px-4 sm:px-7">
+        <div className="border-b border-gray-200 bg-white px-3 sm:px-7">
           <nav
             aria-label="My Card sections"
-            className="-mb-px flex items-center gap-6 overflow-x-auto"
+            className="-mb-px flex items-center gap-4 overflow-x-auto sm:gap-6"
           >
             <Link
               href="/settings"
@@ -112,37 +133,41 @@ export function MyCardWorkspaceShell({
           </nav>
         </div>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 p-3 pb-10 sm:p-6 sm:pb-12">
           {schemaNotice ? (
             <div
               role="status"
-              className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+              className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs break-words text-amber-900"
             >
               {schemaNotice}
             </div>
           ) : null}
 
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-            <div className="xl:col-span-8">{children}</div>
+          <div className="grid grid-cols-1 items-start gap-5 sm:gap-6 xl:grid-cols-12">
+            <div className="min-w-0 xl:col-span-8">{children}</div>
 
-            <aside className="xl:col-span-4">
+            <aside className="min-w-0 xl:col-span-4">
               <div className="xl:sticky xl:top-6">
-                <div className="mb-3 flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-gray-900">
-                    <CreditCard className="size-4 text-gray-500" />
-                    <span>Card Live Preview</span>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-gray-900">
+                    <CreditCard className="size-4 shrink-0 text-gray-500" />
+                    <span className="truncate">Card Live Preview</span>
                   </div>
                   <Link
-                    href={`/p/${encodeURIComponent(liveCard.usernameSlug)}`}
+                    href={previewProfileUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-8 items-center justify-center rounded-lg bg-[#335CFF] px-3 text-xs font-medium text-white transition-colors hover:bg-[#294EE0]"
+                    className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg bg-[#335CFF] px-3 text-xs font-medium text-white transition-colors hover:bg-[#294EE0]"
                   >
                     View Card
                   </Link>
                 </div>
 
-                <CardLivePreview card={liveCard} mode="sidebar" />
+                <CardLivePreview
+                  card={liveCard}
+                  mode="sidebar"
+                  profileUrl={previewProfileUrl}
+                />
               </div>
             </aside>
           </div>

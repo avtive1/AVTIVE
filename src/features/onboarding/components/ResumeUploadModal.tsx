@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -19,7 +19,10 @@ import type {
   ResumeUploadApiResponse,
   ValidatedResumeFile,
 } from "../onboarding.types";
-import { savePendingResumeDraft } from "../resume-draft";
+import {
+  clearPendingResumeDraft,
+  savePendingResumeDraft,
+} from "../resume-draft";
 import { OnboardingModalShell } from "./OnboardingModalShell";
 
 type ResumeUploadModalProps = {
@@ -40,6 +43,14 @@ export function ResumeUploadModal({
 }: ResumeUploadModalProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const xhrRef = useRef<XMLHttpRequest | null>(null);
+
+  useEffect(() => {
+    return () => {
+      xhrRef.current?.abort();
+      xhrRef.current = null;
+    };
+  }, []);
 
   const [rawFile, setRawFile] = useState<File | null>(null);
   const [selectedFile, setSelectedFile] = useState<ValidatedResumeFile | null>(
@@ -62,7 +73,9 @@ export function ResumeUploadModal({
     try {
       const response = await new Promise<ResumeUploadApiResponse>(
         (resolve, reject) => {
+          xhrRef.current?.abort();
           const xhr = new XMLHttpRequest();
+          xhrRef.current = xhr;
           const formData = new FormData();
           formData.append("file", file);
 
@@ -82,6 +95,7 @@ export function ResumeUploadModal({
           });
 
           xhr.addEventListener("load", () => {
+            xhrRef.current = null;
             try {
               const json = JSON.parse(
                 xhr.responseText
@@ -93,11 +107,17 @@ export function ResumeUploadModal({
           });
 
           xhr.addEventListener("error", () => {
+            xhrRef.current = null;
             reject(
               new Error(
                 "Network error while uploading resume. Check your connection and retry."
               )
             );
+          });
+
+          xhr.addEventListener("abort", () => {
+            xhrRef.current = null;
+            reject(new Error("UPLOAD_ABORTED"));
           });
 
           xhr.open("POST", "/api/onboarding/resume");
@@ -117,12 +137,16 @@ export function ResumeUploadModal({
         userId,
         fileName: meta.name,
         fileType: response.fileType,
+        extractionMethod: response.extractionMethod,
         storagePath: response.storage.path,
         warnings: response.warnings,
         parsed: response.parsed,
         createdAt: new Date().toISOString(),
       });
     } catch (err) {
+      if (err instanceof Error && err.message === "UPLOAD_ABORTED") {
+        return;
+      }
       setStage("error");
       setErrorMessage(
         err instanceof Error
@@ -136,6 +160,9 @@ export function ResumeUploadModal({
     setErrorMessage("");
     const validation = validateResumeFile(file);
     if (!validation.ok || !file) {
+      setRawFile(null);
+      setSelectedFile(null);
+      setResult(null);
       setStage("error");
       setErrorMessage(
         validation.ok
@@ -168,6 +195,9 @@ export function ResumeUploadModal({
   };
 
   const handleReset = () => {
+    xhrRef.current?.abort();
+    xhrRef.current = null;
+    clearPendingResumeDraft();
     setRawFile(null);
     setSelectedFile(null);
     setResult(null);
@@ -326,7 +356,14 @@ export function ResumeUploadModal({
                 <AlertTriangle className="mt-0.5 size-4 shrink-0 text-red-600" />
                 <span>{errorMessage}</span>
               </div>
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="font-semibold text-gray-800 underline underline-offset-2"
+                >
+                  Choose another file
+                </button>
                 {rawFile && selectedFile ? (
                   <button
                     type="button"

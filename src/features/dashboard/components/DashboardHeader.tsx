@@ -9,12 +9,16 @@ import {
   CreditCard,
   Eye,
   FileUp,
+  Layers,
   Menu,
   Plus,
   QrCode,
   UserPen,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { getProfileCompletionTheme } from "../dashboard.utils";
 import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
@@ -24,6 +28,8 @@ import type { NotificationRecord } from "../integrations.types";
 type DashboardHeaderProps = {
   fullName: string;
   profileCompletionPercent: number;
+  nextIncompleteProfileHref?: string;
+  nextIncompleteProfileLabel?: string;
   publicSlug?: string;
   notifications?: NotificationRecord[];
   onOpenMobileMenu: () => void;
@@ -36,6 +42,8 @@ type DashboardHeaderProps = {
 export function DashboardHeader({
   fullName,
   profileCompletionPercent,
+  nextIncompleteProfileHref = "/profile",
+  nextIncompleteProfileLabel = "Complete Profile",
   publicSlug,
   notifications: initialNotifications = [],
   onOpenMobileMenu,
@@ -47,8 +55,21 @@ export function DashboardHeader({
   const [isPending, startTransition] = useTransition();
   const menuRef = useRef<HTMLDivElement | null>(null);
   const notifRef = useRef<HTMLDivElement | null>(null);
-  const isComplete = profileCompletionPercent >= 100;
+  const clampedCompletion = Math.max(
+    0,
+    Math.min(100, Math.round(profileCompletionPercent))
+  );
+  const isComplete = clampedCompletion >= 100;
+  const completionTheme = getProfileCompletionTheme(clampedCompletion);
   const unreadCount = notifications.filter((n) => !n.readAt).length;
+
+  const [prevInitialNotifications, setPrevInitialNotifications] = useState(
+    initialNotifications
+  );
+  if (prevInitialNotifications !== initialNotifications) {
+    setPrevInitialNotifications(initialNotifications);
+    setNotifications(initialNotifications);
+  }
 
   useEffect(() => {
     if (!menuOpen && !notifOpen) return;
@@ -60,31 +81,55 @@ export function DashboardHeader({
         setNotifOpen(false);
       }
     };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        setNotifOpen(false);
+      }
+    };
     document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
   }, [menuOpen, notifOpen]);
 
   const handleMarkRead = (id: string) => {
     startTransition(async () => {
-      await markNotificationReadAction(id);
-      setNotifications((prev) =>
-        prev.map((n) =>
-          n.id === id ? { ...n, readAt: new Date().toISOString() } : n
-        )
-      );
+      try {
+        const result = await markNotificationReadAction(id);
+        if (result.ok) {
+          setNotifications((prev) =>
+            prev.map((n) =>
+              n.id === id ? { ...n, readAt: new Date().toISOString() } : n
+            )
+          );
+        }
+      } catch {
+        // Leave unread state unchanged on failure
+      }
     });
   };
 
   const handleMarkAllRead = () => {
     startTransition(async () => {
-      await markAllNotificationsReadAction();
-      const now = new Date().toISOString();
-      setNotifications((prev) => prev.map((n) => ({ ...n, readAt: n.readAt || now })));
+      try {
+        const result = await markAllNotificationsReadAction();
+        if (result.ok) {
+          const now = new Date().toISOString();
+          setNotifications((prev) =>
+            prev.map((n) => ({ ...n, readAt: n.readAt || now }))
+          );
+        }
+      } catch {
+        // Leave unread state unchanged on failure
+      }
     });
   };
 
   return (
-    <header className="border-b border-gray-200 bg-white px-4 py-4 sm:px-7">
+    <header className="relative z-30 border-b border-gray-200 bg-white px-4 py-3.5 sm:px-7 sm:py-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
           <button
@@ -106,35 +151,32 @@ export function DashboardHeader({
               </span>
 
               <div className="flex items-center gap-2">
-                <div
-                  className="h-1.5 w-24 overflow-hidden rounded-full bg-gray-100 sm:w-28"
-                  role="progressbar"
-                  aria-valuenow={profileCompletionPercent}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
+                <Progress
+                  value={clampedCompletion}
+                  tone={completionTheme.tier}
                   aria-label="Profile completion"
+                  data-completion-tier={completionTheme.tier}
+                  className={`w-24 sm:w-28 ${completionTheme.trackClass}`}
+                  barClassName={completionTheme.barClass}
+                />
+                <span
+                  className={`text-xs font-semibold tabular-nums ${completionTheme.percentTextClass}`}
                 >
-                  <div
-                    className="h-full rounded-full bg-[#335CFF] transition-all"
-                    style={{ width: `${profileCompletionPercent}%` }}
-                  />
-                </div>
-                <span className="text-xs font-medium text-gray-700">
-                  {profileCompletionPercent}%
+                  {clampedCompletion}%
                 </span>
               </div>
 
               {isComplete ? (
-                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                <Badge variant="success" size="sm" className="rounded-md">
                   <CheckCircle2 className="size-3 text-emerald-600" />
                   <span>Profile Completed</span>
-                </span>
+                </Badge>
               ) : (
                 <Link
-                  href="/profile"
-                  className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 text-[11px] font-medium text-gray-700 hover:bg-gray-100"
+                  href={nextIncompleteProfileHref}
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${completionTheme.ctaClass}`}
                 >
-                  <span>Complete Setup</span>
+                  <span>{nextIncompleteProfileLabel}</span>
                 </Link>
               )}
             </div>
@@ -163,7 +205,7 @@ export function DashboardHeader({
               <div
                 role="dialog"
                 aria-label="Notifications panel"
-                className="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white p-3 shadow-lg"
+                className="fixed inset-x-3 top-16 z-50 rounded-xl border border-gray-200 bg-white p-3 shadow-lg sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-80"
               >
                 <div className="flex items-center justify-between border-b border-gray-100 pb-2">
                   <p className="text-xs font-semibold text-gray-900">
@@ -235,31 +277,31 @@ export function DashboardHeader({
           </div>
 
           {publicSlug ? (
-            <Link
-              href={`/p/${encodeURIComponent(publicSlug)}`}
-              target="_blank"
-              rel="noopener noreferrer"
+            <Button
+              asChild
+              variant="outline"
+              className="h-9 gap-1.5 rounded-lg border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 sm:text-sm"
             >
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 gap-1.5 rounded-lg border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 sm:text-sm"
+              <Link
+                href={`/p/${encodeURIComponent(publicSlug)}`}
+                target="_blank"
+                rel="noopener noreferrer"
               >
                 <Eye className="size-4" />
                 <span>Preview</span>
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           ) : (
-            <Link href="/profile">
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 gap-1.5 rounded-lg border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 sm:text-sm"
-              >
+            <Button
+              asChild
+              variant="outline"
+              className="h-9 gap-1.5 rounded-lg border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 sm:text-sm"
+            >
+              <Link href="/profile">
                 <Eye className="size-4" />
                 <span>Preview</span>
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           )}
 
           <div className="relative" ref={menuRef}>
@@ -317,6 +359,15 @@ export function DashboardHeader({
                 >
                   <FileUp className="size-4 text-[#335CFF]" />
                   <span>Import From Resume</span>
+                </Link>
+                <Link
+                  href="/workspaces?create=1"
+                  role="menuitem"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  <Layers className="size-4 text-[#335CFF]" />
+                  <span>Create Individual Workspace</span>
                 </Link>
               </div>
             ) : null}

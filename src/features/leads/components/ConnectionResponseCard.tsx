@@ -106,7 +106,7 @@ export function ConnectionResponseCard({
         <div className="mt-6 flex w-full flex-col gap-2.5 sm:flex-row">
           <button
             type="button"
-            disabled={submitting !== null || status === "accepted"}
+            disabled={submitting !== null || status !== "pending"}
             onClick={() => handleDecision("accepted")}
             className="inline-flex h-10 flex-1 items-center justify-center rounded-lg bg-[#335CFF] px-4 text-sm font-medium text-white transition-colors hover:bg-[#294EE0] disabled:cursor-not-allowed disabled:opacity-60"
           >

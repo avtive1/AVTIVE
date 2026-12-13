@@ -18,7 +18,21 @@ export type ResumeParseErrorCode =
   | "SCANNED_PDF"
   | "OCR_FAILED"
   | "ENCRYPTED_PDF"
-  | "UNREADABLE_FILE";
+  | "UNREADABLE_FILE"
+  | "NOT_A_RESUME"
+  | "AMBIGUOUS_RESUME";
+
+export const NOT_A_RESUME_ERROR_MESSAGE =
+  "This document doesn't appear to be a resume or CV. Please upload your professional resume.";
+
+export type ResumeDocumentAssessment = {
+  isResume: boolean;
+  status: "valid" | "not_resume" | "ambiguous";
+  score: number;
+  positiveSignals: string[];
+  negativeSignals: string[];
+  reason?: string;
+};
 
 export type ResumeExtractionResult = {
   text: string;
@@ -717,4 +731,278 @@ export function parseResumeText(
   }
 
   return { parsed, extractedFieldCount, warnings };
+}
+
+const RESUME_SECTION_DETECTORS: { id: string; pattern: RegExp }[] = [
+  {
+    id: "experience_section",
+    pattern:
+      /(?:^|\n)\s*(?:work\s+experience|professional\s+experience|employment\s+history|employment|work\s+history|career\s+history|experience)\s*[:\-–—]?\s*(?:\n|$)/i,
+  },
+  {
+    id: "education_section",
+    pattern:
+      /(?:^|\n)\s*(?:education|academic\s+background|qualifications|academic\s+qualifications)\s*[:\-–—]?\s*(?:\n|$)/i,
+  },
+  {
+    id: "skills_section",
+    pattern:
+      /(?:^|\n)\s*(?:technical\s+skills|core\s+competencies|key\s+skills|skills|competencies|technologies|tech\s+stack)\s*[:\-–—]?/i,
+  },
+  {
+    id: "summary_section",
+    pattern:
+      /(?:^|\n)\s*(?:professional\s+summary|career\s+summary|profile\s+summary|about\s+me|summary|objective|career\s+objective)\s*[:\-–—]?/i,
+  },
+  {
+    id: "projects_or_certs_section",
+    pattern:
+      /(?:^|\n)\s*(?:professional\s+projects|selected\s+projects|projects|certifications|licenses\s*&?\s*certifications|services|portfolio)\s*[:\-–—]?/i,
+  },
+];
+
+const ROLE_TITLE_PATTERN =
+  /\b(?:software\s+engineer|product\s+manager|product\s+director|product\s+designer|ux\s+designer|ui\s+designer|data\s+scientist|data\s+analyst|marketing\s+manager|project\s+manager|account\s+executive|business\s+analyst|systems\s+architect|solutions\s+architect|full[\s-]?stack|front[\s-]?end|back[\s-]?end|devops|senior\s+designer|staff\s+designer|principal\s+engineer|engineering\s+manager|creative\s+director|founder|co-founder|consultant|developer|engineer|designer|director|specialist|coordinator|architect)\b/i;
+
+const CAREER_ACTION_VERBS =
+  /\b(?:spearheaded|architected|engineered|developed|designed|implemented|managed|mentored|launched|delivered|optimized|collaborated|automated|scaled|led|built|coordinated|analyzed)\b/gi;
+
+const EDUCATION_DEGREE_PATTERN =
+  /\b(?:b\.?s\.?c?\.?|b\.?a\.?|b\.?eng\.?|m\.?s\.?c?\.?|m\.?a\.?|m\.?b\.?a\.?|ph\.?d\.?|bachelor(?:'s)?\s+of|master(?:'s)?\s+of|associate\s+degree|university|institute\s+of\s+technology|college\s+of|certified\s+[a-z]+)\b/i;
+
+const CAREER_DATE_RANGE_PATTERN =
+  /\b(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?(?:19|20)\d{2}\s*[-–—to]+\s*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?(?:(?:19|20)\d{2}|present|current|now)\b/i;
+
+const INVOICE_MARKERS = [
+  /\binvoice\s*(?:#|no\.?|number|date|id)\b/i,
+  /\bbill\s+to\b/i,
+  /\bship\s+to\b/i,
+  /\bsubtotal\b/i,
+  /\b(?:total|amount|balance)\s+due\b/i,
+  /\bpurchase\s+order\b/i,
+  /\bpayment\s+terms\b/i,
+  /\bremit\s+to\b/i,
+  /\bunit\s+price\b/i,
+  /\btax\s*(?:id|rate|amount)\b/i,
+  /\breceipt\s*(?:#|no\.?|number)\b/i,
+];
+
+const ASSIGNMENT_MARKERS = [
+  /\bassignment\s*(?:#|\d+|submission)\b/i,
+  /\bhomework\s*(?:#|\d+)?\b/i,
+  /\bcourse\s*(?:code|title|name|id)?\s*[:\-]/i,
+  /\b(?:instructor|professor|lecturer)\s*[:\-]/i,
+  /\bstudent\s*(?:id|number|name)\s*[:\-]/i,
+  /\bdue\s+date\s*[:\-]/i,
+  /\bsubmission\s+guidelines\b/i,
+  /\bgrading\s+rubric\b/i,
+  /\b(?:question|problem|exercise)\s+1\s*[:.)]/i,
+  /\banswer\s+the\s+following\b/i,
+  /\bworks\s+cited\b/i,
+];
+
+const REPORT_OR_BROCHURE_MARKERS = [
+  /\btable\s+of\s+contents\b/i,
+  /\bexecutive\s+summary\b/i,
+  /\b(?:quarterly|annual|financial|monthly|market)\s+(?:report|review|analysis|outlook)\b/i,
+  /\b(?:revenue\s+growth|fiscal\s+year|operating\s+margin|net\s+income|profit\s+and\s+loss)\b/i,
+  /\b(?:q1|q2|q3|q4)\s+20\d{2}\b/i,
+  /\b(?:slide\s+1|meeting\s+agenda|product\s+catalog|pricing\s+tier|user\s+manual|installation\s+guide|release\s+notes|company\s+brochure)\b/i,
+  /\bprepared\s+for\s*[:\-]/i,
+];
+
+const LEGAL_CONTRACT_MARKERS = [
+  /\bterms\s+and\s+conditions\b/i,
+  /\bhereinafter\b/i,
+  /\bwhereas\b/i,
+  /\bnon-disclosure\s+agreement\b/i,
+  /\bindemnif(?:y|ication)\b/i,
+  /\bgoverning\s+law\b/i,
+  /\bwitnesseth\b/i,
+  /\bprivacy\s+policy\b/i,
+];
+
+/**
+ * Multi-signal semantic resume classifier. Evaluates independent career/profile signals
+ * against non-resume document patterns (invoices, reports, assignments, legal contracts,
+ * random text) without relying on filename or single keywords like "CV".
+ */
+export function assessResumeDocument(
+  rawText: string,
+  parsed: ParsedResumeData,
+  extractionMethod: ResumeExtractionMethod = "text"
+): ResumeDocumentAssessment {
+  const normalizedText = rawText.replace(/\r\n/g, "\n").trim();
+  const wordCount = normalizedText
+    .split(/\s+/)
+    .filter((w) => /[a-zA-Z0-9]/.test(w)).length;
+
+  const positiveSignals: string[] = [];
+  const negativeSignals: string[] = [];
+  let positiveScore = 0;
+  let negativePenalty = 0;
+  let distinctPositiveCategories = 0;
+
+  // 1. Personal identity signal
+  if (parsed.fullName.trim()) {
+    positiveSignals.push("personal_name");
+    positiveScore += 2;
+    distinctPositiveCategories += 1;
+  }
+
+  // 2. Contact or professional social profile signal
+  const hasContactSignal = Boolean(
+    parsed.email ||
+      parsed.phone ||
+      parsed.socialLinks.some((link) =>
+        ["linkedin", "github", "behance", "dribbble"].includes(link.platform)
+      )
+  );
+  if (hasContactSignal) {
+    positiveSignals.push("contact_or_social");
+    positiveScore += 2;
+    distinctPositiveCategories += 1;
+  }
+
+  // 3. Professional title, organization, or summary signal
+  const hasRoleOrSummary = Boolean(
+    parsed.jobTitle ||
+      parsed.organization ||
+      parsed.about ||
+      ROLE_TITLE_PATTERN.test(normalizedText)
+  );
+  if (hasRoleOrSummary) {
+    positiveSignals.push("professional_role_or_summary");
+    positiveScore += 2;
+    distinctPositiveCategories += 1;
+  }
+
+  // 4. Standard resume section headings (independent career structure)
+  const matchedSections = RESUME_SECTION_DETECTORS.filter((d) =>
+    d.pattern.test(normalizedText)
+  );
+  const hasStructuredSkillsOrServices =
+    parsed.skills.length >= 2 || parsed.services.length >= 1;
+  if (matchedSections.length > 0 || hasStructuredSkillsOrServices) {
+    const sectionCount = Math.max(
+      matchedSections.length,
+      hasStructuredSkillsOrServices ? 1 : 0
+    );
+    positiveSignals.push(
+      ...matchedSections.map((s) => s.id),
+      ...(matchedSections.length === 0 && hasStructuredSkillsOrServices
+        ? ["extracted_skills_or_services"]
+        : [])
+    );
+    positiveScore += Math.min(6, sectionCount * 3);
+    distinctPositiveCategories += 1;
+  }
+
+  // 5. Career history date ranges or action verbs
+  const verbMatches = new Set(
+    (normalizedText.match(CAREER_ACTION_VERBS) ?? []).map((v) =>
+      v.toLowerCase()
+    )
+  );
+  const hasDateRange = CAREER_DATE_RANGE_PATTERN.test(normalizedText);
+  if (hasDateRange || verbMatches.size >= 2) {
+    positiveSignals.push(
+      hasDateRange ? "employment_date_ranges" : "career_action_verbs"
+    );
+    positiveScore += 2;
+    distinctPositiveCategories += 1;
+  }
+
+  // 6. Education / qualifications signal
+  if (EDUCATION_DEGREE_PATTERN.test(normalizedText)) {
+    positiveSignals.push("education_or_qualifications");
+    positiveScore += 2;
+    distinctPositiveCategories += 1;
+  }
+
+  // Negative non-resume document detection
+  const invoiceHits = INVOICE_MARKERS.filter((r) => r.test(normalizedText)).length;
+  if (invoiceHits >= 2) {
+    negativeSignals.push("invoice_or_receipt");
+    negativePenalty += 7;
+  }
+
+  const assignmentHits = ASSIGNMENT_MARKERS.filter((r) =>
+    r.test(normalizedText)
+  ).length;
+  if (assignmentHits >= 2) {
+    negativeSignals.push("academic_assignment");
+    negativePenalty += 6;
+  }
+
+  const reportHits = REPORT_OR_BROCHURE_MARKERS.filter((r) =>
+    r.test(normalizedText)
+  ).length;
+  if (reportHits >= 2) {
+    negativeSignals.push("report_or_brochure");
+    negativePenalty += 5;
+  }
+
+  const legalHits = LEGAL_CONTRACT_MARKERS.filter((r) =>
+    r.test(normalizedText)
+  ).length;
+  if (legalHits >= 2) {
+    negativeSignals.push("legal_or_policy_document");
+    negativePenalty += 6;
+  }
+
+  const score = positiveScore - negativePenalty;
+
+  // Strongly non-resume document types (invoices, assignments, contracts, business reports)
+  if (
+    negativePenalty >= 5 &&
+    (matchedSections.length < 2 || score < 4 || distinctPositiveCategories < 3)
+  ) {
+    return {
+      isResume: false,
+      status: "not_resume",
+      score,
+      positiveSignals,
+      negativeSignals,
+      reason: NOT_A_RESUME_ERROR_MESSAGE,
+    };
+  }
+
+  // Require at least 2 independent positive resume categories AND score >= 4
+  if (distinctPositiveCategories < 2 || score < 4) {
+    // Distinguish low-readability OCR scans from clean non-resume documents
+    if (
+      extractionMethod === "ocr" &&
+      negativePenalty === 0 &&
+      wordCount < 12 &&
+      positiveScore > 0
+    ) {
+      return {
+        isResume: false,
+        status: "ambiguous",
+        score,
+        positiveSignals,
+        negativeSignals,
+        reason:
+          "OCR readability was too low to confirm resume details. Please upload a clearer scan, a text-based PDF/DOCX resume, or enter your details manually.",
+      };
+    }
+
+    return {
+      isResume: false,
+      status: "not_resume",
+      score,
+      positiveSignals,
+      negativeSignals,
+      reason: NOT_A_RESUME_ERROR_MESSAGE,
+    };
+  }
+
+  return {
+    isResume: true,
+    status: "valid",
+    score,
+    positiveSignals,
+    negativeSignals,
+  };
 }

@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
+import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database.types";
 import {
@@ -26,10 +28,18 @@ function missingTableNotice(error: { code?: string; message?: string }): string 
     error.code === "42P01" ||
     error.message?.includes("schema cache")
   ) {
-    return "Required Stage 4/5 SQL migration has not been pushed to Supabase yet.";
+    return "Required database tables are not available yet. Please try again after setup completes.";
   }
   return null;
 }
+
+const linkedPlatformSchema = z.enum([
+  "google",
+  "linkedin",
+  "instagram",
+  "facebook",
+  "x",
+]);
 
 const scannedContactSchema = z.object({
   name: z.string().trim().min(1, "Contact name is required.").max(120),
@@ -66,6 +76,10 @@ const scannedContactSchema = z.object({
 export async function saveScannedConnectionAction(
   input: z.infer<typeof scannedContactSchema>
 ): Promise<IntegrationActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+
   const parsed = scannedContactSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -123,8 +137,10 @@ export async function saveScannedConnectionAction(
     };
   }
 
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
   const insertPayload = {
     user_id: user.id,
+    ...(wsCtx.workspaceId ? { workspace_id: wsCtx.workspaceId } : {}),
     contact_name: data.name,
     contact_title: data.title || null,
     contact_company: data.company || null,
@@ -220,6 +236,10 @@ const meetingNoteSchema = z.object({
 export async function saveMeetingNoteAction(
   input: z.infer<typeof meetingNoteSchema>
 ): Promise<IntegrationActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+
   const parsed = meetingNoteSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -265,10 +285,12 @@ export async function saveMeetingNoteAction(
     return { ok: true, id: d.id, message: "Meeting notes updated." };
   }
 
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
   const { data: inserted, error } = await supabase
     .from("meeting_notes")
     .insert({
       user_id: user.id,
+      ...(wsCtx.workspaceId ? { workspace_id: wsCtx.workspaceId } : {}),
       title: d.title,
       meeting_date: isoDate,
       connection_id: d.connectionId ?? null,
@@ -295,6 +317,9 @@ export async function saveMeetingNoteAction(
 export async function deleteMeetingNoteAction(
   noteId: string
 ): Promise<IntegrationActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
   if (!z.string().uuid().safeParse(noteId).success) {
     return { ok: false, message: "Invalid note identifier." };
   }
@@ -329,6 +354,10 @@ const personalReminderSchema = z.object({
 export async function createPersonalReminderAction(
   input: z.infer<typeof personalReminderSchema>
 ): Promise<IntegrationActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+
   const parsed = personalReminderSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -357,11 +386,13 @@ export async function createPersonalReminderAction(
     return { ok: false, message: "Your session has expired. Please sign in again." };
   }
 
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
   const remindIso = new Date(remindMs).toISOString();
   const { data: reminder, error: remError } = await supabase
     .from("reminders")
     .insert({
       user_id: user.id,
+      ...(wsCtx.workspaceId ? { workspace_id: wsCtx.workspaceId } : {}),
       reminder_type: "personal",
       person_name: parsed.data.personName,
       title:
@@ -397,6 +428,12 @@ export async function createPersonalReminderAction(
   });
 
   if (jobError) {
+    await supabase
+      .from("reminders")
+      .delete()
+      .eq("id", reminder.id)
+      .eq("user_id", user.id);
+
     return {
       ok: false,
       message: missingTableNotice(jobError) ?? jobError.message,
@@ -414,6 +451,9 @@ export async function createPersonalReminderAction(
 export async function cancelReminderAction(
   reminderId: string
 ): Promise<IntegrationActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
   if (!z.string().uuid().safeParse(reminderId).success) {
     return { ok: false, message: "Invalid reminder ID." };
   }
@@ -455,6 +495,10 @@ const pendingReminderSettingsSchema = z.object({
 export async function savePendingReminderPreferencesAction(
   input: z.infer<typeof pendingReminderSettingsSchema>
 ): Promise<IntegrationActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+
   const parsed = pendingReminderSettingsSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -494,6 +538,13 @@ export async function savePendingReminderPreferencesAction(
 export async function markNotificationReadAction(
   notificationId: string
 ): Promise<IntegrationActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+  if (!z.string().uuid().safeParse(notificationId).success) {
+    return { ok: false, message: "Invalid notification ID." };
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -502,17 +553,25 @@ export async function markNotificationReadAction(
     return { ok: false, message: "Unauthorized" };
   }
 
-  await supabase
+  const { error } = await supabase
     .from("notifications")
     .update({ read_at: new Date().toISOString() })
     .eq("id", notificationId)
     .eq("user_id", user.id);
 
-  revalidatePath("/dashboard");
+  if (error) {
+    return { ok: false, message: missingTableNotice(error) ?? error.message };
+  }
+
+  revalidatePath("/dashboard", "layout");
   return { ok: true, message: "Notification marked as read." };
 }
 
 export async function markAllNotificationsReadAction(): Promise<IntegrationActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -521,19 +580,32 @@ export async function markAllNotificationsReadAction(): Promise<IntegrationActio
     return { ok: false, message: "Unauthorized" };
   }
 
-  await supabase
+  const { error } = await supabase
     .from("notifications")
     .update({ read_at: new Date().toISOString() })
     .eq("user_id", user.id)
     .is("read_at", null);
 
-  revalidatePath("/dashboard");
+  if (error) {
+    return { ok: false, message: missingTableNotice(error) ?? error.message };
+  }
+
+  revalidatePath("/dashboard", "layout");
   return { ok: true, message: "All notifications marked as read." };
 }
 
 export async function disconnectLinkedAccountAction(
   provider: LinkedPlatformId
 ): Promise<IntegrationActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+
+  const parsedProvider = linkedPlatformSchema.safeParse(provider);
+  if (!parsedProvider.success) {
+    return { ok: false, message: "Unsupported linked account provider." };
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -542,34 +614,25 @@ export async function disconnectLinkedAccountAction(
     return { ok: false, message: "Your session has expired. Please sign in again." };
   }
 
-  // Delete from linked_accounts (cascades to linked_account_secrets)
-  const { error } = await supabase
-    .from("linked_accounts")
-    .delete()
-    .eq("user_id", user.id)
-    .eq("provider", provider);
+  const validProvider = parsedProvider.data;
 
-  if (error && !missingTableNotice(error)) {
-    return { ok: false, message: error.message };
-  }
-
-  // If this provider is linked as a secondary Supabase Auth identity, unlink safely
+  // Verify sole-identity lock BEFORE mutating any database rows
   const identities = user.identities ?? [];
   const matchingIdentity = identities.find(
     (id) =>
-      id.provider === provider ||
-      (provider === "linkedin" && id.provider === "linkedin_oidc")
+      id.provider === validProvider ||
+      (validProvider === "linkedin" && id.provider === "linkedin_oidc")
   );
 
-  if (matchingIdentity) {
-    if (identities.length <= 1) {
-      return {
-        ok: false,
-        message:
-          "Cannot disconnect your sole sign-in provider. Add email/password sign-in first.",
-      };
-    }
+  if (matchingIdentity && identities.length <= 1) {
+    return {
+      ok: false,
+      message:
+        "Cannot disconnect your sole sign-in provider. Add email/password sign-in first.",
+    };
+  }
 
+  if (matchingIdentity) {
     const { error: unlinkError } = await supabase.auth.unlinkIdentity(
       matchingIdentity
     );
@@ -578,6 +641,18 @@ export async function disconnectLinkedAccountAction(
     }
   }
 
+  // Delete from linked_accounts (cascades to linked_account_secrets)
+  const { error } = await supabase
+    .from("linked_accounts")
+    .delete()
+    .eq("user_id", user.id)
+    .eq("provider", validProvider);
+
+  if (error && !missingTableNotice(error)) {
+    revalidatePath("/dashboard/linked-accounts");
+    return { ok: false, message: error.message };
+  }
+
   revalidatePath("/dashboard/linked-accounts");
-  return { ok: true, message: `Disconnected ${provider} account.` };
+  return { ok: true, message: `Disconnected ${validProvider} account.` };
 }

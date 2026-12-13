@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
+import { canEditWorkspace } from "@/features/workspaces/workspaces.schemas";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -96,12 +98,30 @@ export async function saveGeneralSettingsAction(
   if (!isVCardThemeAllowed(parsed.data.vcardTheme, entitledTier)) {
     return {
       ok: false,
-      formError:
-        "This V-Card design is locked on the Basic plan. Choose an unlocked Basic theme.",
+      formError: `This V-Card design is locked on your current ${entitledTier.toUpperCase()} plan. Choose an unlocked theme.`,
     };
   }
 
   const now = new Date().toISOString();
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (wsCtx.workspaceId) {
+    if (!canEditWorkspace(wsCtx.role)) {
+      return {
+        ok: false,
+        formError:
+          "Only workspace owners and admins can change this workspace's card theme.",
+      };
+    }
+    await supabase.from("workspace_cards").upsert(
+      {
+        workspace_id: wsCtx.workspaceId,
+        vcard_theme: parsed.data.vcardTheme,
+        updated_at: now,
+      },
+      { onConflict: "workspace_id" }
+    );
+  }
+
   const { error } = await supabase.from("user_settings").upsert(
     {
       user_id: user.id,

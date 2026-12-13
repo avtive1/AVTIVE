@@ -4,7 +4,7 @@ import { AvtiveLogo } from "@/components/layout/AvtiveLogo";
 import { getPublicCardBySlug } from "@/features/cards/cards.queries";
 import { PublicCardClient } from "@/features/leads/components/PublicCardClient";
 import { normalizePublicLeadSource } from "@/features/leads/leads.types";
-import { getSiteUrl } from "@/lib/env";
+import { resolveRequestSiteUrl } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 
@@ -27,12 +27,8 @@ export default async function PublicDigitalCardPage({
     notFound();
   }
 
-  let profileUrl = `/p/${encodeURIComponent(card.usernameSlug)}`;
-  try {
-    profileUrl = `${getSiteUrl()}/p/${encodeURIComponent(card.usernameSlug)}`;
-  } catch {
-    // Keep relative URL when site URL env is unset
-  }
+  const siteUrl = await resolveRequestSiteUrl();
+  const profileUrl = `${siteUrl}/p/${encodeURIComponent(card.usernameSlug)}`;
 
   const hasExplicitShareSource = Boolean(query.src && query.src.trim());
   const source = normalizePublicLeadSource(query.src);

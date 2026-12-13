@@ -14,6 +14,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -45,6 +46,7 @@ export function RegisterForm() {
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
+  const [showRecoveryLinks, setShowRecoveryLinks] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const supabaseConfigured = isPublicSupabaseConfigured();
@@ -54,10 +56,12 @@ export function RegisterForm() {
     e.preventDefault();
     setFieldErrors({});
     setFormError("");
+    setShowRecoveryLinks(false);
 
+    const normalizedEmail = email.trim().toLowerCase();
     const clientCheck = registerSchema.safeParse({
       fullName,
-      email,
+      email: normalizedEmail,
       password,
       accountType,
     });
@@ -80,6 +84,7 @@ export function RegisterForm() {
       if (!result.ok) {
         setFieldErrors(result.fieldErrors ?? {});
         setFormError(result.formError);
+        setShowRecoveryLinks(Boolean(result.showRecoveryLinks));
         return;
       }
 
@@ -122,22 +127,37 @@ export function RegisterForm() {
         <SocialLoginButtons onError={setFormError} />
 
         {!supabaseConfigured ? (
-          <div
-            role="status"
-            className="w-full rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800"
-          >
+          <Alert variant="warning" className="w-full text-xs">
             Authentication backend is not configured in this environment. Form
             validation works locally; live sign-up requires Supabase keys.
-          </div>
+          </Alert>
         ) : null}
 
-        {formError && !fieldErrors.email && !fieldErrors.password && !fieldErrors.fullName ? (
-          <div
-            role="alert"
-            className="w-full rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-600"
-          >
-            {formError}
-          </div>
+        {formError &&
+        (showRecoveryLinks ||
+          (!fieldErrors.email && !fieldErrors.password && !fieldErrors.fullName)) ? (
+          <Alert variant="error" className="w-full text-xs">
+            <p className="font-medium leading-relaxed">{formError}</p>
+            {showRecoveryLinks ? (
+              <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                <Link
+                  href="/login"
+                  className="font-semibold text-[var(--avtive-primary)] underline underline-offset-4 hover:text-[var(--avtive-primary-hover)]"
+                >
+                  Log in
+                </Link>
+                <span aria-hidden="true" className="text-red-300">
+                  •
+                </span>
+                <Link
+                  href="/forgot-password"
+                  className="font-semibold text-[var(--avtive-primary)] underline underline-offset-4 hover:text-[var(--avtive-primary-hover)]"
+                >
+                  Forgot Password
+                </Link>
+              </div>
+            ) : null}
+          </Alert>
         ) : null}
 
         <form onSubmit={handleSubmit} noValidate className="flex w-full flex-col gap-4">
@@ -183,13 +203,14 @@ export function RegisterForm() {
                   setEmail(e.target.value);
                   setFieldErrors((prev) => ({ ...prev, email: "" }));
                   setFormError("");
+                  setShowRecoveryLinks(false);
                 }}
                 placeholder="Enter your email"
                 aria-invalid={Boolean(fieldErrors.email)}
                 className="h-10 rounded-lg border-gray-200 bg-white pl-9 text-sm"
               />
             </div>
-            {fieldErrors.email ? (
+            {fieldErrors.email && !showRecoveryLinks ? (
               <p className="text-xs font-medium text-red-500">{fieldErrors.email}</p>
             ) : null}
           </div>
@@ -209,6 +230,7 @@ export function RegisterForm() {
                 onChange={(e) => {
                   setPassword(e.target.value);
                   setFieldErrors((prev) => ({ ...prev, password: "" }));
+                  setFormError("");
                 }}
                 placeholder="Enter your password"
                 aria-invalid={Boolean(fieldErrors.password)}
@@ -286,15 +308,18 @@ export function RegisterForm() {
               </div>
             ) : null}
 
-            {fieldErrors.password && password.length === 0 ? (
-              <p className="text-xs font-medium text-red-500">{fieldErrors.password}</p>
+            {fieldErrors.password ? (
+              <p role="alert" className="text-xs font-medium text-red-500">
+                {fieldErrors.password}
+              </p>
             ) : null}
           </div>
 
           <Button
             type="submit"
-            disabled={loading}
-            className="mt-1 h-11 w-full rounded-lg bg-[#335CFF] text-sm font-semibold text-white hover:bg-[#294EE0]"
+            size="xl"
+            loading={loading}
+            className="mt-1 w-full rounded-lg"
           >
             {loading ? "Creating Account..." : "Register"}
           </Button>

@@ -25,6 +25,11 @@ const nextConfig: NextConfig = {
       "./node_modules/tesseract.js/**/*",
       "./node_modules/tesseract.js-core/**/*",
     ],
+    "/api/dashboard/card-scan": [
+      "./node_modules/@tesseract.js-data/eng/**/*",
+      "./node_modules/tesseract.js/**/*",
+      "./node_modules/tesseract.js-core/**/*",
+    ],
   },
   webpack(config) {
     const fileLoaderRule = config.module.rules.find(isSvgRule);

@@ -13,13 +13,18 @@ import {
   X,
 } from "lucide-react";
 import { AvtiveLogo } from "@/components/layout/AvtiveLogo";
+import { Avatar } from "@/components/ui/avatar";
 import { signOutUser } from "@/features/auth/auth.actions";
+import { WorkspaceSelectorDropdown } from "@/features/workspaces/components/WorkspaceSelectorDropdown";
+import type { WorkspaceSummary } from "@/features/workspaces/workspaces.types";
 
 type DashboardSidebarProps = {
   fullName: string;
   email: string;
   initial: string;
   workspaceName: string;
+  activeWorkspace?: WorkspaceSummary;
+  workspaces?: WorkspaceSummary[];
   avatarUrl?: string | null;
   activeNav?: "dashboard" | "my-card" | "settings";
   mobileOpen?: boolean;
@@ -34,6 +39,8 @@ export function DashboardSidebar({
   email,
   initial,
   workspaceName,
+  activeWorkspace,
+  workspaces,
   avatarUrl,
   activeNav = "dashboard",
   mobileOpen = false,
@@ -54,7 +61,7 @@ export function DashboardSidebar({
   };
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-white px-4 py-5">
+    <div className="flex min-h-full flex-col justify-between gap-6 bg-white px-4 py-5">
       <div className="space-y-5">
         <div className="flex items-center justify-between px-1">
           <AvtiveLogo href="/dashboard" />
@@ -70,15 +77,13 @@ export function DashboardSidebar({
           ) : null}
         </div>
 
-        <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-3 py-2.5 shadow-2xs">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#335CFF] text-xs font-semibold text-white">
-            {initial}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-800">
-            {workspaceName}
-          </span>
-          <ChevronRight className="size-4 shrink-0 text-gray-400" />
-        </div>
+        <WorkspaceSelectorDropdown
+          workspaceName={workspaceName}
+          initial={initial}
+          activeWorkspace={activeWorkspace}
+          workspaces={workspaces}
+          onNavigate={onCloseMobile}
+        />
 
         <div>
           <p className="mb-2 px-2.5 text-[11px] font-semibold tracking-wider text-gray-400 uppercase">
@@ -165,18 +170,13 @@ export function DashboardSidebar({
           </span>
         </Link>
         <div className="flex items-center gap-2.5 px-1">
-          {avatarUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={avatarUrl}
-              alt={fullName}
-              className="size-9 shrink-0 rounded-full border border-gray-200 object-cover"
-            />
-          ) : (
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-[#335CFF]">
-              {initial}
-            </span>
-          )}
+          <Avatar
+            src={avatarUrl}
+            alt={fullName}
+            fallback={initial}
+            variant="soft"
+            className="size-9 border border-[var(--avtive-border)]"
+          />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-gray-900">
               {fullName}
@@ -200,7 +200,7 @@ export function DashboardSidebar({
 
   return (
     <>
-      <aside className="hidden w-[248px] shrink-0 border-r border-gray-200 bg-white lg:block">
+      <aside className="hidden w-[248px] shrink-0 border-r border-gray-200 bg-white lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto">
         {sidebarContent}
       </aside>
 
@@ -212,7 +212,7 @@ export function DashboardSidebar({
             onClick={onCloseMobile}
             className="fixed inset-0 bg-slate-900/35 backdrop-blur-xs"
           />
-          <aside className="relative z-10 h-full w-[264px] max-w-[85vw] border-r border-gray-200 bg-white shadow-xl">
+          <aside className="relative z-10 h-dvh w-[264px] max-w-[85vw] overflow-y-auto border-r border-gray-200 bg-white shadow-xl">
             {sidebarContent}
           </aside>
         </div>

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getFullUserProfile } from "@/features/profile/profile.queries";
 import { getUserConnectionsAndMetrics } from "@/features/leads/leads.queries";
+import { getFullUserProfile } from "@/features/profile/profile.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { generateAvtiveAssistantReply } from "@/lib/providers/ai";
 import { createClient } from "@/lib/supabase/server";
@@ -14,22 +14,22 @@ const assistantRequestSchema = z.object({
     .string()
     .trim()
     .min(1, "Please enter a question for the Avtive assistant.")
-    .max(2000, "Message must be 2,000 characters or fewer."),
+    .max(4000, "Message must be 4,000 characters or fewer."),
   history: z
     .array(
       z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string().trim().min(1).max(2000),
+        content: z.string().trim().min(1).max(12000),
       })
     )
-    .max(12)
+    .max(16)
     .default([]),
 });
 
 /**
  * Authenticated Avtive AI Assistant endpoint (`POST /api/dashboard/assistant`).
- * Scopes user context strictly to the authenticated user's own records via RLS.
- * Returns honest 503 when no server AI provider credentials are configured.
+ * Supports general assistance and Avtive productivity grounded strictly in the
+ * authenticated user's own active workspace records via RLS.
  */
 export async function POST(request: NextRequest) {
   if (!isPublicSupabaseConfigured()) {
@@ -69,20 +69,81 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const [profile, connectionsBundle, remindersRes, notesRes] =
-    await Promise.all([
-      getFullUserProfile(),
-      getUserConnectionsAndMetrics(user.id),
-      supabase
+  const profile = await getFullUserProfile();
+  const scopedWorkspaceId =
+    profile.activeWorkspace && !profile.activeWorkspace.isPersonal
+      ? profile.activeWorkspace.id
+      : null;
+
+  const safeRecentReminders = async () => {
+    try {
+      const { data, count } = await supabase
         .from("reminders")
-        .select("id", { count: "exact", head: true })
+        .select("person_name, title, remind_at, reminder_type", {
+          count: "exact",
+        })
         .eq("user_id", user.id)
-        .eq("status", "scheduled"),
-      supabase
+        .eq("status", "scheduled")
+        .order("remind_at", { ascending: true })
+        .limit(5);
+      return {
+        count: count ?? data?.length ?? 0,
+        items: (data ?? []).map((r) => ({
+          personName: r.person_name,
+          title: r.title ?? "",
+          remindAt: r.remind_at,
+          type: r.reminder_type,
+        })),
+      };
+    } catch {
+      return { count: 0, items: [] };
+    }
+  };
+
+  const safeRecentNotes = async () => {
+    try {
+      const { data, count } = await supabase
         .from("meeting_notes")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", user.id),
-    ]);
+        .select("title, meeting_date, structured_notes", { count: "exact" })
+        .eq("user_id", user.id)
+        .order("meeting_date", { ascending: false })
+        .limit(5);
+      return {
+        count: count ?? data?.length ?? 0,
+        items: (data ?? []).map((n) => {
+          const sn =
+            n.structured_notes &&
+            typeof n.structured_notes === "object" &&
+            !Array.isArray(n.structured_notes)
+              ? (n.structured_notes as Record<string, unknown>)
+              : {};
+          const actionItems = Array.isArray(sn.actionItems)
+            ? sn.actionItems
+                .filter((a): a is string => typeof a === "string")
+                .slice(0, 5)
+            : [];
+          return {
+            title: n.title,
+            date: n.meeting_date,
+            summary: typeof sn.summary === "string" ? sn.summary.slice(0, 260) : "",
+            actionItems,
+          };
+        }),
+      };
+    } catch {
+      return { count: 0, items: [] };
+    }
+  };
+
+  const [connectionsBundle, remindersSummary, notesSummary] = await Promise.all([
+    getUserConnectionsAndMetrics(user.id, scopedWorkspaceId).catch(() => ({
+      connections: [],
+      metrics: { daily: 0, weekly: 0, monthly: 0 },
+      tablesReady: false,
+    })),
+    safeRecentReminders(),
+    safeRecentNotes(),
+  ]);
 
   const result = await generateAvtiveAssistantReply({
     message: parsed.data.message,
@@ -91,6 +152,16 @@ export async function POST(request: NextRequest) {
       name: profile.card.name,
       title: profile.card.title,
       organization: profile.card.organization,
+      about: profile.card.about ?? "",
+      location: profile.card.location ?? "",
+      workspaceName: profile.activeWorkspace?.name ?? profile.workspaceName,
+      workspaceRole: profile.activeWorkspace?.role ?? "owner",
+      workspacesCount: profile.workspaces?.length ?? 1,
+      cardTheme: profile.card.vcardTheme ?? "basic-classic",
+      isPublic: profile.card.isPublic ?? true,
+      socialLinksCount: profile.card.socialLinks?.length ?? 0,
+      skillsCount: profile.card.expertise?.skills?.length ?? 0,
+      servicesCount: profile.card.expertise?.services?.length ?? 0,
       profileCompletionPercent: profile.profileCompletionPercent,
       publicSlug: profile.card.usernameSlug,
       entitledTier: profile.entitledTier,
@@ -98,14 +169,16 @@ export async function POST(request: NextRequest) {
       pendingConnectionsCount: connectionsBundle.connections.filter(
         (c) => c.status === "pending"
       ).length,
-      upcomingRemindersCount: remindersRes.count ?? 0,
-      savedNotesCount: notesRes.count ?? 0,
+      upcomingRemindersCount: remindersSummary.count,
+      savedNotesCount: notesSummary.count,
       recentConnections: connectionsBundle.connections.slice(0, 5).map((c) => ({
         name: c.contactName,
         source: c.source,
         status: c.status,
         date: c.meetingAt,
       })),
+      recentNotes: notesSummary.items,
+      upcomingReminders: remindersSummary.items,
     },
   });
 

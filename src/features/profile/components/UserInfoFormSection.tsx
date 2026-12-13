@@ -1,7 +1,9 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { ImagePlus, Loader2, Trash2, Upload, User } from "lucide-react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
+import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -11,6 +13,7 @@ import { saveUserInfoAction } from "../profile.actions";
 import {
   MAX_PROFILE_MEDIA_BYTES,
   sanitizeSlugInput,
+  sanitizeSlugWhileTyping,
   type UserInfoInput,
 } from "../profile.schemas";
 
@@ -45,6 +48,11 @@ export function UserInfoFormSection({
 }: UserInfoFormSectionProps) {
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
+  const latestValuesRef = useRef<UserInfoFormValues>(values);
+
+  useEffect(() => {
+    latestValuesRef.current = values;
+  }, [values]);
 
   const [uploadingKind, setUploadingKind] = useState<"avatar" | "cover" | null>(
     null
@@ -81,10 +89,11 @@ export function UserInfoFormSection({
 
     // Immediate client preview via local object URL before upload completes
     const localPreviewUrl = URL.createObjectURL(file);
-    const previousUrl = kind === "avatar" ? values.avatarUrl : values.coverUrl;
+    const fieldKey = kind === "avatar" ? "avatarUrl" : "coverUrl";
+    const previousUrl = latestValuesRef.current[fieldKey];
     onChange({
-      ...values,
-      [kind === "avatar" ? "avatarUrl" : "coverUrl"]: localPreviewUrl,
+      ...latestValuesRef.current,
+      [fieldKey]: localPreviewUrl,
     });
 
     setUploadingKind(kind);
@@ -109,8 +118,8 @@ export function UserInfoFormSection({
 
       if (!response.ok || !json.ok || !json.url) {
         onChange({
-          ...values,
-          [kind === "avatar" ? "avatarUrl" : "coverUrl"]: previousUrl,
+          ...latestValuesRef.current,
+          [fieldKey]: previousUrl,
         });
         setFormError(json.error || "Image upload failed.");
         return;
@@ -128,8 +137,8 @@ export function UserInfoFormSection({
 
       setUploadedPaths((prev) => ({ ...prev, [kind]: json.path }));
       onChange({
-        ...values,
-        [kind === "avatar" ? "avatarUrl" : "coverUrl"]: json.url,
+        ...latestValuesRef.current,
+        [fieldKey]: json.url,
       });
       setStatusMessage(
         `${kind === "avatar" ? "Profile picture" : "Cover photo"} uploaded. Click Update to save to your card.`
@@ -137,8 +146,8 @@ export function UserInfoFormSection({
     } catch {
       URL.revokeObjectURL(localPreviewUrl);
       onChange({
-        ...values,
-        [kind === "avatar" ? "avatarUrl" : "coverUrl"]: previousUrl,
+        ...latestValuesRef.current,
+        [fieldKey]: previousUrl,
       });
       setFormError("Network error while uploading image.");
     } finally {
@@ -167,6 +176,16 @@ export function UserInfoFormSection({
   };
 
   const handleDiscard = () => {
+    for (const orphanPath of Object.values(uploadedPaths)) {
+      if (orphanPath) {
+        void fetch("/api/profile/media", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: orphanPath }),
+        });
+      }
+    }
+    setUploadedPaths({});
     onChange(savedValues);
     setFieldErrors({});
     setFormError("");
@@ -206,6 +225,8 @@ export function UserInfoFormSection({
       setUploadedPaths({});
       onSaved(finalSaved);
       setStatusMessage(result.message);
+    } catch {
+      setFormError("Network error while saving profile information. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -214,7 +235,7 @@ export function UserInfoFormSection({
   return (
     <form onSubmit={handleSubmit} className="space-y-6" noValidate>
       {/* Profile Picture Row (Page 12) */}
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-col items-start gap-3.5 min-[360px]:flex-row min-[360px]:items-center sm:gap-4">
         <input
           ref={avatarInputRef}
           type="file"
@@ -224,18 +245,14 @@ export function UserInfoFormSection({
           aria-label="Upload profile picture"
         />
 
-        {values.avatarUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={values.avatarUrl}
-            alt={values.name || "Profile preview"}
-            className="size-16 shrink-0 rounded-full border border-gray-200 object-cover"
-          />
-        ) : (
-          <div className="flex size-16 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-gray-100 text-gray-400">
-            <User className="size-7" />
-          </div>
-        )}
+        <Avatar
+          src={values.avatarUrl}
+          alt={values.name || "Profile preview"}
+          fallback={values.name || "A"}
+          size="xl"
+          variant="gradient"
+          className="border border-[var(--avtive-border)]"
+        />
 
         <div className="min-w-0 flex-1 space-y-2">
           <div>
@@ -298,7 +315,7 @@ export function UserInfoFormSection({
                 alt="Cover photo preview"
                 className="h-full w-full object-cover"
               />
-              <div className="absolute right-3 bottom-3 flex items-center gap-2">
+              <div className="absolute inset-x-2.5 bottom-2.5 flex flex-wrap justify-end gap-2">
                 <Button
                   type="button"
                   variant="outline"
@@ -465,8 +482,8 @@ export function UserInfoFormSection({
             >
               Public Profile URL Handle
             </Label>
-            <div className="flex items-center overflow-hidden rounded-lg border border-gray-200 bg-white">
-              <span className="border-r border-gray-200 bg-gray-50 px-3 py-2.5 text-xs text-gray-500">
+            <div className="flex min-w-0 items-center overflow-hidden rounded-lg border border-gray-200 bg-white">
+              <span className="shrink-0 border-r border-gray-200 bg-gray-50 px-3 py-2.5 text-xs text-gray-500">
                 /p/
               </span>
               <input
@@ -474,6 +491,12 @@ export function UserInfoFormSection({
                 type="text"
                 value={values.usernameSlug}
                 onChange={(e) =>
+                  onChange({
+                    ...values,
+                    usernameSlug: sanitizeSlugWhileTyping(e.target.value),
+                  })
+                }
+                onBlur={(e) =>
                   onChange({
                     ...values,
                     usernameSlug: sanitizeSlugInput(e.target.value),
@@ -490,12 +513,13 @@ export function UserInfoFormSection({
             ) : null}
           </div>
 
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-gray-700">
+          <label className="flex cursor-pointer items-start gap-2 text-xs leading-relaxed text-gray-700">
             <Checkbox
               checked={values.isPublic}
               onCheckedChange={(checked) =>
                 onChange({ ...values, isPublic: Boolean(checked) })
               }
+              className="mt-0.5 shrink-0"
             />
             <span>Make my digital business card publicly reachable at this link</span>
           </label>
@@ -503,37 +527,32 @@ export function UserInfoFormSection({
       </div>
 
       {formError ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700"
-        >
+        <Alert variant="error" className="text-xs">
           {formError}
-        </div>
+        </Alert>
       ) : null}
 
       {statusMessage ? (
-        <div
-          role="status"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-700"
-        >
+        <Alert variant="success" className="text-xs">
           {statusMessage}
-        </div>
+        </Alert>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 border-t border-gray-100 pt-5">
+      <div className="grid grid-cols-1 gap-3 border-t border-gray-100 pt-5 min-[360px]:grid-cols-2">
         <Button
           type="button"
           variant="outline"
+          size="xl"
           disabled={saving}
           onClick={handleDiscard}
-          className="h-11 rounded-xl border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50"
         >
           Cancel
         </Button>
         <Button
           type="submit"
-          disabled={saving || uploadingKind !== null}
-          className="h-11 rounded-xl bg-[#335CFF] text-sm font-medium text-white hover:bg-[#294EE0]"
+          size="xl"
+          loading={saving}
+          disabled={uploadingKind !== null}
         >
           {saving ? "Updating..." : "Update"}
         </Button>

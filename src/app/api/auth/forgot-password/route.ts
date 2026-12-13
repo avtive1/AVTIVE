@@ -41,7 +41,12 @@ export async function POST(request: NextRequest) {
   try {
     const supabase = await createClient();
     const normalizedEmail = parsed.data.email.toLowerCase();
-    const siteUrl = getSiteUrl();
+    let siteUrl: string;
+    try {
+      siteUrl = getSiteUrl();
+    } catch {
+      siteUrl = new URL(request.url).origin;
+    }
 
     const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
       redirectTo: `${siteUrl}/auth/callback?next=/update-password`,

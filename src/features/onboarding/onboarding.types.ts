@@ -97,6 +97,8 @@ export type ResumeUploadApiResponse =
         | "OCR_FAILED"
         | "ENCRYPTED_PDF"
         | "UNREADABLE_FILE"
+        | "NOT_A_RESUME"
+        | "AMBIGUOUS_RESUME"
         | "PARSE_FAILED";
       error: string;
       storage?: ResumeStorageStatus;

@@ -14,6 +14,7 @@ const ALLOWED_KINDS = new Set([
   "qr-logo",
   "virtual-background",
   "signature-banner",
+  "workspace-icon",
 ]);
 
 function sanitizeImageBaseName(name: string): string {
@@ -118,7 +119,7 @@ export async function POST(request: NextRequest) {
         ok: false,
         error:
           uploadError.message?.toLowerCase().includes("not found")
-            ? "The profile-media storage bucket has not been pushed yet. Apply Stage 2 migration 20261210083722_individual_media_storage.sql."
+            ? "Profile media storage is temporarily unavailable."
             : uploadError.message || "Failed to upload image to storage.",
       },
       { status: 502 }

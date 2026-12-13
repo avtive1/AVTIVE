@@ -69,11 +69,16 @@ export function PublicCardClient({
 
   const handleManualSync = async () => {
     setSyncing(true);
+    setSyncNotice(null);
     try {
       const res = await flushOfflineLeadQueue(card.usernameSlug);
       if (res.syncedIds.length > 0 || res.duplicateIds.length > 0) {
         setSyncNotice(
           `Synchronized ${res.syncedIds.length + res.duplicateIds.length} offline contact submission(s).`
+        );
+      } else if (res.failedIds.length > 0) {
+        setSyncNotice(
+          "Could not sync queued submissions yet. Please check your connection and retry."
         );
       }
     } finally {

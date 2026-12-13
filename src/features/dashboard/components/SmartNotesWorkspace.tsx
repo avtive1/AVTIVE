@@ -1,12 +1,16 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import {
+  CheckCircle2,
   FileText,
   FileUp,
   Info,
+  Link2,
   Loader2,
+  Mic,
   Pencil,
+  RefreshCw,
   Save,
   Sparkles,
   Trash2,
@@ -17,6 +21,11 @@ import type {
   AiProviderStatus,
   StructuredMeetingNotes,
 } from "@/lib/providers/ai";
+import type {
+  OtterConversationDetail,
+  OtterConversationListItem,
+  OtterProviderStatus,
+} from "@/lib/providers/otter";
 import {
   deleteMeetingNoteAction,
   saveMeetingNoteAction,
@@ -32,6 +41,7 @@ type SmartNotesWorkspaceProps = {
   initialNotes: MeetingNoteRecord[];
   connections: ConnectionRecord[];
   aiStatus: AiProviderStatus;
+  otterStatus: OtterProviderStatus;
   tablesReady: boolean;
   notifications: NotificationRecord[];
 };
@@ -55,6 +65,8 @@ function arrayToLines(items: string[]): string {
   return items.join("\n");
 }
 
+const subscribeHydration = () => () => {};
+
 function todayDateInput(): string {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -70,15 +82,38 @@ export function SmartNotesWorkspace({
   initialNotes,
   connections,
   aiStatus,
+  otterStatus,
   tablesReady,
   notifications,
 }: SmartNotesWorkspaceProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const otterFileInputRef = useRef<HTMLInputElement | null>(null);
   const [notes, setNotes] = useState<MeetingNoteRecord[]>(initialNotes);
   const [editingId, setEditingId] = useState<string | null>(null);
 
+  // Otter.ai panel state
+  const [otterRecordingUrl, setOtterRecordingUrl] = useState("");
+  const [otterConvId, setOtterConvId] = useState("");
+  const [otterList, setOtterList] = useState<OtterConversationListItem[]>([]);
+  const [otterBusy, setOtterBusy] = useState(false);
+  const [otterFeedback, setOtterFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
   const [title, setTitle] = useState("");
-  const [meetingDate, setMeetingDate] = useState(todayDateInput);
+  const [meetingDateInput, setMeetingDateInput] = useState<string | null>(null);
+  const isClient = useSyncExternalStore(
+    subscribeHydration,
+    () => true,
+    () => false
+  );
+  const defaultMeetingDate = useMemo(
+    () => (isClient ? todayDateInput() : ""),
+    [isClient]
+  );
+  const meetingDate = meetingDateInput ?? defaultMeetingDate;
+  const setMeetingDate = (value: string) => setMeetingDateInput(value);
   const [connectionId, setConnectionId] = useState<string>("");
   const [rawInput, setRawInput] = useState("");
 
@@ -96,6 +131,12 @@ export function SmartNotesWorkspace({
   } | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  const [prevInitialNotes, setPrevInitialNotes] = useState(initialNotes);
+  if (prevInitialNotes !== initialNotes) {
+    setPrevInitialNotes(initialNotes);
+    setNotes(initialNotes);
+  }
+
   const resetForm = () => {
     setEditingId(null);
     setTitle("");
@@ -110,7 +151,13 @@ export function SmartNotesWorkspace({
     setProviderUsed("manual");
   };
 
-  const handleUploadTextFile = async (file: File | null) => {
+  const handleUploadTextFile = async (file: File | null, isOtterExport = false) => {
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+    if (otterFileInputRef.current) {
+      otterFileInputRef.current.value = "";
+    }
     if (!file) return;
     if (file.size > 200_000) {
       setFeedback({
@@ -120,9 +167,173 @@ export function SmartNotesWorkspace({
       return;
     }
     const text = await file.text();
-    setRawInput(text.slice(0, 15000));
+    const cleaned = text.replace(/\r\n/g, "\n").trim();
+    if (!cleaned) {
+      setFeedback({
+        type: "error",
+        text: "The selected transcript file is empty.",
+      });
+      return;
+    }
+
+    setRawInput(cleaned.slice(0, 15000));
     if (!title.trim()) {
       setTitle(file.name.replace(/\.[^.]+$/, ""));
+    }
+    if (isOtterExport) {
+      setProviderUsed("otter_manual");
+      setOtterFeedback({
+        type: "success",
+        text: `Loaded Otter transcript "${file.name}" preserving speaker names and timestamps. Click "Generate Structured Notes with AI" or edit and save below.`,
+      });
+    }
+  };
+
+  const applyOtterConversationToEditor = (conv: OtterConversationDetail) => {
+    if (conv.title) setTitle(conv.title);
+    if (conv.createdAt) {
+      const parsedDate = new Date(conv.createdAt);
+      if (!Number.isNaN(parsedDate.getTime())) {
+        setMeetingDate(parsedDate.toISOString().slice(0, 10));
+      }
+    }
+    if (conv.transcriptText) {
+      setRawInput(conv.transcriptText.slice(0, 15000));
+    }
+    if (conv.summary) setSummary(conv.summary);
+    if (conv.insights.length > 0) setKeyPointsText(arrayToLines(conv.insights));
+    if (conv.actionItems.length > 0) {
+      setActionItemsText(arrayToLines(conv.actionItems));
+    }
+    setProviderUsed("otter");
+    setOtterFeedback({
+      type: "success",
+      text: `Imported "${conv.title}" from Otter.ai. Review, refine with AI if desired, and click Save Meeting Notes.`,
+    });
+  };
+
+  const handleOtterSubmitRecording = async () => {
+    setOtterFeedback(null);
+    if (!otterRecordingUrl.trim()) {
+      setOtterFeedback({
+        type: "error",
+        text: "Enter an accessible audio or video recording URL first.",
+      });
+      return;
+    }
+    setOtterBusy(true);
+    try {
+      const res = await fetch("/api/dashboard/smart-notes/otter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "submit_recording",
+          audioUrl: otterRecordingUrl.trim(),
+          title: title.trim() || undefined,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        conversationId?: string;
+        status?: string;
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.ok) {
+        setOtterFeedback({
+          type: "error",
+          text: json?.error || "Unable to submit recording to Otter.ai.",
+        });
+        return;
+      }
+      setOtterConvId(json.conversationId ?? "");
+      setOtterRecordingUrl("");
+      setOtterFeedback({
+        type: "success",
+        text: `Submitted to Otter.ai (Conversation ID: ${json.conversationId}, status: ${json.status}). Fetch it once transcription completes.`,
+      });
+    } catch {
+      setOtterFeedback({
+        type: "error",
+        text: "Network error contacting Otter.ai API.",
+      });
+    } finally {
+      setOtterBusy(false);
+    }
+  };
+
+  const handleOtterFetchConversation = async (idToFetch: string) => {
+    setOtterFeedback(null);
+    if (!idToFetch.trim()) {
+      setOtterFeedback({
+        type: "error",
+        text: "Enter an Otter conversation ID to import.",
+      });
+      return;
+    }
+    setOtterBusy(true);
+    try {
+      const res = await fetch("/api/dashboard/smart-notes/otter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "fetch_conversation",
+          conversationId: idToFetch.trim(),
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        conversation?: OtterConversationDetail;
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.conversation) {
+        setOtterFeedback({
+          type: "error",
+          text: json?.error || "Unable to fetch Otter conversation.",
+        });
+        return;
+      }
+      applyOtterConversationToEditor(json.conversation);
+    } catch {
+      setOtterFeedback({
+        type: "error",
+        text: "Network error contacting Otter.ai API.",
+      });
+    } finally {
+      setOtterBusy(false);
+    }
+  };
+
+  const handleOtterLoadList = async () => {
+    setOtterFeedback(null);
+    setOtterBusy(true);
+    try {
+      const res = await fetch("/api/dashboard/smart-notes/otter?list=1");
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        conversations?: OtterConversationListItem[];
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.conversations) {
+        setOtterFeedback({
+          type: "error",
+          text: json?.error || "Unable to list Otter conversations.",
+        });
+        return;
+      }
+      setOtterList(json.conversations);
+      if (json.conversations.length === 0) {
+        setOtterFeedback({
+          type: "success",
+          text: "No Otter conversations found for this Enterprise API key yet.",
+        });
+      }
+    } catch {
+      setOtterFeedback({
+        type: "error",
+        text: "Network error loading Otter conversations.",
+      });
+    } finally {
+      setOtterBusy(false);
     }
   };
 
@@ -198,44 +409,53 @@ export function SmartNotesWorkspace({
       followUpQuestions: linesToArray(followUpsText),
     };
 
+    const effectiveDate = meetingDate || todayDateInput();
+
     startTransition(async () => {
-      const result = await saveMeetingNoteAction({
-        id: editingId ?? undefined,
-        title: title.trim(),
-        meetingDate,
-        connectionId: connectionId || null,
-        rawInput: rawInput.trim(),
-        structuredNotes: structured,
-        providerUsed,
-      });
+      try {
+        const result = await saveMeetingNoteAction({
+          id: editingId ?? undefined,
+          title: title.trim(),
+          meetingDate: effectiveDate,
+          connectionId: connectionId || null,
+          rawInput: rawInput.trim(),
+          structuredNotes: structured,
+          providerUsed,
+        });
 
-      if (!result.ok) {
-        setFeedback({ type: "error", text: result.message });
-        return;
+        if (!result.ok) {
+          setFeedback({ type: "error", text: result.message });
+          return;
+        }
+
+        const selectedConn = connections.find((c) => c.id === connectionId);
+        const nowIso = new Date().toISOString();
+        const savedRecord: MeetingNoteRecord = {
+          id: result.id ?? editingId ?? `local-${Date.now()}`,
+          connectionId: connectionId || null,
+          connectionName: selectedConn?.contactName ?? null,
+          title: title.trim(),
+          meetingDate: new Date(effectiveDate).toISOString(),
+          rawInput: rawInput.trim(),
+          structuredNotes: structured,
+          providerUsed,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+
+        setNotes((prev) =>
+          editingId
+            ? prev.map((n) => (n.id === editingId ? savedRecord : n))
+            : [savedRecord, ...prev]
+        );
+        resetForm();
+        setFeedback({ type: "success", text: result.message });
+      } catch {
+        setFeedback({
+          type: "error",
+          text: "Could not save meeting notes. Please try again.",
+        });
       }
-
-      const selectedConn = connections.find((c) => c.id === connectionId);
-      const nowIso = new Date().toISOString();
-      const savedRecord: MeetingNoteRecord = {
-        id: result.id ?? editingId ?? `local-${Date.now()}`,
-        connectionId: connectionId || null,
-        connectionName: selectedConn?.contactName ?? null,
-        title: title.trim(),
-        meetingDate: new Date(meetingDate).toISOString(),
-        rawInput: rawInput.trim(),
-        structuredNotes: structured,
-        providerUsed,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      };
-
-      setNotes((prev) =>
-        editingId
-          ? prev.map((n) => (n.id === editingId ? savedRecord : n))
-          : [savedRecord, ...prev]
-      );
-      resetForm();
-      setFeedback({ type: "success", text: result.message });
     });
   };
 
@@ -256,11 +476,22 @@ export function SmartNotesWorkspace({
   };
 
   const handleDelete = (noteId: string) => {
+    setFeedback(null);
     startTransition(async () => {
-      const res = await deleteMeetingNoteAction(noteId);
-      if (res.ok) {
-        setNotes((prev) => prev.filter((n) => n.id !== noteId));
-        if (editingId === noteId) resetForm();
+      try {
+        const res = await deleteMeetingNoteAction(noteId);
+        if (res.ok) {
+          setNotes((prev) => prev.filter((n) => n.id !== noteId));
+          if (editingId === noteId) resetForm();
+          setFeedback({ type: "success", text: res.message });
+        } else {
+          setFeedback({ type: "error", text: res.message });
+        }
+      } catch {
+        setFeedback({
+          type: "error",
+          text: "Could not delete meeting note. Please try again.",
+        });
       }
     });
   };
@@ -282,9 +513,8 @@ export function SmartNotesWorkspace({
           role="status"
           className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
         >
-          Stage 5 SQL migration (
-          <code>20261210102522_individual_dashboard_integrations.sql</code>) is
-          awaiting remote push approval before meeting notes can save to Supabase.
+          Meeting notes database tables are not available in Supabase yet.
+          Saving notes will activate once database setup completes.
         </div>
       ) : null}
 
@@ -300,6 +530,170 @@ export function SmartNotesWorkspace({
           </p>
         </div>
       ) : null}
+
+      {/* Otter.ai Meeting Transcription Integration Panel (Phase 9) */}
+      <section className="mb-6 rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#335CFF]">
+              <Mic className="size-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold text-gray-900">
+                  Otter.ai Transcript Import
+                </h3>
+                {otterStatus.configured ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                    <CheckCircle2 className="size-3" />
+                    <span>Enterprise API Configured</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-600">
+                    <span>Direct API Unavailable</span>
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-xs text-gray-500">
+                {otterStatus.configured
+                  ? "Submit a recording URL or fetch a completed Otter conversation directly into Smart Notes."
+                  : "Direct Otter.ai Public API access requires an Otter Enterprise workspace with admin API credentials (OTTER_API_KEY / OTTER_WEBHOOK_SECRET). You can still upload an exported Otter .txt transcript or paste it directly below."}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={otterFileInputRef}
+              type="file"
+              accept=".txt,.md,text/plain,text/markdown"
+              className="hidden"
+              onChange={(e) =>
+                void handleUploadTextFile(e.target.files?.[0] ?? null, true)
+              }
+            />
+            <button
+              type="button"
+              onClick={() => otterFileInputRef.current?.click()}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            >
+              <FileUp className="size-3.5 text-[#335CFF]" />
+              <span>Upload Otter .txt</span>
+            </button>
+            {otterStatus.configured ? (
+              <button
+                type="button"
+                disabled={otterBusy}
+                onClick={() => void handleOtterLoadList()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue-200 bg-[#EEF2FF] px-3 text-xs font-medium text-[#335CFF] hover:bg-[#E0E7FF] disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`size-3.5 ${otterBusy ? "animate-spin" : ""}`}
+                />
+                <span>Load Recent Otter Meetings</span>
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {otterStatus.configured ? (
+          <div className="mt-4 grid grid-cols-1 gap-3 border-t border-gray-100 pt-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="otter-recording-url"
+                className="text-[11px] font-medium text-gray-700"
+              >
+                Submit Audio/Video Recording URL to Otter.ai
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="otter-recording-url"
+                  type="url"
+                  value={otterRecordingUrl}
+                  onChange={(e) => setOtterRecordingUrl(e.target.value)}
+                  placeholder="https://example.com/meeting-recording.mp3"
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-gray-200 px-3 text-xs text-gray-800 focus:border-[#335CFF] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={otterBusy}
+                  onClick={() => void handleOtterSubmitRecording()}
+                  className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-[#335CFF] px-3 text-xs font-medium text-white hover:bg-[#294EE0] disabled:opacity-60"
+                >
+                  <Link2 className="size-3.5" />
+                  <span>Transcribe</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="otter-conv-id"
+                className="text-[11px] font-medium text-gray-700"
+              >
+                Import Completed Otter Conversation by ID
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="otter-conv-id"
+                  type="text"
+                  value={otterConvId}
+                  onChange={(e) => setOtterConvId(e.target.value)}
+                  placeholder="Otter conversation ID"
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-gray-200 px-3 text-xs text-gray-800 focus:border-[#335CFF] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={otterBusy}
+                  onClick={() => void handleOtterFetchConversation(otterConvId)}
+                  className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-60"
+                >
+                  <span>Import</span>
+                </button>
+              </div>
+            </div>
+
+            {otterList.length > 0 ? (
+              <div className="space-y-1.5 md:col-span-2">
+                <p className="text-[11px] font-semibold text-gray-600">
+                  Recent Otter Conversations
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {otterList.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={otterBusy}
+                      onClick={() => void handleOtterFetchConversation(item.id)}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-gray-200 bg-[#F9FAFB] px-3 py-2 text-left text-xs hover:border-[#335CFF] hover:bg-blue-50/40"
+                    >
+                      <span className="truncate font-medium text-gray-900">
+                        {item.title}
+                      </span>
+                      <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] text-gray-500 capitalize">
+                        {item.status}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {otterFeedback ? (
+          <p
+            role="status"
+            className={`mt-3 rounded-lg border px-3 py-2 text-xs ${
+              otterFeedback.type === "success"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : "border-red-200 bg-red-50 text-red-700"
+            }`}
+          >
+            {otterFeedback.text}
+          </p>
+        ) : null}
+      </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Editor & AI Structuring Panel */}
@@ -592,6 +986,7 @@ export function SmartNotesWorkspace({
                           month: "short",
                           day: "numeric",
                           year: "numeric",
+                          timeZone: "UTC",
                         })}
                         {note.connectionName ? ` · ${note.connectionName}` : ""}
                       </p>

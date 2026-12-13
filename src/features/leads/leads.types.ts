@@ -80,19 +80,19 @@ export type ConnectionRecord = {
 export type ScheduledJobSummary = {
   id: string;
   jobType:
-    | "follow_up_email"
-    | "follow_up_message"
-    | "personal_reminder"
-    | "pending_connection_reminder";
+  | "follow_up_email"
+  | "follow_up_message"
+  | "personal_reminder"
+  | "pending_connection_reminder";
   connectionId: string | null;
   scheduledFor: string;
   status:
-    | "pending"
-    | "processing"
-    | "sent"
-    | "cancelled"
-    | "failed"
-    | "provider_unconfigured";
+  | "pending"
+  | "processing"
+  | "sent"
+  | "cancelled"
+  | "failed"
+  | "provider_unconfigured";
   lastError: string | null;
   recipientLabel: string;
 };
@@ -118,13 +118,15 @@ export const FOLLOW_UP_PLATFORMS: {
   label: string;
   defaultCta: string;
 }[] = [
-  { id: "whatsapp", label: "WhatsApp", defaultCta: "WhatsApp/Call" },
-  { id: "sms", label: "SMS", defaultCta: "Send SMS" },
-  { id: "linkedin", label: "LinkedIn", defaultCta: "Message on LinkedIn" },
-];
+    { id: "whatsapp", label: "WhatsApp", defaultCta: "WhatsApp/Call" },
+    { id: "sms", label: "SMS", defaultCta: "Send SMS" },
+    { id: "linkedin", label: "LinkedIn", defaultCta: "Message on LinkedIn" },
+  ];
 
 export const FOLLOW_UP_CTA_OPTIONS = [
   "WhatsApp/Call",
+  "Send SMS",
+  "Message on LinkedIn",
   "Send Message",
   "Schedule Meeting",
   "View Digital Card",
@@ -233,7 +235,7 @@ export function renderFollowUpTemplate(
   return template
     .replaceAll("{{owner_name}}", variables.ownerName || "Avtive Member")
     .replaceAll("{{lead_name}}", variables.leadName || "New Connection")
-    .replaceAll("{{lead_email}}", variables.leadEmail || "visitor@example.com")
+    .replaceAll("{{lead_email}}", variables.leadEmail || "")
     .replaceAll("{{owner_title}}", variables.ownerTitle || "")
     .replaceAll("{{profile_url}}", variables.profileUrl || "");
 }
@@ -273,9 +275,9 @@ export function parseLeadCaptureFields(raw: unknown): LeadCaptureField[] {
       typeof record.key === "string" && record.key.trim()
         ? record.key.trim()
         : label
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "_")
-            .replace(/^_+|_+$/g, "");
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "_")
+          .replace(/^_+|_+$/g, "");
     const key = rawKey || `field_${index + 1}`;
     if (seenKeys.has(key)) return;
     seenKeys.add(key);
@@ -283,9 +285,9 @@ export function parseLeadCaptureFields(raw: unknown): LeadCaptureField[] {
     const rawType = typeof record.type === "string" ? record.type : "text";
     const type: LeadCaptureFieldType =
       rawType === "email" ||
-      rawType === "phone" ||
-      rawType === "url" ||
-      rawType === "textarea"
+        rawType === "phone" ||
+        rawType === "url" ||
+        rawType === "textarea"
         ? rawType
         : "text";
 
@@ -302,7 +304,11 @@ export function parseLeadCaptureFields(raw: unknown): LeadCaptureField[] {
           ? record.placeholder.trim().slice(0, 120)
           : `Enter ${label.toLowerCase()}`,
       enabled:
-        typeof record.enabled === "boolean" ? record.enabled : true,
+        key === "full_name"
+          ? true
+          : typeof record.enabled === "boolean"
+            ? record.enabled
+            : true,
       required:
         key === "full_name"
           ? true

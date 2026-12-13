@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
 import { ChevronDown, Clock, Info, Plus, X } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import {
   cancelScheduledJobAction,
@@ -54,7 +55,9 @@ const JOB_STATUS_STYLES: Record<string, { label: string; className: string }> = 
   },
 };
 
-function formatScheduledTime(iso: string): string {
+const subscribeHydration = () => () => {};
+
+function formatScheduledTime(iso: string, useLocalTime: boolean): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleString("en-US", {
@@ -62,6 +65,7 @@ function formatScheduledTime(iso: string): string {
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    ...(useLocalTime ? {} : { timeZone: "UTC" }),
   });
 }
 
@@ -98,7 +102,31 @@ export function FollowUpEmailSection({
     type: "success" | "error";
     text: string;
   } | null>(null);
+  const mounted = useSyncExternalStore(
+    subscribeHydration,
+    () => true,
+    () => false
+  );
   const [isPending, startTransition] = useTransition();
+
+  const [prevInitialConfig, setPrevInitialConfig] = useState(initialConfig);
+  if (prevInitialConfig !== initialConfig) {
+    setPrevInitialConfig(initialConfig);
+    setSaved(initialConfig);
+    setEnabled(initialConfig.emailEnabled);
+    setEmailTo(initialConfig.emailTo);
+    setEmailCc(initialConfig.emailCc);
+    setSubject(initialConfig.emailSubject);
+    setBody(initialConfig.emailBody);
+    setDelayMinutes(initialConfig.emailDelayMinutes);
+    setExtraFields(initialConfig.emailExtraFields);
+  }
+
+  const [prevInitialJobs, setPrevInitialJobs] = useState(initialJobs);
+  if (prevInitialJobs !== initialJobs) {
+    setPrevInitialJobs(initialJobs);
+    setJobs(initialJobs.filter((job) => job.jobType === "follow_up_email"));
+  }
 
   const { hours, minutes } = splitDelayMinutes(delayMinutes);
 
@@ -137,19 +165,8 @@ export function FollowUpEmailSection({
   const handleSave = () => {
     setFeedback(null);
     startTransition(async () => {
-      const result = await saveFollowUpEmailAction({
-        emailEnabled: enabled,
-        emailTo: emailTo.trim(),
-        emailCc: emailCc.trim(),
-        emailSubject: subject.trim(),
-        emailBody: body,
-        emailDelayMinutes: delayMinutes,
-        emailExtraFields: extraFields,
-      });
-
-      if (result.ok) {
-        setSaved((prev) => ({
-          ...prev,
+      try {
+        const result = await saveFollowUpEmailAction({
           emailEnabled: enabled,
           emailTo: emailTo.trim(),
           emailCc: emailCc.trim(),
@@ -157,23 +174,52 @@ export function FollowUpEmailSection({
           emailBody: body,
           emailDelayMinutes: delayMinutes,
           emailExtraFields: extraFields,
-        }));
-        setFeedback({ type: "success", text: result.message });
-      } else {
-        setFeedback({ type: "error", text: result.message });
+        });
+
+        if (result.ok) {
+          setSaved((prev) => ({
+            ...prev,
+            emailEnabled: enabled,
+            emailTo: emailTo.trim(),
+            emailCc: emailCc.trim(),
+            emailSubject: subject.trim(),
+            emailBody: body,
+            emailDelayMinutes: delayMinutes,
+            emailExtraFields: extraFields,
+          }));
+          setFeedback({ type: "success", text: result.message });
+        } else {
+          setFeedback({ type: "error", text: result.message });
+        }
+      } catch {
+        setFeedback({
+          type: "error",
+          text: "Could not save follow-up email settings. Please try again.",
+        });
       }
     });
   };
 
   const handleCancelJob = (jobId: string) => {
+    setFeedback(null);
     startTransition(async () => {
-      const result = await cancelScheduledJobAction(jobId);
-      if (result.ok) {
-        setJobs((prev) =>
-          prev.map((job) =>
-            job.id === jobId ? { ...job, status: "cancelled" } : job
-          )
-        );
+      try {
+        const result = await cancelScheduledJobAction(jobId);
+        if (result.ok) {
+          setJobs((prev) =>
+            prev.map((job) =>
+              job.id === jobId ? { ...job, status: "cancelled" } : job
+            )
+          );
+          setFeedback({ type: "success", text: result.message });
+        } else {
+          setFeedback({ type: "error", text: result.message });
+        }
+      } catch {
+        setFeedback({
+          type: "error",
+          text: "Could not cancel scheduled follow-up. Please try again.",
+        });
       }
     });
   };
@@ -265,7 +311,7 @@ export function FollowUpEmailSection({
                         <span className="truncate">{job.recipientLabel}</span>
                       </div>
                       <span className="shrink-0 font-medium text-emerald-800">
-                        {formatScheduledTime(job.scheduledFor)}
+                        {formatScheduledTime(job.scheduledFor, mounted)}
                       </span>
                     </div>
                     <div className="mt-1.5 flex items-center justify-between gap-2">
@@ -309,22 +355,12 @@ export function FollowUpEmailSection({
     >
       <div className="space-y-5">
         <div className="flex items-start gap-3 border-b border-gray-100 pb-4">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={enabled}
+          <Switch
+            checked={enabled}
+            onCheckedChange={setEnabled}
             aria-label="Enable Follow Up Email"
-            onClick={() => setEnabled((prev) => !prev)}
-            className={`mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
-              enabled ? "bg-[#335CFF]" : "bg-gray-300"
-            }`}
-          >
-            <span
-              className={`size-4 rounded-full bg-white shadow-xs transition-transform ${
-                enabled ? "translate-x-4" : "translate-x-0"
-              }`}
-            />
-          </button>
+            className="mt-0.5"
+          />
           <div>
             <h1 className="text-sm font-semibold text-gray-900">
               Follow Up Email

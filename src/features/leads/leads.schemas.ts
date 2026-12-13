@@ -66,6 +66,15 @@ export const leadCaptureConfigSchema = z
         message: "Keep at least one form field enabled.",
       });
     }
+
+    const fullNameField = val.fields.find((field) => field.key === "full_name");
+    if (fullNameField && !fullNameField.enabled) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["fields"],
+        message: "Full Name must stay enabled so captured leads include a contact name.",
+      });
+    }
   });
 
 export const followUpMessageSchema = z.object({
@@ -171,7 +180,7 @@ export const publicLeadSubmitSchema = z.object({
     .or(z.literal("")),
   location: z.string().trim().max(120).optional().or(z.literal("")),
   customFields: z
-    .record(z.string().trim().min(1).max(50), z.string().trim().max(300))
+    .record(z.string().trim().min(1).max(60), z.string().trim().max(300))
     .default({})
     .refine((record) => Object.keys(record).length <= 12, {
       message: "Too many custom fields supplied.",
@@ -193,6 +202,13 @@ export const connectionStatusUpdateSchema = z.object({
   connectionId: z.string().uuid("Invalid connection ID."),
   status: z.enum(["pending", "accepted", "rejected"]),
 });
+
+export const schedulePendingReminderSchema = z.object({
+  connectionId: z.string().uuid("Invalid connection ID."),
+  delayMinutes: z.number().int().min(5).max(10080).optional(),
+});
+
+export const cancelScheduledJobSchema = z.string().uuid("Invalid scheduled job ID.");
 
 export type LeadCaptureConfigInput = z.infer<typeof leadCaptureConfigSchema>;
 export type FollowUpMessageInput = z.infer<typeof followUpMessageSchema>;

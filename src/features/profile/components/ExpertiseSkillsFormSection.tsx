@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { Plus, Trash2, X } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -128,8 +129,13 @@ export function ExpertiseSkillsFormSection({
         return;
       }
 
-      onSaved({ ...values, portfolioLinks: cleanedPortfolios });
+      onSaved({
+        ...values,
+        portfolioLinks: result.data?.portfolioLinks ?? cleanedPortfolios,
+      });
       setStatusMessage(result.message);
+    } catch {
+      setFormError("Network error while saving expertise and skills. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -161,13 +167,13 @@ export function ExpertiseSkillsFormSection({
             onChange={(e) => setServiceDraft(e.target.value)}
             onKeyDown={(e) => handleChipKeyDown(e, addService)}
             placeholder="Add Services (press Enter)"
-            className="h-11 flex-1 rounded-xl border-gray-200 bg-white text-sm"
+            className="h-11 min-w-0 flex-1 rounded-xl border-gray-200 bg-white text-sm"
           />
           <Button
             type="button"
             variant="outline"
             onClick={addService}
-            className="h-11 rounded-xl border-gray-200 px-3.5 text-xs font-medium"
+            className="h-11 shrink-0 rounded-xl border-gray-200 px-3.5 text-xs font-medium"
           >
             Add
           </Button>
@@ -178,9 +184,9 @@ export function ExpertiseSkillsFormSection({
             {values.services.map((service) => (
               <span
                 key={service}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700"
+                className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium break-words text-gray-700"
               >
-                <span>{service}</span>
+                <span className="break-all sm:break-words">{service}</span>
                 <button
                   type="button"
                   aria-label={`Remove service ${service}`}
@@ -207,28 +213,52 @@ export function ExpertiseSkillsFormSection({
         </Label>
 
         {values.portfolioLinks.map((row) => (
-          <div key={row.id} className="flex items-center gap-2">
-            <select
-              aria-label="Portfolio platform"
-              value={row.platform}
-              onChange={(e) =>
-                onChange({
-                  ...values,
-                  portfolioLinks: values.portfolioLinks.map((item) =>
-                    item.id === row.id
-                      ? { ...item, platform: e.target.value }
-                      : item
-                  ),
-                })
-              }
-              className="h-11 rounded-xl border border-gray-200 bg-[#F9FAFB] px-2.5 text-xs font-medium text-gray-700 outline-none focus:border-[#335CFF]"
-            >
-              {PORTFOLIO_PLATFORMS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+          <div
+            key={row.id}
+            className="flex flex-col gap-2 rounded-xl border border-gray-100 bg-gray-50/50 p-2.5 sm:flex-row sm:items-center sm:border-0 sm:bg-transparent sm:p-0"
+          >
+            <div className="flex items-center gap-2 sm:contents">
+              <select
+                aria-label="Portfolio platform"
+                value={row.platform}
+                onChange={(e) =>
+                  onChange({
+                    ...values,
+                    portfolioLinks: values.portfolioLinks.map((item) =>
+                      item.id === row.id
+                        ? { ...item, platform: e.target.value }
+                        : item
+                    ),
+                  })
+                }
+                className="h-10 min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 outline-none focus:border-[#335CFF] sm:h-11 sm:w-auto sm:flex-none sm:bg-[#F9FAFB]"
+              >
+                {PORTFOLIO_PLATFORMS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+                {row.platform &&
+                !PORTFOLIO_PLATFORMS.some((p) => p.id === row.platform) ? (
+                  <option value={row.platform}>{row.platform}</option>
+                ) : null}
+              </select>
+              <button
+                type="button"
+                aria-label={`Remove portfolio link ${row.username || row.platform}`}
+                onClick={() =>
+                  onChange({
+                    ...values,
+                    portfolioLinks: values.portfolioLinks.filter(
+                      (item) => item.id !== row.id
+                    ),
+                  })
+                }
+                className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-400 hover:border-red-200 hover:text-red-600 sm:order-3"
+              >
+                <Trash2 className="size-4" />
+              </button>
+            </div>
             <Input
               aria-label="Portfolio link URL"
               value={row.username}
@@ -243,32 +273,18 @@ export function ExpertiseSkillsFormSection({
                 })
               }
               placeholder="https://behance.net/your-portfolio"
-              className="h-11 flex-1 rounded-xl border-gray-200 bg-white text-sm"
+              className="h-11 min-w-0 flex-1 rounded-xl border-gray-200 bg-white text-sm sm:order-2"
             />
-            <button
-              type="button"
-              aria-label={`Remove portfolio link ${row.username || row.platform}`}
-              onClick={() =>
-                onChange({
-                  ...values,
-                  portfolioLinks: values.portfolioLinks.filter(
-                    (item) => item.id !== row.id
-                  ),
-                })
-              }
-              className="inline-flex size-10 items-center justify-center rounded-xl border border-gray-200 text-gray-400 hover:border-red-200 hover:text-red-600"
-            >
-              <Trash2 className="size-4" />
-            </button>
           </div>
         ))}
 
         {values.portfolioLinks.length < 10 ? (
           <Button
             type="button"
-            variant="outline"
+            variant="soft"
+            size="md"
             onClick={addPortfolioRow}
-            className="h-10 w-full gap-1.5 rounded-xl border-blue-100 bg-[#EEF2FF] text-xs font-semibold text-[#335CFF] hover:bg-[#E0E7FF]"
+            className="w-full text-xs font-semibold"
           >
             <Plus className="size-4" />
             <span>Add Additional Link</span>
@@ -320,13 +336,13 @@ export function ExpertiseSkillsFormSection({
             onChange={(e) => setSkillDraft(e.target.value)}
             onKeyDown={(e) => handleChipKeyDown(e, addSkill)}
             placeholder="Add Skills (press Enter)"
-            className="h-11 flex-1 rounded-xl border-gray-200 bg-white text-sm"
+            className="h-11 min-w-0 flex-1 rounded-xl border-gray-200 bg-white text-sm"
           />
           <Button
             type="button"
             variant="outline"
             onClick={addSkill}
-            className="h-11 rounded-xl border-gray-200 px-3.5 text-xs font-medium"
+            className="h-11 shrink-0 rounded-xl border-gray-200 px-3.5 text-xs font-medium"
           >
             Add
           </Button>
@@ -337,9 +353,9 @@ export function ExpertiseSkillsFormSection({
             {values.skills.map((skill) => (
               <span
                 key={skill.id}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700"
+                className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium break-words text-gray-700"
               >
-                <span>{skill.name}</span>
+                <span className="break-all sm:break-words">{skill.name}</span>
                 <button
                   type="button"
                   aria-label={`Remove skill ${skill.name}`}
@@ -360,37 +376,31 @@ export function ExpertiseSkillsFormSection({
       </div>
 
       {formError ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700"
-        >
+        <Alert variant="error" className="text-xs">
           {formError}
-        </div>
+        </Alert>
       ) : null}
 
       {statusMessage ? (
-        <div
-          role="status"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-700"
-        >
+        <Alert variant="success" className="text-xs">
           {statusMessage}
-        </div>
+        </Alert>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 border-t border-gray-100 pt-5">
+      <div className="grid grid-cols-1 gap-3 border-t border-gray-100 pt-5 min-[360px]:grid-cols-2">
         <Button
           type="button"
           variant="outline"
+          size="xl"
           disabled={saving}
           onClick={handleDiscard}
-          className="h-11 rounded-xl border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50"
         >
           Cancel
         </Button>
         <Button
           type="submit"
-          disabled={saving}
-          className="h-11 rounded-xl bg-[#335CFF] text-sm font-medium text-white hover:bg-[#294EE0]"
+          size="xl"
+          loading={saving}
         >
           {saving ? "Updating..." : "Update"}
         </Button>

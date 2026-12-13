@@ -8,6 +8,9 @@ import {
   Lock,
   Unlink,
 } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import { disconnectLinkedAccountAction } from "../integrations.actions";
 import type {
@@ -22,7 +25,7 @@ type LinkedAccountsWorkspaceProps = {
   initialAccounts: LinkedAccountDisplay[];
   tablesReady: boolean;
   notifications: NotificationRecord[];
-  statusBanner?: string | null;
+  statusBanner?: { type: "success" | "error"; text: string } | null;
 };
 
 /**
@@ -42,40 +45,53 @@ export function LinkedAccountsWorkspace({
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
-  } | null>(
-    statusBanner
-      ? {
-          type: statusBanner.toLowerCase().includes("connected")
-            ? "success"
-            : "error",
-          text: statusBanner,
-        }
-      : null
-  );
+  } | null>(statusBanner ?? null);
   const [isPending, startTransition] = useTransition();
+
+  const [prevInitialAccounts, setPrevInitialAccounts] =
+    useState(initialAccounts);
+  if (prevInitialAccounts !== initialAccounts) {
+    setPrevInitialAccounts(initialAccounts);
+    setAccounts(initialAccounts);
+  }
+
+  const [prevStatusBanner, setPrevStatusBanner] = useState(statusBanner);
+  if (prevStatusBanner !== statusBanner) {
+    setPrevStatusBanner(statusBanner);
+    if (statusBanner) {
+      setFeedback(statusBanner);
+    }
+  }
 
   const handleDisconnect = (provider: LinkedPlatformId) => {
     setFeedback(null);
     startTransition(async () => {
-      const result = await disconnectLinkedAccountAction(provider);
-      if (result.ok) {
-        setAccounts((prev) =>
-          prev.map((acc) =>
-            acc.provider === provider
-              ? {
-                  ...acc,
-                  connected: false,
-                  verifiedSource: null,
-                  accountHandle: null,
-                  connectedAt: null,
-                  canDisconnect: false,
-                }
-              : acc
-          )
-        );
-        setFeedback({ type: "success", text: result.message });
-      } else {
-        setFeedback({ type: "error", text: result.message });
+      try {
+        const result = await disconnectLinkedAccountAction(provider);
+        if (result.ok) {
+          setAccounts((prev) =>
+            prev.map((acc) =>
+              acc.provider === provider
+                ? {
+                    ...acc,
+                    connected: false,
+                    verifiedSource: null,
+                    accountHandle: null,
+                    connectedAt: null,
+                    canDisconnect: false,
+                  }
+                : acc
+            )
+          );
+          setFeedback({ type: "success", text: result.message });
+        } else {
+          setFeedback({ type: "error", text: result.message });
+        }
+      } catch {
+        setFeedback({
+          type: "error",
+          text: "Could not disconnect account right now. Please try again.",
+        });
       }
     });
   };
@@ -89,29 +105,20 @@ export function LinkedAccountsWorkspace({
       badge={`${accounts.filter((a) => a.connected).length} Verified`}
     >
       {!tablesReady ? (
-        <div
-          role="status"
-          className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
-        >
-          Stage 5 SQL migration (
-          <code>20261210102522_individual_dashboard_integrations.sql</code>) is
-          awaiting remote push approval for external OAuth token storage.
-          Supabase Auth identities (such as Google) already reflect live
+        <Alert variant="warning" className="mb-5 text-xs">
+          External OAuth linked account tables are not available in Supabase
+          yet. Supabase Auth identities (such as Google) already reflect live
           verified status below.
-        </div>
+        </Alert>
       ) : null}
 
       {feedback ? (
-        <div
-          role="status"
-          className={`mb-5 rounded-xl border px-4 py-3 text-xs ${
-            feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-amber-200 bg-amber-50 text-amber-900"
-          }`}
+        <Alert
+          variant={feedback.type === "success" ? "success" : "warning"}
+          className="mb-5 text-xs"
         >
           {feedback.text}
-        </div>
+        </Alert>
       ) : null}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -139,14 +146,14 @@ export function LinkedAccountsWorkspace({
                 </div>
 
                 {account.connected ? (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  <Badge variant="success" size="sm">
                     <CheckCircle2 className="size-3" />
                     <span>Connected</span>
-                  </span>
+                  </Badge>
                 ) : (
-                  <span className="inline-flex shrink-0 items-center rounded-full border border-gray-200 bg-gray-50 px-2.5 py-0.5 text-[11px] font-medium text-gray-500">
+                  <Badge variant="default" size="sm">
                     Not connected
-                  </span>
+                  </Badge>
                 )}
               </div>
 
@@ -162,26 +169,29 @@ export function LinkedAccountsWorkspace({
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3.5">
               {account.connected ? (
                 <>
-                  <a
-                    href={account.profileUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#335CFF] px-3.5 text-xs font-medium text-white hover:bg-[#294EE0]"
-                  >
-                    <span>Open {account.label}</span>
-                    <ExternalLink className="size-3.5" />
-                  </a>
+                  <Button asChild size="lg" className="text-xs">
+                    <a
+                      href={account.profileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span>Open {account.label}</span>
+                      <ExternalLink className="size-3.5" />
+                    </a>
+                  </Button>
 
                   {account.canDisconnect ? (
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="lg"
                       disabled={isPending}
                       onClick={() => handleDisconnect(account.provider)}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                      className="text-xs hover:bg-red-50 hover:text-red-700"
                     >
                       <Unlink className="size-3.5" />
                       <span>Disconnect</span>
-                    </button>
+                    </Button>
                   ) : (
                     <span className="text-[11px] text-gray-400">
                       Primary sign-in identity
@@ -189,20 +199,21 @@ export function LinkedAccountsWorkspace({
                   )}
                 </>
               ) : account.oauthConfigured ? (
-                <a
-                  href={`/api/linked-accounts/${account.provider}/connect`}
-                  className="inline-flex h-9 items-center justify-center rounded-lg bg-[#335CFF] px-4 text-xs font-medium text-white hover:bg-[#294EE0]"
-                >
-                  Connect {account.label}
-                </a>
+                <Button asChild size="lg" className="px-4 text-xs">
+                  <a href={`/api/linked-accounts/${account.provider}/connect`}>
+                    Connect {account.label}
+                  </a>
+                </Button>
               ) : (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="lg"
                   disabled
-                  className="inline-flex h-9 cursor-not-allowed items-center justify-center rounded-lg border border-gray-200 bg-gray-50 px-4 text-xs font-medium text-gray-400"
+                  className="px-4 text-xs"
                 >
                   OAuth Not Configured
-                </button>
+                </Button>
               )}
             </div>
           </article>

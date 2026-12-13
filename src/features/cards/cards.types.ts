@@ -184,17 +184,27 @@ function escapeVCardText(value: string): string {
     .trim();
 }
 
+function stripVCardControlChars(value: string): string {
+  return value.replace(/[\r\n\0]+/g, "").trim();
+}
+
 /**
- * Generates an RFC-compatible vCard 3.0 payload for real Save Contact downloads.
+ * Generates an RFC 2426-compatible vCard 3.0 payload for real Save Contact downloads.
  */
 export function generateVCardString(
   card: CardPreviewData,
   profileUrl?: string
 ): string {
+  const fullName = (card.name || "Avtive Contact").trim();
+  const nameParts = fullName.split(/\s+/).filter(Boolean);
+  const firstName = nameParts[0] ?? fullName;
+  const lastName = nameParts.length > 1 ? nameParts.slice(1).join(" ") : "";
+
   const lines: string[] = [
     "BEGIN:VCARD",
     "VERSION:3.0",
-    `FN:${escapeVCardText(card.name || "Avtive Contact")}`,
+    `N:${escapeVCardText(lastName)};${escapeVCardText(firstName)};;;`,
+    `FN:${escapeVCardText(fullName)}`,
   ];
 
   if (card.title.trim()) {
@@ -203,31 +213,41 @@ export function generateVCardString(
   if (card.organization.trim()) {
     lines.push(`ORG:${escapeVCardText(card.organization)}`);
   }
-  if (card.contact.email.trim()) {
-    lines.push(`EMAIL;TYPE=INTERNET,WORK:${card.contact.email.trim()}`);
+  const primaryEmail = stripVCardControlChars(card.contact.email);
+  if (primaryEmail) {
+    lines.push(`EMAIL;TYPE=INTERNET,WORK:${primaryEmail}`);
   }
   for (const extra of card.contact.additionalEmails) {
-    if (extra.value.trim()) {
-      lines.push(`EMAIL;TYPE=INTERNET:${extra.value.trim()}`);
+    const cleanEmail = stripVCardControlChars(extra.value);
+    if (cleanEmail) {
+      lines.push(`EMAIL;TYPE=INTERNET:${cleanEmail}`);
     }
   }
-  if (card.contact.phone.trim()) {
-    const combined = `${card.contact.countryCode.trim()} ${card.contact.phone.trim()}`.trim();
+  const primaryPhone = stripVCardControlChars(card.contact.phone);
+  if (primaryPhone) {
+    const combined = stripVCardControlChars(
+      `${card.contact.countryCode} ${primaryPhone}`
+    );
     lines.push(`TEL;TYPE=CELL,VOICE:${combined}`);
   }
   for (const extra of card.contact.additionalPhones) {
-    if (extra.value.trim()) {
-      const combined = `${extra.countryCode.trim()} ${extra.value.trim()}`.trim();
+    const cleanPhone = stripVCardControlChars(extra.value);
+    if (cleanPhone) {
+      const combined = stripVCardControlChars(
+        `${extra.countryCode} ${cleanPhone}`
+      );
       lines.push(`TEL;TYPE=VOICE:${combined}`);
     }
   }
   if (card.contact.address.trim()) {
     lines.push(`ADR;TYPE=WORK:;;${escapeVCardText(card.contact.address)};;;;`);
   }
-  if (card.contact.website.trim()) {
-    lines.push(`URL:${card.contact.website.trim()}`);
-  } else if (profileUrl) {
-    lines.push(`URL:${profileUrl}`);
+  const cleanWebsite = stripVCardControlChars(card.contact.website);
+  const cleanProfileUrl = profileUrl ? stripVCardControlChars(profileUrl) : "";
+  if (cleanWebsite) {
+    lines.push(`URL:${cleanWebsite}`);
+  } else if (cleanProfileUrl) {
+    lines.push(`URL:${cleanProfileUrl}`);
   }
   if (card.about.trim()) {
     lines.push(`NOTE:${escapeVCardText(card.about)}`);

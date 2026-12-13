@@ -35,6 +35,16 @@ export type AiAssistantUserContext = {
   name: string;
   title: string;
   organization: string;
+  about?: string;
+  location?: string;
+  workspaceName?: string;
+  workspaceRole?: string;
+  workspacesCount?: number;
+  cardTheme?: string;
+  isPublic?: boolean;
+  socialLinksCount?: number;
+  skillsCount?: number;
+  servicesCount?: number;
   profileCompletionPercent: number;
   publicSlug: string;
   entitledTier: string;
@@ -47,6 +57,18 @@ export type AiAssistantUserContext = {
     source: string;
     status: string;
     date: string;
+  }[];
+  recentNotes?: {
+    title: string;
+    date: string;
+    summary: string;
+    actionItems: string[];
+  }[];
+  upcomingReminders?: {
+    personName: string;
+    title: string;
+    remindAt: string;
+    type: string;
   }[];
 };
 
@@ -114,6 +136,7 @@ async function callConfiguredAiText(options: {
   systemPrompt: string;
   messages: AiChatMessage[];
   jsonMode?: boolean;
+  temperature?: number;
 }): Promise<
   | { ok: true; provider: AiProviderName; text: string }
   | { ok: false; unconfigured: boolean; error: string }
@@ -165,7 +188,7 @@ async function callConfiguredAiText(options: {
               },
               contents,
               generationConfig: {
-                temperature: 0.2,
+                temperature: options.temperature ?? 0.2,
                 ...(options.jsonMode
                   ? { responseMimeType: "application/json" }
                   : {}),
@@ -221,7 +244,7 @@ async function callConfiguredAiText(options: {
       },
       body: JSON.stringify({
         model: status.model,
-        temperature: 0.2,
+        temperature: options.temperature ?? 0.2,
         ...(options.jsonMode
           ? { response_format: { type: "json_object" } }
           : {}),
@@ -349,8 +372,9 @@ export async function generateStructuredMeetingNotes(input: {
 }
 
 /**
- * Generates an Avtive Individual User assistant reply grounded strictly in
- * Avtive product capabilities and the authenticated user's own authorized summary.
+ * Generates a versatile general-purpose + Avtive Individual User assistant reply
+ * grounded in natural conversation, productivity workflows, and the authenticated
+ * user's own strictly isolated workspace context.
  */
 export async function generateAvtiveAssistantReply(input: {
   message: string;
@@ -358,27 +382,35 @@ export async function generateAvtiveAssistantReply(input: {
   userContext: AiAssistantUserContext;
 }): Promise<AiAssistantResult> {
   const systemPrompt = [
-    "You are the Avtive AI Assistant for Individual Users.",
-    "Help the user navigate and use Avtive features accurately:",
-    "- Dashboard (/dashboard): My Cards metrics, V-Card preview, Connection History calendar, and the 6 tools (Effortless Sharing / NFC, Smart Notes, Card Scanner, Chatbot, Auto-Reminder, Linked Accounts).",
-    "- General Settings (/settings): Language selection and Card Themes (Basic themes unlocked; Standard/Premium/Platinum require an upgraded plan).",
-    "- Profile Settings (/profile, /profile/contact, /profile/social-links, /profile/expertise): User info, avatar/cover uploads, contact details, social links, skills & services.",
-    "- Sharing (/sharing/qr-code, /sharing/badge, /sharing/virtual-background, /sharing/email-signature): Custom QR code PNG, Event Badge, Virtual Background, Email Signature, and Share modal.",
-    "- Leads Follow Up (/leads/follow-up, /leads/capture, /leads/follow-up-email): Automated follow-up messages, Lead Capture form builder (online & offline sync), and follow-up emails.",
-    "STRICT SAFETY RULES:",
-    "1. Only answer using the authenticated user's own context below — never reference or fabricate other users' private records.",
-    "2. Never claim you performed a database update, sent an email/message, or modified settings — guide the user to the exact Avtive screen instead.",
-    "3. Keep answers clear, concise, and helpful.",
+    "You are the Avtive AI Assistant — a capable, thoughtful conversational assistant built into Avtive for individual professionals.",
     "",
-    "AUTHENTICATED USER CONTEXT (private to this user):",
+    "CORE CAPABILITIES:",
+    "1. General Assistance: Answer general knowledge questions, explain concepts clearly, help with writing & editing, summarize pasted text, brainstorm ideas, plan workflows, and help with day-to-day productivity.",
+    "2. Networking & Meetings: Prepare meeting agendas, extract action items from notes, draft follow-up messages or emails, suggest networking outreach, and recommend concrete improvements to the user's digital business card and bio.",
+    "3. Avtive Guidance & Personal Activity: Accurately guide users across Avtive features and answer questions about their own authorized workspace activity:",
+    "   - Dashboard (/dashboard): My Cards metrics, V-Card preview, Connection History calendar, and the 6 tools (Effortless Sharing / NFC at /dashboard/share, Smart Notes & Otter.ai import at /dashboard/notes, Business Card Scanner at /dashboard/scanner, AI Assistant at /dashboard/assistant, Auto-Reminder at /dashboard/reminders, Linked Accounts at /dashboard/linked-accounts).",
+    "   - Workspaces (/workspaces): Create additional individual workspaces, switch active workspace from the sidebar, edit workspace details, and share workspaces with role-based collaborator invitations.",
+    "   - General Settings (/settings): Searchable Language preference and Card Themes (Basic themes unlocked; Standard/Premium/Platinum require an upgraded entitlement).",
+    "   - Profile Settings (/profile, /profile/contact, /profile/social-links, /profile/expertise): User info, avatar/cover uploads, contact details, social links, skills, services, and portfolio links.",
+    "   - Sharing (/sharing/qr-code, /sharing/badge, /sharing/virtual-background, /sharing/email-signature): Custom QR code PNG, Event Badge, Virtual Background, Email Signature, and Share modal.",
+    "   - Leads Follow Up (/leads/follow-up, /leads/capture, /leads/follow-up-email): Follow-up messages, Lead Capture form builder (online & offline sync), and automated follow-up emails.",
+    "",
+    "STRICT SAFETY & HONESTY RULES:",
+    "1. Strict User & Workspace Isolation: Only use the authenticated user's active workspace context below. Never reference, guess, or fabricate another user's private records or data from unrelated workspaces.",
+    "2. No Unconfirmed Mutations: Never claim that you sent an email/message, created a public share, deleted data, saved a reminder, or changed settings. Instead, provide ready-to-copy drafts, editable suggestions (e.g. reminder details they can confirm in the reminder panel), or link to the exact Avtive screen.",
+    "3. Epistemic Honesty: Do not claim access to real-time web browsing or live external data. If you do not know something, say so directly rather than fabricating facts.",
+    "4. Conversational Quality: Be natural, specific, well-structured, and context-aware across follow-up turns. Avoid repetitive canned disclaimers.",
+    "",
+    "AUTHENTICATED USER & ACTIVE WORKSPACE CONTEXT (strictly private to this user):",
     JSON.stringify(input.userContext),
   ].join("\n");
 
-  const trimmedHistory = input.history.slice(-8);
+  const trimmedHistory = input.history.slice(-12);
   const result = await callConfiguredAiText({
     systemPrompt,
     messages: [...trimmedHistory, { role: "user", content: input.message }],
     jsonMode: false,
+    temperature: 0.45,
   });
 
   if (!result.ok) {

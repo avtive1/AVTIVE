@@ -42,10 +42,35 @@ export const VALID_LANGUAGE_CODES = new Set(
   SUPPORTED_LANGUAGES.map((entry) => entry.code)
 );
 
+/**
+ * Normalizes legacy/short locale codes (such as Postgres default `'en'`)
+ * to a canonical BCP-47 code from `SUPPORTED_LANGUAGES`.
+ */
+export function normalizeLanguageCode(raw: string | null | undefined): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return "en-US";
+  if (VALID_LANGUAGE_CODES.has(trimmed)) return trimmed;
+
+  const lower = trimmed.toLowerCase();
+  if (lower === "en") return "en-US";
+
+  const exactInsensitive = SUPPORTED_LANGUAGES.find(
+    (entry) => entry.code.toLowerCase() === lower
+  );
+  if (exactInsensitive) return exactInsensitive.code;
+
+  const baseLang = lower.split("-")[0];
+  const prefixMatch = SUPPORTED_LANGUAGES.find(
+    (entry) => entry.code.toLowerCase().split("-")[0] === baseLang
+  );
+  return prefixMatch ? prefixMatch.code : "en-US";
+}
+
 export const generalSettingsSchema = z.object({
   language: z
     .string()
     .trim()
+    .transform((code) => (code.toLowerCase() === "en" ? "en-US" : code))
     .refine(
       (code) => VALID_LANGUAGE_CODES.has(code),
       "Please select a supported language from the registry."

@@ -4,14 +4,18 @@ import { getUserConnectionsAndMetrics } from "@/features/leads/leads.queries";
 import type { ConnectionRecord } from "@/features/leads/leads.types";
 import {
   getConfiguredOAuthProviders,
-  getSiteUrl,
   isServerSupabaseAdminConfigured,
 } from "@/lib/env";
+import { resolveRequestSiteUrl } from "@/lib/site-url";
 import {
   getAiProviderStatus,
   type AiProviderStatus,
   type StructuredMeetingNotes,
 } from "@/lib/providers/ai";
+import {
+  getOtterProviderStatus,
+  type OtterProviderStatus,
+} from "@/lib/providers/otter";
 import { isTokenEncryptionConfigured } from "@/lib/security/token-crypto";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -50,12 +54,9 @@ function parseStructuredNotes(raw: unknown): StructuredMeetingNotes {
   };
 }
 
-export function resolvePublicProfileUrl(slug: string): string {
-  try {
-    return `${getSiteUrl()}/p/${encodeURIComponent(slug)}`;
-  } catch {
-    return `/p/${encodeURIComponent(slug)}`;
-  }
+export async function resolvePublicProfileUrl(slug: string): Promise<string> {
+  const siteUrl = await resolveRequestSiteUrl();
+  return `${siteUrl}/p/${encodeURIComponent(slug)}`;
 }
 
 export async function getUserNotifications(
@@ -89,30 +90,66 @@ export async function getSmartNotesBundle(): Promise<{
   notes: MeetingNoteRecord[];
   connections: ConnectionRecord[];
   aiStatus: AiProviderStatus;
+  otterStatus: OtterProviderStatus;
   tablesReady: boolean;
   notifications: NotificationRecord[];
 }> {
   const profile = await getFullUserProfile();
   const supabase = await createClient();
+  const scopedWorkspaceId = profile.activeWorkspace.isPersonal
+    ? null
+    : profile.activeWorkspace.id;
+
+  const baseNotesQuery = supabase
+    .from("meeting_notes")
+    .select(
+      "id, connection_id, title, meeting_date, raw_input, structured_notes, provider_used, created_at, updated_at"
+    );
+
+  const notesPromise = (
+    scopedWorkspaceId
+      ? baseNotesQuery.eq("workspace_id", scopedWorkspaceId)
+      : baseNotesQuery.eq("user_id", profile.userId).is("workspace_id", null)
+  )
+    .order("meeting_date", { ascending: false })
+    .limit(50);
 
   const [notesRes, connectionsBundle, notifications] = await Promise.all([
-    supabase
-      .from("meeting_notes")
-      .select(
-        "id, connection_id, title, meeting_date, raw_input, structured_notes, provider_used, created_at, updated_at"
-      )
-      .eq("user_id", profile.userId)
-      .order("meeting_date", { ascending: false })
-      .limit(50),
-    getUserConnectionsAndMetrics(profile.userId),
+    notesPromise,
+    getUserConnectionsAndMetrics(profile.userId, scopedWorkspaceId),
     getUserNotifications(profile.userId),
   ]);
+
+  let notesData = notesRes.data;
+  let notesError = notesRes.error;
+
+  if (
+    notesError &&
+    (notesError.code === "42703" ||
+      notesError.message?.includes("workspace_id"))
+  ) {
+    if (scopedWorkspaceId) {
+      notesData = [];
+      notesError = null;
+    } else {
+      const legacyNotes = await supabase
+        .from("meeting_notes")
+        .select(
+          "id, connection_id, title, meeting_date, raw_input, structured_notes, provider_used, created_at, updated_at"
+        )
+        .eq("user_id", profile.userId)
+        .order("meeting_date", { ascending: false })
+        .limit(50);
+      notesData = legacyNotes.data;
+      notesError = legacyNotes.error;
+    }
+  }
 
   const connectionNameById = new Map(
     connectionsBundle.connections.map((c) => [c.id, c.contactName])
   );
 
-  const notes: MeetingNoteRecord[] = (notesRes.data ?? []).map((row) => ({
+  const notes: MeetingNoteRecord[] = (notesData ?? []).map((row) => ({
     id: row.id,
     connectionId: row.connection_id,
     connectionName: row.connection_id
@@ -132,7 +169,8 @@ export async function getSmartNotesBundle(): Promise<{
     notes,
     connections: connectionsBundle.connections,
     aiStatus: getAiProviderStatus(),
-    tablesReady: !isMissingTableError(notesRes.error),
+    otterStatus: getOtterProviderStatus(),
+    tablesReady: !isMissingTableError(notesError),
     notifications,
   };
 }
@@ -149,17 +187,27 @@ export async function getAutoReminderBundle(): Promise<{
 }> {
   const profile = await getFullUserProfile();
   const supabase = await createClient();
+  const scopedWorkspaceId = profile.activeWorkspace.isPersonal
+    ? null
+    : profile.activeWorkspace.id;
+
+  const baseRemindersQuery = supabase
+    .from("reminders")
+    .select(
+      "id, reminder_type, connection_id, person_name, title, remind_at, status, error_message, created_at"
+    );
+
+  const remindersPromise = (
+    scopedWorkspaceId
+      ? baseRemindersQuery.eq("workspace_id", scopedWorkspaceId)
+      : baseRemindersQuery.eq("user_id", profile.userId).is("workspace_id", null)
+  )
+    .order("remind_at", { ascending: true })
+    .limit(50);
 
   const [remindersRes, settingsRes, connectionsBundle, notifications] =
     await Promise.all([
-      supabase
-        .from("reminders")
-        .select(
-          "id, reminder_type, connection_id, person_name, title, remind_at, status, error_message, created_at"
-        )
-        .eq("user_id", profile.userId)
-        .order("remind_at", { ascending: true })
-        .limit(50),
+      remindersPromise,
       supabase
         .from("user_settings")
         .select(
@@ -167,11 +215,36 @@ export async function getAutoReminderBundle(): Promise<{
         )
         .eq("user_id", profile.userId)
         .maybeSingle(),
-      getUserConnectionsAndMetrics(profile.userId),
+      getUserConnectionsAndMetrics(profile.userId, scopedWorkspaceId),
       getUserNotifications(profile.userId),
     ]);
 
-  const reminders: ReminderRecord[] = (remindersRes.data ?? []).map((row) => ({
+  let remindersData = remindersRes.data;
+  let remindersError = remindersRes.error;
+
+  if (
+    remindersError &&
+    (remindersError.code === "42703" ||
+      remindersError.message?.includes("workspace_id"))
+  ) {
+    if (scopedWorkspaceId) {
+      remindersData = [];
+      remindersError = null;
+    } else {
+      const legacyReminders = await supabase
+        .from("reminders")
+        .select(
+          "id, reminder_type, connection_id, person_name, title, remind_at, status, error_message, created_at"
+        )
+        .eq("user_id", profile.userId)
+        .order("remind_at", { ascending: true })
+        .limit(50);
+      remindersData = legacyReminders.data;
+      remindersError = legacyReminders.error;
+    }
+  }
+
+  const reminders: ReminderRecord[] = (remindersData ?? []).map((row) => ({
     id: row.id,
     reminderType: row.reminder_type as ReminderRecord["reminderType"],
     connectionId: row.connection_id,
@@ -193,7 +266,7 @@ export async function getAutoReminderBundle(): Promise<{
     pendingDelayMinutes:
       settingsRes.data?.pending_connection_reminder_delay_minutes ?? 30,
     cronConfigured: Boolean(process.env.CRON_SECRET?.trim()),
-    tablesReady: !isMissingTableError(remindersRes.error),
+    tablesReady: !isMissingTableError(remindersError),
     notifications,
   };
 }

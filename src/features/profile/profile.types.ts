@@ -4,6 +4,8 @@ import type {
   SubscriptionTier,
   VCardThemeId,
 } from "@/features/cards/cards.types";
+import type { NotificationRecord } from "@/features/dashboard/integrations.types";
+import type { WorkspaceSummary } from "@/features/workspaces/workspaces.types";
 
 export type ProfileSettingsSection =
   | "user-info"
@@ -26,11 +28,17 @@ export type UserProfileBundle = {
   firstName: string;
   initial: string;
   workspaceName: string;
+  activeWorkspace: WorkspaceSummary;
+  workspaces: WorkspaceSummary[];
+  workspacesReady: boolean;
   card: CardPreviewData;
   settings: UserProfileSettings;
   entitledTier: SubscriptionTier;
   profileCompletionPercent: number;
+  nextIncompleteProfileHref: string;
+  nextIncompleteProfileLabel: string;
   onboardingCompleted: boolean;
+  notifications?: NotificationRecord[];
   schemaReady: {
     profileExtensions: boolean;
     entitlements: boolean;

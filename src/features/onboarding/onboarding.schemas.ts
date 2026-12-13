@@ -233,55 +233,110 @@ export const linkedinUrlSchema = z
     }
   }, "Please enter a valid LinkedIn URL (for example, https://www.linkedin.com/in/your-name).");
 
+/**
+ * Validates and normalizes an optional external HTTP/HTTPS URL, rejecting dangerous schemes
+ * such as `javascript:` or `data:` and requiring a valid hostname with a dot.
+ */
+export function normalizeSafeHttpUrl(rawValue: string): string | null {
+  const trimmed = rawValue.trim();
+  if (!trimmed) return "";
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
+    return null;
+  }
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (!host || !host.includes(".")) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+const safeHttpUrlField = z
+  .string()
+  .trim()
+  .max(250, "URL must be 250 characters or fewer")
+  .refine(
+    (v) => !v || normalizeSafeHttpUrl(v) !== null,
+    "Please enter a valid http(s) website URL."
+  )
+  .transform((v) => (v ? (normalizeSafeHttpUrl(v) ?? "") : ""));
+
+const safeRequiredLinkField = z
+  .string()
+  .trim()
+  .min(1, "Link URL is required")
+  .max(250, "Link URL must be 250 characters or fewer")
+  .refine(
+    (v) => normalizeSafeHttpUrl(v) !== null,
+    "Please enter a valid http(s) URL (for example, https://example.com)."
+  )
+  .transform((v) => normalizeSafeHttpUrl(v) ?? v);
+
 export const workDetailsSchema = z.object({
   title: z
     .string()
     .trim()
-    .min(1, "Title is required")
+    .min(2, "Title must be at least 2 characters")
     .max(120, "Title must be 120 characters or fewer"),
   organization: z
     .string()
     .trim()
     .min(1, "Organization is required")
-    .max(160, "Organization must be 160 characters or fewer"),
+    .max(120, "Organization must be 120 characters or fewer"),
 });
 
 export const reviewedOnboardingSchema = workDetailsSchema.extend({
   fullName: z.string().trim().max(100).optional(),
-  email: z.string().trim().max(160).optional(),
+  email: z
+    .string()
+    .trim()
+    .max(160)
+    .refine(
+      (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v),
+      "Please enter a valid email address."
+    )
+    .optional(),
   countryCode: z.string().trim().max(8).optional(),
-  phone: z.string().trim().max(32).optional(),
+  phone: z.string().trim().max(30).optional(),
   about: z.string().trim().max(200).optional(),
-  websiteUrl: z.string().trim().max(255).optional(),
+  websiteUrl: safeHttpUrlField.optional(),
   skills: z
     .array(
       z.object({
         id: z.string().trim().min(1),
-        name: z.string().trim().min(1).max(60),
+        name: z.string().trim().min(1).max(50),
         featured: z.boolean(),
       })
     )
     .max(20)
     .optional(),
-  services: z.array(z.string().trim().min(1).max(80)).max(15).optional(),
+  services: z.array(z.string().trim().min(1).max(60)).max(12).optional(),
   socialLinks: z
     .array(
       z.object({
         platform: z.string().trim().min(1).max(40),
-        username: z.string().trim().min(1).max(255),
+        username: safeRequiredLinkField,
       })
     )
-    .max(15)
+    .max(12)
     .optional(),
   portfolioLinks: z
     .array(
       z.object({
         id: z.string().trim().min(1),
-        platform: z.string().trim().min(1).max(120),
-        username: z.string().trim().min(1).max(255),
+        platform: z.string().trim().min(1).max(50),
+        username: safeRequiredLinkField,
       })
     )
-    .max(15)
+    .max(10)
     .optional(),
 });
 

@@ -7,7 +7,7 @@ function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
     <textarea
       data-slot="textarea"
       className={cn(
-        "w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 resize-none",
+        "w-full min-w-0 resize-none rounded-lg border border-[var(--avtive-input-border)] bg-[var(--avtive-input-bg)] px-3 py-2 text-base text-[var(--avtive-text-primary)] transition-[color,border-color,box-shadow] duration-[var(--avtive-duration-fast)] outline-none placeholder:text-[var(--avtive-text-placeholder)] focus-visible:border-[var(--avtive-primary)] focus-visible:ring-3 focus-visible:ring-[var(--avtive-primary)]/20 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-[var(--avtive-disabled-bg)] disabled:opacity-[var(--avtive-disabled-opacity)] aria-invalid:border-[var(--avtive-error)] aria-invalid:ring-3 aria-invalid:ring-[var(--avtive-error)]/20 md:text-sm",
         className
       )}
       {...props}

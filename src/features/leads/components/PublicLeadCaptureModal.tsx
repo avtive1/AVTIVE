@@ -53,6 +53,8 @@ type SubmitState =
   | { kind: "queued_offline"; queuedCount: number }
   | { kind: "error"; message: string };
 
+const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 /**
  * Visitor-facing Lead Capture modal on `/p/[slug]` (PDF Pages 30, 48).
  * Supports real online persistence plus transparent offline local queueing & auto-sync on reconnect.
@@ -83,6 +85,13 @@ export function PublicLeadCaptureModal({
     () => 0
   );
   const [submitState, setSubmitState] = useState<SubmitState>({ kind: "idle" });
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
+    if (!open) {
+      setSubmitState({ kind: "idle" });
+    }
+  }
 
   const handleSyncOfflineQueue = useCallback(async () => {
     if (readOfflineLeadQueue(slug).length === 0) return;
@@ -111,13 +120,25 @@ export function PublicLeadCaptureModal({
     return () => window.removeEventListener("online", onOnline);
   }, [handleSyncOfflineQueue]);
 
+  useEffect(() => {
+    if (!open) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setSubmitState({ kind: "idle" });
 
-    // Validate required enabled fields
+    // Validate required enabled fields, email syntax, and max lengths before online or offline queueing
     for (const field of enabledFields) {
       const val = (values[field.key] ?? "").trim();
       if (field.required && !val) {
@@ -127,11 +148,32 @@ export function PublicLeadCaptureModal({
         });
         return;
       }
+      if (val && field.type === "email" && !SIMPLE_EMAIL_REGEX.test(val)) {
+        setSubmitState({
+          kind: "error",
+          message: "Please enter a valid email address.",
+        });
+        return;
+      }
+      if (val.length > 300) {
+        setSubmitState({
+          kind: "error",
+          message: `${field.label} must be 300 characters or fewer.`,
+        });
+        return;
+      }
     }
 
+    const firstTextField = enabledFields.find(
+      (field) =>
+        field.type === "text" &&
+        field.key !== "location" &&
+        field.key !== "email" &&
+        field.key !== "phone"
+    );
     const visitorName =
       (values.full_name ?? values.name ?? "").trim() ||
-      (enabledFields[0] ? (values[enabledFields[0].key] ?? "").trim() : "");
+      (firstTextField ? (values[firstTextField.key] ?? "").trim() : "");
     const visitorEmail = (values.email ?? "").trim();
     const visitorPhone = (values.phone ?? "").trim();
     const location = (values.location ?? "").trim();
@@ -140,6 +182,38 @@ export function PublicLeadCaptureModal({
       setSubmitState({
         kind: "error",
         message: "Please provide your name.",
+      });
+      return;
+    }
+
+    if (visitorName.length > 120) {
+      setSubmitState({
+        kind: "error",
+        message: "Name must be 120 characters or fewer.",
+      });
+      return;
+    }
+
+    if (visitorEmail && (!SIMPLE_EMAIL_REGEX.test(visitorEmail) || visitorEmail.length > 160)) {
+      setSubmitState({
+        kind: "error",
+        message: "Please enter a valid email address.",
+      });
+      return;
+    }
+
+    if (visitorPhone.length > 40) {
+      setSubmitState({
+        kind: "error",
+        message: "Phone number must be 40 characters or fewer.",
+      });
+      return;
+    }
+
+    if (location.length > 120) {
+      setSubmitState({
+        kind: "error",
+        message: "Location must be 120 characters or fewer.",
       });
       return;
     }
@@ -154,7 +228,7 @@ export function PublicLeadCaptureModal({
       ) {
         const val = (values[field.key] ?? "").trim();
         if (val) {
-          customFields[field.label] = val;
+          customFields[field.key] = val;
         }
       }
     }
@@ -231,6 +305,11 @@ export function PublicLeadCaptureModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="public-lead-capture-title"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
     >
       <div className="relative max-h-[90vh] w-full max-w-[420px] overflow-y-auto rounded-[24px] border border-gray-200 bg-white p-6 shadow-2xl">

@@ -7,18 +7,30 @@ function resolveStatusBanner(params: {
   connected?: string;
   error?: string;
   provider?: string;
-}): string | null {
+}): { type: "success" | "error"; text: string } | null {
   if (params.connected) {
-    return `Successfully connected your ${params.connected} account.`;
+    return {
+      type: "success",
+      text: `Successfully connected your ${params.connected} account.`,
+    };
   }
   if (params.error === "provider_unconfigured") {
-    return `OAuth credentials for ${params.provider || "this platform"} are not configured on the server yet.`;
+    return {
+      type: "error",
+      text: `OAuth credentials for ${params.provider || "this platform"} are not configured on the server yet.`,
+    };
   }
   if (params.error === "oauth_state_mismatch") {
-    return "OAuth authorization session expired or state mismatched. Please try connecting again.";
+    return {
+      type: "error",
+      text: "OAuth authorization session expired or state mismatched. Please try connecting again.",
+    };
   }
   if (params.error === "oauth_exchange_failed" || params.error === "oauth_init_failed") {
-    return `Could not complete OAuth verification for ${params.provider || "this platform"}.`;
+    return {
+      type: "error",
+      text: `Could not complete OAuth verification for ${params.provider || "this platform"}.`,
+    };
   }
   return null;
 }

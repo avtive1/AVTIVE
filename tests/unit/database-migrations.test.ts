@@ -297,4 +297,52 @@ describe("Versioned SQL migrations & RLS policies", () => {
     expect(returnBlock).not.toContain("'email'");
     expect(returnBlock).not.toContain("'phone'");
   });
+
+  it("defines additive individual workspaces, role-based sharing, card isolation, and Otter idempotency with strict RLS", () => {
+    const wsSql = fs.readFileSync(
+      path.join(
+        ROOT,
+        "supabase",
+        "migrations",
+        "20261212150000_individual_workspaces_and_otter.sql"
+      ),
+      "utf8"
+    );
+
+    const workspaceTables = [
+      "workspaces",
+      "workspace_members",
+      "workspace_invitations",
+      "workspace_cards",
+    ];
+    for (const table of workspaceTables) {
+      expect(wsSql).toContain(`create table if not exists public.${table}`);
+      expect(wsSql).toContain(`alter table public.${table} enable row level security;`);
+      expect(wsSql).toContain(`revoke all on public.${table} from public, anon;`);
+    }
+
+    // Never touches company tables or resets existing data
+    expect(wsSql).not.toMatch(/drop\s+table/i);
+    expect(wsSql).not.toContain("alter table public.company_");
+
+    // Non-recursive SECURITY DEFINER membership helpers & verified-email invitation RPCs
+    expect(wsSql).toContain("create or replace function public.is_workspace_member(p_workspace_id uuid)");
+    expect(wsSql).toContain("create or replace function public.has_workspace_role(");
+    expect(wsSql).toContain("create or replace function public.get_workspace_invitation_preview(p_token_hash text)");
+    expect(wsSql).toContain("create or replace function public.respond_to_workspace_invitation(");
+    expect(wsSql).toContain("return jsonb_build_object('status', 'email_mismatch');");
+    expect(wsSql).toContain(
+      "revoke all on function public.respond_to_workspace_invitation(text, text) from public, anon;"
+    );
+
+    // Public card & lead submission support both personal and workspace cards
+    expect(wsSql).toContain("create or replace function public.get_public_card(p_slug text)");
+    expect(wsSql).toContain("from public.workspace_cards wc");
+    expect(wsSql).toContain("create or replace function public.submit_public_lead(");
+
+    // Phase 9 Otter idempotency unique index on meeting_notes
+    expect(wsSql).toContain("add column if not exists external_source text");
+    expect(wsSql).toContain("add column if not exists external_id text");
+    expect(wsSql).toContain("idx_meeting_notes_external_unique");
+  });
 });

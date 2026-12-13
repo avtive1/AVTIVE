@@ -81,13 +81,15 @@ export async function saveSharingConfigAction(
   if (error) {
     const msg = error.message ?? "";
     if (
+      error.code === "PGRST205" ||
+      error.code === "42P01" ||
       msg.toLowerCase().includes("pgrst205") ||
       msg.toLowerCase().includes("does not exist")
     ) {
       return {
         ok: false,
         formError:
-          "Sharing settings table has not been pushed yet (PGRST205). Apply supabase/migrations/20261210091749_individual_sharing_configs.sql to persist changes.",
+          "Sharing settings storage is not available in this database yet (PGRST205).",
       };
     }
     return {

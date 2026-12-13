@@ -11,6 +11,44 @@ function sha256Hex(value: string): string {
   return crypto.createHash("sha256").update(value).digest("hex");
 }
 
+const RESPOND_RATE_WINDOW_MS = 60_000;
+const RESPOND_RATE_MAX_REQUESTS = 20;
+const respondRateBuckets = new Map<string, number[]>();
+
+function extractClientIp(request: NextRequest): string {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  return request.headers.get("x-real-ip")?.trim() || "unknown";
+}
+
+function isRespondRateLimited(key: string): boolean {
+  const now = Date.now();
+  const cutoff = now - RESPOND_RATE_WINDOW_MS;
+
+  if (respondRateBuckets.size > 500) {
+    for (const [bucketKey, timestamps] of respondRateBuckets.entries()) {
+      const recent = timestamps.filter((ts) => ts > cutoff);
+      if (recent.length === 0) {
+        respondRateBuckets.delete(bucketKey);
+      } else {
+        respondRateBuckets.set(bucketKey, recent);
+      }
+    }
+  }
+
+  const recent = (respondRateBuckets.get(key) ?? []).filter((ts) => ts > cutoff);
+  if (recent.length >= RESPOND_RATE_MAX_REQUESTS) {
+    respondRateBuckets.set(key, recent);
+    return true;
+  }
+  recent.push(now);
+  respondRateBuckets.set(key, recent);
+  return false;
+}
+
 /**
  * Public recipient connection response endpoint (`POST /api/public/connections/respond`).
  * Allows a visitor who connected with a card owner to explicitly Accept or Reject the connection.
@@ -20,6 +58,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "Supabase backend is not configured." },
       { status: 503 }
+    );
+  }
+
+  const ipKey = sha256Hex(extractClientIp(request)).slice(0, 24);
+  if (isRespondRateLimited(ipKey)) {
+    return NextResponse.json(
+      {
+        error:
+          "Too many requests from this connection. Please wait a minute before trying again.",
+      },
+      { status: 429 }
     );
   }
 

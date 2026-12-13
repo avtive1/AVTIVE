@@ -12,6 +12,7 @@ export default async function DashboardSmartNotesPage() {
       initialNotes={bundle.notes}
       connections={bundle.connections}
       aiStatus={bundle.aiStatus}
+      otterStatus={bundle.otterStatus}
       tablesReady={bundle.tablesReady}
       notifications={bundle.notifications}
     />

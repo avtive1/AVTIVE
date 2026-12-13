@@ -188,13 +188,19 @@ export async function extractOcrTextFromPdfImages(
   let timedOut = false;
 
   const runWorkerRecognition = async (): Promise<string[]> => {
-    worker = await createWorker("eng", OEM.LSTM_ONLY, {
+    const createdWorker = await createWorker("eng", OEM.LSTM_ONLY, {
       langPath: assets.langPath,
       workerPath: assets.workerPath,
       gzip: true,
       cacheMethod: "none",
       logger: () => {},
     });
+
+    if (timedOut) {
+      await createdWorker.terminate().catch(() => {});
+      return [];
+    }
+    worker = createdWorker;
 
     await worker.setParameters({
       preserve_interword_spaces: "1",
@@ -221,8 +227,12 @@ export async function extractOcrTextFromPdfImages(
       }, timeoutMs);
     });
 
+    const recognitionPromise = runWorkerRecognition();
+    // Prevent unhandled rejection if worker terminates while recognize() is still in flight
+    recognitionPromise.catch(() => {});
+
     const recognizedSegments = await Promise.race([
-      runWorkerRecognition(),
+      recognitionPromise,
       timeoutPromise,
     ]);
 
