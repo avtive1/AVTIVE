@@ -6,6 +6,7 @@ import {
   isPublicSupabaseConfigured,
 } from "@/lib/env";
 import { createClient } from "@/lib/supabase/client";
+import { setBrowserSessionMode } from "@/lib/supabase/session-persistence";
 import {
   forgotPasswordSchema,
   loginSchema,
@@ -82,6 +83,7 @@ export async function registerWithEmail(input: {
   }
 
   try {
+    setBrowserSessionMode(true);
     const supabase = createClient();
     const normalizedEmail = parsed.data.email.trim().toLowerCase();
 
@@ -178,6 +180,8 @@ export async function loginWithPassword(input: {
   }
 
   try {
+    // Apply browser session-only vs persistent cookie policy before sign-in writes auth cookies.
+    setBrowserSessionMode(parsed.data.keepLoggedIn);
     const supabase = createClient();
     const { data, error } = await supabase.auth.signInWithPassword({
       email: parsed.data.email.toLowerCase(),
@@ -426,7 +430,10 @@ export async function updateUserPassword(input: {
         formError:
           error.message === "Auth session missing!"
             ? "Your password reset link has expired or is invalid. Please request a new reset link."
-            : error.message || "Failed to update password.",
+            : formatSafeAuthError(
+                error as { message?: string; status?: number; code?: string },
+                "Failed to update password."
+              ),
       };
     }
 
@@ -488,6 +495,7 @@ export async function signInWithOAuthProvider(
       }
     }
 
+    setBrowserSessionMode(true);
     const supabase = createClient();
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider,
@@ -499,8 +507,10 @@ export async function signInWithOAuthProvider(
     if (error || !data?.url) {
       return {
         ok: false,
-        formError:
-          error?.message || "Unable to start social sign-in. Please try again.",
+        formError: formatSafeAuthError(
+          error as { message?: string; status?: number; code?: string } | null,
+          "Unable to start social sign-in. Please try again."
+        ),
       };
     }
 
@@ -514,6 +524,7 @@ export async function signInWithOAuthProvider(
 }
 
 export async function signOutUser(): Promise<void> {
+  setBrowserSessionMode(true);
   if (!isPublicSupabaseConfigured()) {
     return;
   }

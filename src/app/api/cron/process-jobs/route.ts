@@ -13,8 +13,24 @@ import type { Database } from "@/types/database.types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 type ScheduledJobRow = Database["public"]["Tables"]["scheduled_jobs"]["Row"];
+
+function sanitizeJobErrorMessage(raw: unknown): string {
+  const text =
+    raw instanceof Error
+      ? raw.message
+      : typeof raw === "string"
+        ? raw
+        : "Unhandled scheduled job error.";
+  return text
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [redacted]")
+    .replace(/\b(?:re|sk|sb_secret|AIza)[A-Za-z0-9_-]{8,}\b/g, "[redacted]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200) || "Unhandled scheduled job error.";
+}
 
 function timingSafeBearerMatch(header: string | null, expectedSecret: string): boolean {
   if (!header) return false;
@@ -101,8 +117,11 @@ async function handleCronDispatch(request: NextRequest) {
     .limit(25);
 
   if (fetchError) {
+    console.error("[cron/process-jobs] failed to query due jobs", {
+      code: fetchError.code ?? "unknown",
+    });
     return NextResponse.json(
-      { error: `Failed to query due scheduled jobs: ${fetchError.message}` },
+      { error: "Failed to query due scheduled jobs." },
       { status: 500 }
     );
   }
@@ -500,8 +519,11 @@ async function handleCronDispatch(request: NextRequest) {
         summary.sent += 1;
       }
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Unhandled scheduled job error.";
+      const message = sanitizeJobErrorMessage(error);
+      console.error("[cron/process-jobs] job execution failed", {
+        jobId: job.id,
+        jobType: job.job_type,
+      });
       await admin
         .from("scheduled_jobs")
         .update({

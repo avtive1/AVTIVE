@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { connectionResponseSchema } from "@/features/leads/leads.schemas";
-import { isPublicSupabaseConfigured } from "@/lib/env";
-import { createClient } from "@/lib/supabase/server";
+import { isServerSupabaseAdminConfigured } from "@/lib/env";
+import { extractTrustedClientIp } from "@/lib/security/client-ip";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,64 +12,19 @@ function sha256Hex(value: string): string {
   return crypto.createHash("sha256").update(value).digest("hex");
 }
 
-const RESPOND_RATE_WINDOW_MS = 60_000;
-const RESPOND_RATE_MAX_REQUESTS = 20;
-const respondRateBuckets = new Map<string, number[]>();
-
-function extractClientIp(request: NextRequest): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return request.headers.get("x-real-ip")?.trim() || "unknown";
-}
-
-function isRespondRateLimited(key: string): boolean {
-  const now = Date.now();
-  const cutoff = now - RESPOND_RATE_WINDOW_MS;
-
-  if (respondRateBuckets.size > 500) {
-    for (const [bucketKey, timestamps] of respondRateBuckets.entries()) {
-      const recent = timestamps.filter((ts) => ts > cutoff);
-      if (recent.length === 0) {
-        respondRateBuckets.delete(bucketKey);
-      } else {
-        respondRateBuckets.set(bucketKey, recent);
-      }
-    }
-  }
-
-  const recent = (respondRateBuckets.get(key) ?? []).filter((ts) => ts > cutoff);
-  if (recent.length >= RESPOND_RATE_MAX_REQUESTS) {
-    respondRateBuckets.set(key, recent);
-    return true;
-  }
-  recent.push(now);
-  respondRateBuckets.set(key, recent);
-  return false;
-}
-
 /**
  * Public recipient connection response endpoint (`POST /api/public/connections/respond`).
- * Allows a visitor who connected with a card owner to explicitly Accept or Reject the connection.
+ * Uses the server-only Supabase admin client (`service_role`) for durable Postgres rate limiting
+ * and single-use `respond_to_connection` execution so tokens cannot be replayed by workspace members.
  */
 export async function POST(request: NextRequest) {
-  if (!isPublicSupabaseConfigured()) {
-    return NextResponse.json(
-      { error: "Supabase backend is not configured." },
-      { status: 503 }
-    );
-  }
-
-  const ipKey = sha256Hex(extractClientIp(request)).slice(0, 24);
-  if (isRespondRateLimited(ipKey)) {
+  if (!isServerSupabaseAdminConfigured()) {
     return NextResponse.json(
       {
         error:
-          "Too many requests from this connection. Please wait a minute before trying again.",
+          "Connection response service is not configured on the server. Please try again later.",
       },
-      { status: 429 }
+      { status: 503 }
     );
   }
 
@@ -90,11 +46,37 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const ipHash = sha256Hex(extractTrustedClientIp(request)).slice(0, 24);
   const tokenHash = sha256Hex(parsed.data.token);
 
   try {
-    const supabase = await createClient();
-    const { data, error } = await supabase.rpc("respond_to_connection", {
+    const admin = createAdminClient();
+
+    const { data: rateData, error: rateError } = await admin.rpc(
+      "check_public_rate_limit",
+      {
+        p_bucket_key: `conn-respond:${ipHash}`,
+        p_max_hits: 20,
+        p_window_seconds: 60,
+      }
+    );
+
+    if (
+      !rateError &&
+      rateData &&
+      typeof rateData === "object" &&
+      (rateData as { allowed?: boolean }).allowed === false
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Too many requests from this connection. Please wait a minute before trying again.",
+        },
+        { status: 429 }
+      );
+    }
+
+    const { data, error } = await admin.rpc("respond_to_connection", {
       p_token_hash: tokenHash,
       p_decision: parsed.data.decision,
     });
@@ -117,6 +99,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: "This connection link is invalid or has expired." },
         { status: 404 }
+      );
+    }
+
+    if (result.status === "expired") {
+      return NextResponse.json(
+        { error: "This connection response link has expired." },
+        { status: 410 }
+      );
+    }
+
+    if (result.status === "already_responded") {
+      return NextResponse.json(
+        {
+          status: "already_responded",
+          decision: result.decision,
+          error: "A response has already been recorded for this connection.",
+        },
+        { status: 409 }
       );
     }
 

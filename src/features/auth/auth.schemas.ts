@@ -90,7 +90,8 @@ export function evaluatePasswordStrength(
 
 /**
  * Validates that an OAuth or post-auth redirect target is a safe relative path,
- * blocking open-redirect vectors like //evil.com or absolute external URLs.
+ * blocking open-redirect vectors like //evil.com, control-character tricks (/\t/evil.com),
+ * backslash confusion, external URLs, and API/callback redirect loops.
  */
 export function sanitizeRedirectPath(
   next: string | null | undefined,
@@ -100,10 +101,31 @@ export function sanitizeRedirectPath(
     return fallback;
   }
 
+  // Reject any ASCII control characters (including \t, \r, \n) before trimming or parsing
+  if (/[\u0000-\u001f\u007f]/.test(next)) {
+    return fallback;
+  }
+
   const trimmed = next.trim();
   if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
     return fallback;
   }
 
-  return trimmed;
+  try {
+    const base = "https://avtive.invalid";
+    const resolved = new URL(trimmed, base);
+    if (resolved.origin !== base) {
+      return fallback;
+    }
+    if (
+      resolved.pathname.startsWith("/api/") ||
+      resolved.pathname === "/auth/callback" ||
+      resolved.pathname.startsWith("/auth/callback/")
+    ) {
+      return fallback;
+    }
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return fallback;
+  }
 }

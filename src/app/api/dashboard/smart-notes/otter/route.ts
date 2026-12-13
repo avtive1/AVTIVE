@@ -4,6 +4,7 @@ import { isPublicSupabaseConfigured } from "@/lib/env";
 import {
   getOtterConversation,
   getOtterProviderStatus,
+  isUserAuthorizedForOtterApi,
   listOtterConversations,
   submitOtterRecordingUrl,
 } from "@/lib/providers/otter";
@@ -73,6 +74,17 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  if (!isUserAuthorizedForOtterApi(user.id)) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          "Your account is not authorized to access the shared Otter.ai Enterprise workspace. Use manual Otter .txt upload or paste instead.",
+      },
+      { status: 403 }
+    );
+  }
+
   if (conversationId) {
     const res = await getOtterConversation(conversationId);
     if (!res.ok) {
@@ -134,6 +146,17 @@ export async function POST(request: NextRequest) {
           "Otter.ai Public API is not configured. Direct API access requires an Otter Enterprise workspace with OTTER_API_KEY set on the server. Use manual Otter .txt upload or paste instead.",
       },
       { status: 503 }
+    );
+  }
+
+  if (!isUserAuthorizedForOtterApi(user.id)) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          "Your account is not authorized to access the shared Otter.ai Enterprise workspace. Use manual Otter .txt upload or paste instead.",
+      },
+      { status: 403 }
     );
   }
 
