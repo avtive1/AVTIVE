@@ -114,13 +114,16 @@ export async function POST(request: NextRequest) {
     });
 
   if (uploadError) {
+    console.error("[profile/media] storage upload failed", {
+      code: (uploadError as { statusCode?: string }).statusCode ?? "unknown",
+    });
     return NextResponse.json(
       {
         ok: false,
         error:
           uploadError.message?.toLowerCase().includes("not found")
             ? "Profile media storage is temporarily unavailable."
-            : uploadError.message || "Failed to upload image to storage.",
+            : "Failed to upload image to storage. Please try again.",
       },
       { status: 502 }
     );
@@ -189,8 +192,9 @@ export async function DELETE(request: NextRequest) {
     .remove([objectPath]);
 
   if (error) {
+    console.error("[profile/media] storage delete failed");
     return NextResponse.json(
-      { ok: false, error: error.message || "Failed to delete media." },
+      { ok: false, error: "Failed to delete media. Please try again." },
       { status: 500 }
     );
   }

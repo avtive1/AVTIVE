@@ -210,14 +210,15 @@ export async function POST(request: NextRequest) {
       });
 
     if (uploadError) {
-      storageStatus.error = uploadError.message;
+      console.error("[onboarding/resume] private storage upload failed");
+      storageStatus.error = "Private storage bucket or policy is currently unavailable.";
     } else {
       storageStatus.uploaded = true;
       storageStatus.path = uploadData?.path ?? objectPath;
     }
-  } catch (err) {
-    storageStatus.error =
-      err instanceof Error ? err.message : "Failed to upload to private storage.";
+  } catch {
+    console.error("[onboarding/resume] unexpected private storage upload error");
+    storageStatus.error = "Failed to upload to private storage.";
   }
 
   const warnings = [...extraction.warnings, ...parseWarnings];

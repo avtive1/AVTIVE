@@ -345,4 +345,65 @@ describe("Versioned SQL migrations & RLS policies", () => {
     expect(wsSql).toContain("add column if not exists external_id text");
     expect(wsSql).toContain("idx_meeting_notes_external_unique");
   });
+
+  it("hardens submit_public_lead, respond_to_connection, triggers, workspace escalation, and profile-media listing in forward-only QA migration", () => {
+    const hardeningSql = fs.readFileSync(
+      path.join(
+        ROOT,
+        "supabase",
+        "migrations",
+        "20261213071043_production_qa_security_hardening.sql"
+      ),
+      "utf8"
+    );
+
+    // Priority 1: submit_public_lead & respond_to_connection & check_public_rate_limit revoked from public, anon, authenticated and granted ONLY to service_role
+    expect(hardeningSql).toContain(
+      "revoke all on function public.submit_public_lead(\n  text, text, text, text, text, text, text, text, jsonb, boolean, timestamptz, text\n) from public, anon, authenticated;"
+    );
+    expect(hardeningSql).toContain(
+      "grant execute on function public.submit_public_lead(\n  text, text, text, text, text, text, text, text, jsonb, boolean, timestamptz, text\n) to service_role;"
+    );
+    expect(hardeningSql).not.toMatch(
+      /grant execute on function public\.submit_public_lead[^;]*to\s+(?:anon|authenticated)/i
+    );
+
+    expect(hardeningSql).toContain(
+      "revoke all on function public.respond_to_connection(text, text)\n  from public, anon, authenticated;"
+    );
+    expect(hardeningSql).toContain(
+      "grant execute on function public.respond_to_connection(text, text)\n  to service_role;"
+    );
+    expect(hardeningSql).toContain("if v_conn.status <> 'pending' then");
+    expect(hardeningSql).toContain("response_token_hash = null");
+    expect(hardeningSql).toContain("for update;");
+
+    expect(hardeningSql).toContain("create or replace function public.check_public_rate_limit(");
+    expect(hardeningSql).toContain(
+      "revoke all on function public.check_public_rate_limit(text, integer, integer)\n  from public, anon, authenticated;"
+    );
+
+    // Critical tenant scoping on lifecycle triggers
+    expect(hardeningSql).toContain("where id = new.connection_id\n        and user_id = new.owner_user_id;");
+    expect(hardeningSql).toContain("trg_validate_lead_submission_connection_owner");
+
+    // Critical workspace admin -> owner escalation protection & tenant row guard
+    expect(hardeningSql).toContain("trg_protect_workspace_ownership");
+    expect(hardeningSql).toContain("trg_protect_workspace_member_identity");
+    expect(hardeningSql).toContain("trg_protect_connections_ownership");
+    expect(hardeningSql).toContain("trg_protect_meeting_notes_ownership");
+
+    // High: profile-media bucket listing enumeration fixed
+    expect(hardeningSql).toContain('drop policy if exists "profile_media_public_read" on storage.objects;');
+    expect(hardeningSql).toContain('create policy "profile_media_select_own"');
+
+    // High: cross-table slug uniqueness & workspace_cards entitlement enforcement
+    expect(hardeningSql).toContain("trg_profiles_cross_slug_unique");
+    expect(hardeningSql).toContain("trg_workspace_cards_cross_slug_unique");
+    expect(hardeningSql).toContain("trg_workspace_cards_entitlement");
+
+    // No destructive statements
+    expect(hardeningSql).not.toMatch(/drop\s+table/i);
+    expect(hardeningSql).not.toMatch(/truncate\s+/i);
+  });
 });

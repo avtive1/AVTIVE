@@ -77,13 +77,19 @@ export async function POST(request: NextRequest) {
 
   const safeRecentReminders = async () => {
     try {
-      const { data, count } = await supabase
+      const baseQuery = supabase
         .from("reminders")
         .select("person_name, title, remind_at, reminder_type", {
           count: "exact",
         })
         .eq("user_id", user.id)
-        .eq("status", "scheduled")
+        .eq("status", "scheduled");
+
+      const scopedQuery = scopedWorkspaceId
+        ? baseQuery.eq("workspace_id", scopedWorkspaceId)
+        : baseQuery.is("workspace_id", null);
+
+      const { data, count } = await scopedQuery
         .order("remind_at", { ascending: true })
         .limit(5);
       return {
@@ -102,10 +108,15 @@ export async function POST(request: NextRequest) {
 
   const safeRecentNotes = async () => {
     try {
-      const { data, count } = await supabase
+      const baseQuery = supabase
         .from("meeting_notes")
-        .select("title, meeting_date, structured_notes", { count: "exact" })
-        .eq("user_id", user.id)
+        .select("title, meeting_date, structured_notes", { count: "exact" });
+
+      const scopedQuery = scopedWorkspaceId
+        ? baseQuery.eq("workspace_id", scopedWorkspaceId)
+        : baseQuery.eq("user_id", user.id).is("workspace_id", null);
+
+      const { data, count } = await scopedQuery
         .order("meeting_date", { ascending: false })
         .limit(5);
       return {

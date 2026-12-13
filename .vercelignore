@@ -1,0 +1,20 @@
+# Dependencies and build outputs (root-anchored)
+/node_modules
+/.next
+/out
+/coverage
+*.tsbuildinfo
+
+# Local environment files and secrets
+/.env*
+
+# Non-runtime root folders (includes 147 MB Avtive.pdf under /docs)
+/docs
+/tests
+/.agents
+/supabase
+/.git
+/.vercel
+/playwright.config.ts
+/playwright-report
+/test-results

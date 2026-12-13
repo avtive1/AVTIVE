@@ -282,6 +282,13 @@ export function isExternalOAuthProviderConfigured(
     };
   }
 
+  if (provider === "instagram") {
+    return {
+      configured: false,
+      missing: ["Meta Instagram Business Login app approval"],
+    };
+  }
+
   const missing: string[] = [];
   if (!isTokenEncryptionConfigured()) missing.push("OAUTH_TOKEN_ENCRYPTION_KEY");
   if (!isServerSupabaseAdminConfigured()) missing.push("SUPABASE_SECRET_KEY");
@@ -291,7 +298,7 @@ export function isExternalOAuthProviderConfigured(
     if (!process.env.LINKEDIN_CLIENT_SECRET?.trim()) {
       missing.push("LINKEDIN_CLIENT_SECRET");
     }
-  } else if (provider === "instagram" || provider === "facebook") {
+  } else if (provider === "facebook") {
     if (!process.env.META_APP_ID?.trim()) missing.push("META_APP_ID");
     if (!process.env.META_APP_SECRET?.trim()) missing.push("META_APP_SECRET");
   } else if (provider === "x") {

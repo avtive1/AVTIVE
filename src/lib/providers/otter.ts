@@ -80,8 +80,29 @@ function getOtterApiBase(): string {
 }
 
 /**
+ * Checks whether an authenticated Avtive user is explicitly authorized to access
+ * the shared server-wide Otter.ai Enterprise workspace API key.
+ * Prevents cross-tenant meeting transcript exposure across unrelated SaaS accounts.
+ */
+export function isUserAuthorizedForOtterApi(userId: string): boolean {
+  const allowedRaw = [
+    process.env.OTTER_ALLOWED_USER_IDS ?? "",
+    process.env.OTTER_DEFAULT_USER_ID ?? "",
+  ]
+    .join(",")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+
+  if (allowedRaw.length === 0) {
+    return false;
+  }
+  return allowedRaw.includes(userId);
+}
+
+/**
  * Validates that a recording URL submitted for Otter transcription is a public HTTPS URL
- * (blocks private IPs, localhost, and non-HTTP schemes against SSRF).
+ * (blocks cleartext HTTP, IPv4/IPv6 loopback, link-local, CGNAT, private ranges, and internal hosts against SSRF).
  */
 export function validateRecordingUrl(rawUrl: string): {
   ok: true;
@@ -93,24 +114,33 @@ export function validateRecordingUrl(rawUrl: string): {
   const trimmed = rawUrl.trim();
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      return { ok: false, error: "Recording URL must use http or https." };
+    if (parsed.protocol !== "https:") {
+      return { ok: false, error: "Recording URL must use https." };
     }
-    const host = parsed.hostname.toLowerCase();
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
     if (
+      !host ||
       host === "localhost" ||
-      host === "127.0.0.1" ||
+      host === "0.0.0.0" ||
+      host === "::" ||
       host === "::1" ||
+      host.startsWith("127.") ||
       host.startsWith("10.") ||
       host.startsWith("192.168.") ||
       host.startsWith("169.254.") ||
       /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ||
+      /^::ffff:(?:127\.|10\.|192\.168\.|169\.254\.|0\.0\.0\.0|172\.(?:1[6-9]|2\d|3[01])\.)/.test(
+        host
+      ) ||
+      /^(?:fc|fd)[0-9a-f]{2}:/.test(host) ||
+      /^fe[89ab][0-9a-f]:/.test(host) ||
       host.endsWith(".local") ||
       host.endsWith(".internal")
     ) {
       return {
         ok: false,
-        error: "Recording URL must be publicly reachable over the internet.",
+        error: "Recording URL must be publicly reachable over HTTPS.",
       };
     }
     return { ok: true, url: parsed.toString() };
