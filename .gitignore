@@ -44,3 +44,7 @@ next-env.d.ts
 
 # supabase cli temporary link metadata
 /supabase/.temp/
+
+# playwright e2e outputs
+/playwright-report/
+/test-results/

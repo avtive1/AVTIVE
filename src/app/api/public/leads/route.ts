@@ -2,20 +2,12 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { publicLeadSubmitSchema } from "@/features/leads/leads.schemas";
 import { normalizePublicLeadSource } from "@/features/leads/leads.types";
-import { isPublicSupabaseConfigured } from "@/lib/env";
-import { createClient } from "@/lib/supabase/server";
+import { isServerSupabaseAdminConfigured } from "@/lib/env";
+import { extractTrustedClientIp } from "@/lib/security/client-ip";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function extractClientIp(request: NextRequest): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return request.headers.get("x-real-ip")?.trim() || "unknown";
-}
 
 function sha256Hex(value: string): string {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -23,13 +15,17 @@ function sha256Hex(value: string): string {
 
 /**
  * Public visitor lead submission endpoint (`POST /api/public/leads`).
- * Uses the tightly scoped `submit_public_lead` Postgres RPC for sliding-window rate limiting,
- * offline idempotency deduplication, pending connection creation, and follow-up job scheduling.
+ * Invokes the server-only (`service_role`) `submit_public_lead` Postgres RPC
+ * using a server-derived, IP-hashed rate-limit key so anonymous callers cannot
+ * bypass rate limiting by calling the RPC directly.
  */
 export async function POST(request: NextRequest) {
-  if (!isPublicSupabaseConfigured()) {
+  if (!isServerSupabaseAdminConfigured()) {
     return NextResponse.json(
-      { error: "Supabase backend is not configured." },
+      {
+        error:
+          "Lead capture service is not configured on the server. Please try again later.",
+      },
       { status: 503 }
     );
   }
@@ -58,15 +54,16 @@ export async function POST(request: NextRequest) {
 
   const data = parsed.data;
   const normalizedSource = normalizePublicLeadSource(data.source);
-  const ipHash = sha256Hex(extractClientIp(request)).slice(0, 24);
+  const clientIp = extractTrustedClientIp(request);
+  const ipHash = sha256Hex(clientIp).slice(0, 24);
   const rateKey = `lead:${data.slug}:${ipHash}`;
 
   const responseToken = crypto.randomBytes(24).toString("hex");
   const responseTokenHash = sha256Hex(responseToken);
 
   try {
-    const supabase = await createClient();
-    const { data: rpcResult, error } = await supabase.rpc("submit_public_lead", {
+    const admin = createAdminClient();
+    const { data: rpcResult, error } = await admin.rpc("submit_public_lead", {
       p_slug: data.slug,
       p_rate_key: rateKey,
       p_source: normalizedSource,

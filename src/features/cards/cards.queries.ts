@@ -181,7 +181,7 @@ export async function getPublicCardBySlug(
   rawSlug: string
 ): Promise<CardPreviewData | null> {
   const slug = rawSlug.trim().toLowerCase();
-  if (!slug || !/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/.test(slug)) {
+  if (!slug || !/^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/.test(slug)) {
     return null;
   }
 

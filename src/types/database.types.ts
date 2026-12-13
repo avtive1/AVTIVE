@@ -1112,6 +1112,14 @@ export type Database = {
         Args: { p_workspace_id: string };
         Returns: Json;
       };
+      check_public_rate_limit: {
+        Args: {
+          p_bucket_key: string;
+          p_max_hits?: number;
+          p_window_seconds?: number;
+        };
+        Returns: Json;
+      };
     };
   };
 };

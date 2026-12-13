@@ -87,6 +87,12 @@ export async function GET(
   const callbackUrl = `${siteUrl}/api/linked-accounts/${provider}/callback`;
   let authorizeUrl: URL;
 
+  if (provider === "instagram") {
+    returnUrl.searchParams.set("error", "instagram_business_api_required");
+    returnUrl.searchParams.set("provider", "instagram");
+    return NextResponse.redirect(returnUrl);
+  }
+
   if (provider === "linkedin") {
     authorizeUrl = new URL("https://www.linkedin.com/oauth/v2/authorization");
     authorizeUrl.searchParams.set("response_type", "code");
@@ -97,7 +103,7 @@ export async function GET(
     authorizeUrl.searchParams.set("redirect_uri", callbackUrl);
     authorizeUrl.searchParams.set("scope", "openid profile email");
     authorizeUrl.searchParams.set("state", state);
-  } else if (provider === "facebook" || provider === "instagram") {
+  } else if (provider === "facebook") {
     authorizeUrl = new URL("https://www.facebook.com/v21.0/dialog/oauth");
     authorizeUrl.searchParams.set(
       "client_id",
