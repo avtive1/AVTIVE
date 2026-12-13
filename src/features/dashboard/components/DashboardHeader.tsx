@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
+  ArrowRight,
   Bell,
   CheckCheck,
   CheckCircle2,
@@ -32,12 +34,26 @@ type DashboardHeaderProps = {
   nextIncompleteProfileLabel?: string;
   publicSlug?: string;
   notifications?: NotificationRecord[];
+  onSelectConnection?: (connectionId: string) => void;
+  onRefreshNotifications?: () => void;
   onOpenMobileMenu: () => void;
 };
 
+function formatNotificationTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 /**
  * Workspace top bar matching Avtive.pdf Pages 10–16 with real user completion,
- * notification bell, live public card preview link, and individual quick-action menu (no company creation).
+ * clickable notification bell (opening exact connection details), live public card
+ * preview link, and individual quick-action menu (no company creation).
  */
 export function DashboardHeader({
   fullName,
@@ -46,8 +62,11 @@ export function DashboardHeader({
   nextIncompleteProfileLabel = "Complete Profile",
   publicSlug,
   notifications: initialNotifications = [],
+  onSelectConnection,
+  onRefreshNotifications,
   onOpenMobileMenu,
 }: DashboardHeaderProps) {
+  const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] =
@@ -95,6 +114,37 @@ export function DashboardHeader({
     };
   }, [menuOpen, notifOpen]);
 
+  const handleToggleNotifications = () => {
+    const nextOpen = !notifOpen;
+    setNotifOpen(nextOpen);
+    if (!nextOpen) return;
+
+    if (onRefreshNotifications) {
+      onRefreshNotifications();
+      return;
+    }
+
+    // On non-dashboard pages, fetch fresh notifications when opening the bell
+    void (async () => {
+      try {
+        const res = await fetch("/api/dashboard/incoming?notificationsOnly=1", {
+          method: "GET",
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          notifications?: NotificationRecord[];
+        };
+        if (Array.isArray(data.notifications)) {
+          setNotifications(data.notifications);
+        }
+      } catch {
+        // Keep current list on transient failure
+      }
+    })();
+  };
+
   const handleMarkRead = (id: string) => {
     startTransition(async () => {
       try {
@@ -110,6 +160,33 @@ export function DashboardHeader({
         // Leave unread state unchanged on failure
       }
     });
+  };
+
+  const handleOpenNotification = (item: NotificationRecord) => {
+    if (!item.readAt) {
+      const now = new Date().toISOString();
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, readAt: now } : n))
+      );
+      startTransition(async () => {
+        try {
+          await markNotificationReadAction(item.id);
+        } catch {
+          // Non-blocking: navigation/focus proceeds immediately
+        }
+      });
+    }
+
+    setNotifOpen(false);
+    if (item.connectionId) {
+      if (onSelectConnection) {
+        onSelectConnection(item.connectionId);
+      } else {
+        router.push(
+          `/dashboard?connection=${encodeURIComponent(item.connectionId)}`
+        );
+      }
+    }
   };
 
   const handleMarkAllRead = () => {
@@ -188,14 +265,18 @@ export function DashboardHeader({
           <div className="relative" ref={notifRef}>
             <button
               type="button"
-              onClick={() => setNotifOpen((prev) => !prev)}
+              onClick={handleToggleNotifications}
               aria-label="Notifications"
               aria-expanded={notifOpen}
+              data-testid="notifications-bell"
               className="relative inline-flex size-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
             >
               <Bell className="size-4" />
               {unreadCount > 0 ? (
-                <span className="absolute -top-1 -right-1 flex min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold text-white">
+                <span
+                  data-testid="notifications-unread-badge"
+                  className="absolute -top-1 -right-1 flex min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold text-white"
+                >
                   {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
               ) : null}
@@ -234,30 +315,71 @@ export function DashboardHeader({
                     {notifications.map((item) => (
                       <div
                         key={item.id}
-                        className={`rounded-lg border p-2.5 text-xs ${
+                        data-testid="notification-item"
+                        data-connection-id={item.connectionId ?? undefined}
+                        className={`rounded-lg border p-2.5 text-xs transition-colors ${
                           item.readAt
                             ? "border-gray-100 bg-white text-gray-600"
                             : "border-blue-100 bg-blue-50/60 text-gray-800"
-                        }`}
+                        } ${item.connectionId ? "hover:border-[#335CFF]/40" : ""}`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <p className="font-semibold text-gray-900">
-                            {item.title}
-                          </p>
+                          {item.connectionId ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenNotification(item)}
+                              className="min-w-0 flex-1 text-left"
+                            >
+                              <p className="font-semibold text-gray-900">
+                                {item.title}
+                              </p>
+                              <p className="mt-0.5 text-[11px] leading-relaxed text-gray-600">
+                                {item.body}
+                              </p>
+                              <div className="mt-1.5 flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#335CFF]">
+                                  <span>View contact details</span>
+                                  <ArrowRight className="size-3" />
+                                </span>
+                                <span
+                                  suppressHydrationWarning
+                                  className="text-[10px] text-gray-400"
+                                >
+                                  {formatNotificationTime(item.createdAt)}
+                                </span>
+                              </div>
+                            </button>
+                          ) : (
+                            <div className="min-w-0 flex-1">
+                              <p className="font-semibold text-gray-900">
+                                {item.title}
+                              </p>
+                              <p className="mt-0.5 text-[11px] leading-relaxed text-gray-600">
+                                {item.body}
+                              </p>
+                              <p
+                                suppressHydrationWarning
+                                className="mt-1 text-[10px] text-gray-400"
+                              >
+                                {formatNotificationTime(item.createdAt)}
+                              </p>
+                            </div>
+                          )}
+
                           {!item.readAt ? (
                             <button
                               type="button"
                               disabled={isPending}
-                              onClick={() => handleMarkRead(item.id)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleMarkRead(item.id);
+                              }}
                               className="shrink-0 text-[10px] font-medium text-[#335CFF] hover:underline"
                             >
                               Read
                             </button>
                           ) : null}
                         </div>
-                        <p className="mt-0.5 text-[11px] leading-relaxed text-gray-600">
-                          {item.body}
-                        </p>
                       </div>
                     ))}
                   </div>

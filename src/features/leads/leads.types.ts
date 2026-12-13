@@ -60,6 +60,8 @@ export type FollowUpDeliveryStatus =
 
 export type ConnectionRecord = {
   id: string;
+  workspaceId?: string | null;
+  workspaceName?: string | null;
   contactName: string;
   contactTitle: string | null;
   contactCompany: string | null;
@@ -73,9 +75,23 @@ export type ConnectionRecord = {
   status: ConnectionStatus;
   followUpStatus: FollowUpDeliveryStatus;
   notes: string | null;
+  customFields?: Record<string, string>;
+  customFieldLabels?: Record<string, string>;
   respondedAt: string | null;
   createdAt: string;
 };
+
+export function formatCustomFieldLabel(
+  key: string,
+  labelMap?: Record<string, string>
+): string {
+  const mapped = labelMap?.[key]?.trim();
+  if (mapped) return mapped;
+  return key
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
 
 export type ScheduledJobSummary = {
   id: string;

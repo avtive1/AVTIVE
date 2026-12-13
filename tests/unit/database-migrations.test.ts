@@ -408,4 +408,44 @@ describe("Versioned SQL migrations & RLS policies", () => {
     expect(hardeningSql).not.toMatch(/drop\s+table/i);
     expect(hardeningSql).not.toMatch(/truncate\s+/i);
   });
+
+  it("updates submit_public_lead notification copy while preserving service_role-only grants and enabling Realtime safely", () => {
+    const realtimeSql = fs
+      .readFileSync(
+        path.join(
+          ROOT,
+          "supabase",
+          "migrations",
+          "20261213165640_incoming_connections_realtime_and_notifications.sql"
+        ),
+        "utf8"
+      )
+      .replace(/\r\n/g, "\n");
+
+    // Notification copy updated cleanly
+    expect(realtimeSql).toContain("'New Connection Received'");
+    expect(realtimeSql).toContain(
+      "has shared their contact details with you via "
+    );
+
+    // Must preserve Priority 1 service_role-only restriction on submit_public_lead
+    expect(realtimeSql).toContain(
+      "revoke all on function public.submit_public_lead(\n  text, text, text, text, text, text, text, text, jsonb, boolean, timestamptz, text\n) from public, anon, authenticated;"
+    );
+    expect(realtimeSql).toContain(
+      "grant execute on function public.submit_public_lead(\n  text, text, text, text, text, text, text, text, jsonb, boolean, timestamptz, text\n) to service_role;"
+    );
+    expect(realtimeSql).not.toMatch(
+      /grant execute on function public\.submit_public_lead[^;]*to\s+(?:anon|authenticated)/i
+    );
+
+    // Idempotent Realtime publication registration for RLS-protected tables
+    expect(realtimeSql).toContain("alter publication supabase_realtime add table public.connections;");
+    expect(realtimeSql).toContain("alter publication supabase_realtime add table public.notifications;");
+
+    // No destructive statements or RLS weakening
+    expect(realtimeSql).not.toMatch(/drop\s+table/i);
+    expect(realtimeSql).not.toMatch(/truncate\s+/i);
+    expect(realtimeSql).not.toMatch(/disable row level security/i);
+  });
 });
