@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const MAX_SCAN_BYTES = 10 * 1024 * 1024; // 10 MB matching private card-scans bucket
 const ALLOWED_IMAGE_MIME = new Map<string, string>([
@@ -128,6 +129,11 @@ export async function POST(request: NextRequest) {
 
   const ocr = await scanBusinessCardImageBuffer(buffer);
   if (!ocr.ok) {
+    console.error("[dashboard/card-scan] local OCR did not extract card text", {
+      reason: ocr.reason,
+      mime: detectedMime,
+      bytes: buffer.length,
+    });
     return NextResponse.json(
       {
         error: ocr.errorMessage,

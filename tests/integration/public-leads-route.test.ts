@@ -277,4 +277,116 @@ describe("Public Leads & Connection Response API routes (hardened)", () => {
     );
     expect(limitedRes.status).toBe(429);
   });
+
+  it("returns 502 and logs sanitized server diagnostics without PII on invalid API key or permission errors", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      // Case 1: Supabase gateway 401 Invalid API key (e.g., masked SUPABASE_SECRET_KEY)
+      rpcMock.mockResolvedValueOnce({
+        data: null,
+        status: 401,
+        error: {
+          code: undefined,
+          message: "Invalid API key for sb_secret_exposedValue123456",
+        },
+      });
+
+      const invalidKeyRes = await submitLeadPost(
+        makeJsonRequest("http://localhost:3000/api/public/leads", {
+          slug: "alex-rivera-a1b2c3",
+          source: "qr",
+          clientSubmissionId: "client-sub-err-001",
+          visitorName: "Secret Visitor Name",
+          visitorEmail: "private.visitor@example.com",
+          visitorPhone: "+1 415 555 0199",
+        })
+      );
+
+      expect(invalidKeyRes.status).toBe(502);
+      const invalidKeyJson = await invalidKeyRes.json();
+      expect(invalidKeyJson.error).not.toMatch(/Invalid API key|sb_secret_/i);
+
+      // Case 2: PostgreSQL 42501 permission denied on RPC
+      rpcMock.mockResolvedValueOnce({
+        data: null,
+        status: 403,
+        error: {
+          code: "42501",
+          message: "permission denied for function submit_public_lead",
+        },
+      });
+
+      const permRes = await submitLeadPost(
+        makeJsonRequest("http://localhost:3000/api/public/leads", {
+          slug: "alex-rivera-a1b2c3",
+          source: "link",
+          clientSubmissionId: "client-sub-err-002",
+          visitorName: "Secret Visitor Name",
+          visitorEmail: "private.visitor@example.com",
+        })
+      );
+
+      expect(permRes.status).toBe(502);
+      const permJson = await permRes.json();
+      expect(permJson.error).not.toMatch(/42501|submit_public_lead/i);
+
+      const allLogged = JSON.stringify(errorSpy.mock.calls);
+      expect(allLogged).toContain("permission_or_auth");
+      expect(allLogged).toContain("42501");
+      expect(allLogged).toContain("[key-redacted]");
+      expect(allLogged).not.toContain("Secret Visitor Name");
+      expect(allLogged).not.toContain("private.visitor@example.com");
+      expect(allLogged).not.toContain("415 555 0199");
+      expect(allLogged).not.toContain("sb_secret_exposedValue123456");
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("returns 503 on missing migration errors and 500 on unexpected DB/runtime exceptions with safe logs", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      rpcMock.mockResolvedValueOnce({
+        data: null,
+        status: 404,
+        error: {
+          code: "PGRST202",
+          message: "Could not find the function public.submit_public_lead in the schema cache",
+        },
+      });
+
+      const missingMigRes = await submitLeadPost(
+        makeJsonRequest("http://localhost:3000/api/public/leads", {
+          slug: "alex-rivera-a1b2c3",
+          source: "qr",
+          clientSubmissionId: "client-sub-err-003",
+          visitorName: "Taylor Morgan",
+        })
+      );
+      expect(missingMigRes.status).toBe(503);
+
+      rpcMock.mockRejectedValueOnce(
+        new Error("Network error with Bearer supersecrettoken12345 for lead@example.com")
+      );
+      const unexpectedRes = await submitLeadPost(
+        makeJsonRequest("http://localhost:3000/api/public/leads", {
+          slug: "alex-rivera-a1b2c3",
+          source: "qr",
+          clientSubmissionId: "client-sub-err-004",
+          visitorName: "Taylor Morgan",
+        })
+      );
+      expect(unexpectedRes.status).toBe(500);
+
+      const allLogged = JSON.stringify(errorSpy.mock.calls);
+      expect(allLogged).toContain("missing_migration");
+      expect(allLogged).toContain("unexpected_exception");
+      expect(allLogged).toContain("Bearer [redacted]");
+      expect(allLogged).toContain("[email-redacted]");
+      expect(allLogged).not.toContain("supersecrettoken12345");
+      expect(allLogged).not.toContain("lead@example.com");
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
 });

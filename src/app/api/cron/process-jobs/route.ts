@@ -9,6 +9,7 @@ import { isServerSupabaseAdminConfigured } from "@/lib/env";
 import { sendTransactionalEmail } from "@/lib/providers/email";
 import { sendFollowUpMessage } from "@/lib/providers/messaging";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { classifySupabaseRpcError } from "@/lib/supabase/rpc-diagnostics";
 import type { Database } from "@/types/database.types";
 
 export const runtime = "nodejs";
@@ -108,7 +109,7 @@ async function handleCronDispatch(request: NextRequest) {
     .lt("updated_at", staleBeforeIso)
     .lt("attempts", 3);
 
-  const { data: dueJobs, error: fetchError } = await admin
+  const { data: dueJobs, error: fetchError, status: fetchStatus } = await admin
     .from("scheduled_jobs")
     .select("*")
     .eq("status", "pending")
@@ -117,12 +118,16 @@ async function handleCronDispatch(request: NextRequest) {
     .limit(25);
 
   if (fetchError) {
+    const diagnosed = classifySupabaseRpcError(fetchError, fetchStatus);
     console.error("[cron/process-jobs] failed to query due jobs", {
-      code: fetchError.code ?? "unknown",
+      category: diagnosed.category,
+      code: diagnosed.code,
+      upstreamStatus: diagnosed.upstreamStatus,
+      message: diagnosed.sanitizedMessage,
     });
     return NextResponse.json(
       { error: "Failed to query due scheduled jobs." },
-      { status: 500 }
+      { status: diagnosed.httpStatus }
     );
   }
 

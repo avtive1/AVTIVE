@@ -4,6 +4,10 @@ import { connectionResponseSchema } from "@/features/leads/leads.schemas";
 import { isServerSupabaseAdminConfigured } from "@/lib/env";
 import { extractTrustedClientIp } from "@/lib/security/client-ip";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  classifySupabaseRpcError,
+  sanitizeDiagnosticMessage,
+} from "@/lib/supabase/rpc-diagnostics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -76,15 +80,25 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data, error } = await admin.rpc("respond_to_connection", {
-      p_token_hash: tokenHash,
-      p_decision: parsed.data.decision,
-    });
+    const { data, error, status: rpcStatus } = await admin.rpc(
+      "respond_to_connection",
+      {
+        p_token_hash: tokenHash,
+        p_decision: parsed.data.decision,
+      }
+    );
 
     if (error) {
+      const diagnosed = classifySupabaseRpcError(error, rpcStatus);
+      console.error("[public/connections/respond] respond_to_connection failed", {
+        category: diagnosed.category,
+        code: diagnosed.code,
+        upstreamStatus: diagnosed.upstreamStatus,
+        message: diagnosed.sanitizedMessage,
+      });
       return NextResponse.json(
         { error: "Unable to update connection status right now." },
-        { status: 500 }
+        { status: diagnosed.httpStatus }
       );
     }
 
@@ -136,7 +150,11 @@ export async function POST(request: NextRequest) {
       },
       { status: 200 }
     );
-  } catch {
+  } catch (err) {
+    console.error("[public/connections/respond] unexpected exception", {
+      category: "unexpected_exception",
+      message: sanitizeDiagnosticMessage(err),
+    });
     return NextResponse.json(
       { error: "Unexpected error updating connection status." },
       { status: 500 }
