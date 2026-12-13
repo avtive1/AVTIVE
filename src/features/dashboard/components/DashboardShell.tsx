@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { DashboardOverview } from "../dashboard.types";
+import { useIncomingConnectionsSync } from "../useIncomingConnectionsSync";
 import { ConnectionHistoryWidget } from "./ConnectionHistoryWidget";
 import { DashboardHeader } from "./DashboardHeader";
 import { DashboardSidebar } from "./DashboardSidebar";
@@ -14,10 +15,56 @@ type DashboardShellProps = {
 };
 
 /**
- * Responsive dashboard shell matching Avtive.pdf Page 10 with genuine user data and empty states.
+ * Responsive dashboard shell matching Avtive.pdf Page 10 with genuine user data,
+ * live incoming connection synchronization, and clickable notification-to-connection navigation.
  */
 export function DashboardShell({ overview }: DashboardShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [focusedConnectionId, setFocusedConnectionId] = useState<string | null>(
+    null
+  );
+
+  const {
+    connections,
+    connectionMetrics,
+    tablesReady,
+    notifications,
+    focusedExternalConnection,
+    refreshNow,
+    clearFocusedExternal,
+  } = useIncomingConnectionsSync({
+    userId: overview.userId,
+    initialConnections: overview.connections,
+    initialMetrics: overview.connectionMetrics,
+    initialTablesReady: overview.connectionsTableReady,
+    initialNotifications: overview.notifications,
+  });
+
+  const handleSelectConnection = useCallback(
+    (connectionId: string) => {
+      setFocusedConnectionId(connectionId);
+      void refreshNow(connectionId);
+    },
+    [refreshNow]
+  );
+
+  const handleClearFocus = useCallback(() => {
+    setFocusedConnectionId(null);
+    clearFocusedExternal();
+  }, [clearFocusedExternal]);
+
+  // Honor deep links from subpage notifications (`/dashboard?connection=<uuid>`)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const targetId = params.get("connection")?.trim();
+    if (!targetId) return;
+
+    const frame = window.requestAnimationFrame(() => {
+      handleSelectConnection(targetId);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [handleSelectConnection]);
 
   return (
     <div className="flex min-h-dvh w-full bg-[#F9FAFB]">
@@ -41,7 +88,9 @@ export function DashboardShell({ overview }: DashboardShellProps) {
           nextIncompleteProfileHref={overview.nextIncompleteProfileHref}
           nextIncompleteProfileLabel={overview.nextIncompleteProfileLabel}
           publicSlug={overview.publicSlug}
-          notifications={overview.notifications}
+          notifications={notifications}
+          onSelectConnection={handleSelectConnection}
+          onRefreshNotifications={() => void refreshNow()}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
@@ -55,7 +104,7 @@ export function DashboardShell({ overview }: DashboardShellProps) {
                   organization={overview.organization}
                   entitledTier={overview.entitledTier}
                   onboardingCompleted={overview.onboardingCompleted}
-                  connectionMetrics={overview.connectionMetrics}
+                  connectionMetrics={connectionMetrics}
                 />
                 <VCardWidget
                   fullName={overview.fullName}
@@ -72,8 +121,12 @@ export function DashboardShell({ overview }: DashboardShellProps) {
 
             <div className="min-w-0 xl:col-span-4">
               <ConnectionHistoryWidget
-                initialConnections={overview.connections}
-                tablesReady={overview.connectionsTableReady}
+                initialConnections={connections}
+                tablesReady={tablesReady}
+                focusedConnectionId={focusedConnectionId}
+                focusedExternalConnection={focusedExternalConnection}
+                onClearFocus={handleClearFocus}
+                onConnectionUpdated={() => void refreshNow()}
               />
             </div>
           </div>

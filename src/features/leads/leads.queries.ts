@@ -46,6 +46,137 @@ function parseStringArray(raw: unknown): string[] {
     .filter(Boolean);
 }
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parseCustomFieldsRecord(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanKey = key.trim();
+    if (!cleanKey) continue;
+    const cleanValue =
+      typeof value === "string"
+        ? value.trim()
+        : typeof value === "number" || typeof value === "boolean"
+          ? String(value)
+          : "";
+    if (cleanValue) {
+      result[cleanKey] = cleanValue;
+    }
+  }
+  return result;
+}
+
+type ConnectionRowLike = {
+  id: string;
+  workspace_id?: string | null;
+  contact_name: string;
+  contact_title: string | null;
+  contact_company: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  contact_website: string | null;
+  contact_handle?: string | null;
+  location: string | null;
+  meeting_at: string;
+  source: string;
+  status: string;
+  follow_up_status: string;
+  notes: string | null;
+  responded_at: string | null;
+  created_at: string;
+};
+
+function mapConnectionRow(row: ConnectionRowLike): ConnectionRecord {
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id ?? null,
+    contactName: row.contact_name,
+    contactTitle: row.contact_title,
+    contactCompany: row.contact_company,
+    contactEmail: row.contact_email,
+    contactPhone: row.contact_phone,
+    contactWebsite: row.contact_website,
+    contactHandle: row.contact_handle ?? null,
+    location: row.location,
+    meetingAt: row.meeting_at,
+    source: row.source as ConnectionSource,
+    status: row.status as ConnectionStatus,
+    followUpStatus: row.follow_up_status as FollowUpDeliveryStatus,
+    notes: row.notes,
+    respondedAt: row.responded_at,
+    createdAt: row.created_at,
+  };
+}
+
+/**
+ * Hydrates `customFields` and `customFieldLabels` from RLS-scoped `lead_submissions`
+ * and `lead_capture_configs` strictly for the authenticated owner's connections.
+ */
+async function attachLeadSubmissionCustomFields(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  connections: ConnectionRecord[]
+): Promise<ConnectionRecord[]> {
+  if (connections.length === 0) return connections;
+
+  const connectionIds = connections.map((c) => c.id);
+  const [submissionsRes, captureRes] = await Promise.all([
+    supabase
+      .from("lead_submissions")
+      .select("connection_id, custom_fields")
+      .eq("owner_user_id", userId)
+      .in("connection_id", connectionIds),
+    supabase
+      .from("lead_capture_configs")
+      .select("fields")
+      .eq("user_id", userId)
+      .maybeSingle(),
+  ]);
+
+  if (submissionsRes.error || !submissionsRes.data || submissionsRes.data.length === 0) {
+    return connections;
+  }
+
+  const labelMap: Record<string, string> = {};
+  if (!captureRes.error && captureRes.data?.fields) {
+    for (const field of parseLeadCaptureFields(captureRes.data.fields)) {
+      labelMap[field.key] = field.label;
+    }
+  }
+
+  const customByConnectionId = new Map<string, Record<string, string>>();
+  for (const row of submissionsRes.data) {
+    if (!row.connection_id) continue;
+    const parsed = parseCustomFieldsRecord(row.custom_fields);
+    if (Object.keys(parsed).length > 0) {
+      customByConnectionId.set(row.connection_id, parsed);
+    }
+  }
+
+  if (customByConnectionId.size === 0) return connections;
+
+  return connections.map((conn) => {
+    const customFields = customByConnectionId.get(conn.id);
+    if (!customFields) return conn;
+
+    const labelsForConn: Record<string, string> = {};
+    for (const key of Object.keys(customFields)) {
+      if (labelMap[key]) {
+        labelsForConn[key] = labelMap[key];
+      }
+    }
+
+    return {
+      ...conn,
+      customFields,
+      customFieldLabels:
+        Object.keys(labelsForConn).length > 0 ? labelsForConn : undefined,
+    };
+  });
+}
+
 export function getProviderAvailability(): ProviderAvailability {
   return {
     emailConfigured: isEmailProviderConfigured(),
@@ -177,8 +308,9 @@ export async function getLeadsWorkspaceBundle(): Promise<LeadsWorkspaceBundle> {
 
 /**
  * Loads authenticated user's connections scoped to the active workspace
- * (`workspaceId === null` for personal, UUID for shared/additional workspace)
- * and computes real Daily / Weekly / Monthly metrics.
+ * (`workspaceId === null` for personal, UUID for shared/additional workspace),
+ * hydrates custom Lead Capture fields from `lead_submissions`, and computes
+ * real Daily / Weekly / Monthly metrics.
  */
 export async function getUserConnectionsAndMetrics(
   userId: string,
@@ -192,7 +324,7 @@ export async function getUserConnectionsAndMetrics(
   let query = supabase
     .from("connections")
     .select(
-      "id, contact_name, contact_title, contact_company, contact_email, contact_phone, contact_website, contact_handle, location, meeting_at, source, status, follow_up_status, notes, responded_at, created_at"
+      "id, workspace_id, contact_name, contact_title, contact_company, contact_email, contact_phone, contact_website, contact_handle, location, meeting_at, source, status, follow_up_status, notes, responded_at, created_at"
     );
 
   if (workspaceId) {
@@ -229,7 +361,11 @@ export async function getUserConnectionsAndMetrics(
       .limit(200);
     error = fallback.error;
     data = fallback.data
-      ? fallback.data.map((row) => ({ ...row, contact_handle: null }))
+      ? fallback.data.map((row) => ({
+        ...row,
+        workspace_id: null,
+        contact_handle: null,
+      }))
       : null;
   }
 
@@ -250,7 +386,7 @@ export async function getUserConnectionsAndMetrics(
   let fallbackWeekly = 0;
   let fallbackMonthly = 0;
 
-  const connections: ConnectionRecord[] = (data ?? []).map((row) => {
+  const baseConnections: ConnectionRecord[] = (data ?? []).map((row) => {
     const ts = Date.parse(row.meeting_at || row.created_at);
     if (!Number.isNaN(ts)) {
       if (ts >= dayAgo) fallbackDaily += 1;
@@ -258,50 +394,37 @@ export async function getUserConnectionsAndMetrics(
       if (ts >= monthAgo) fallbackMonthly += 1;
     }
 
-    return {
-      id: row.id,
-      contactName: row.contact_name,
-      contactTitle: row.contact_title,
-      contactCompany: row.contact_company,
-      contactEmail: row.contact_email,
-      contactPhone: row.contact_phone,
-      contactWebsite: row.contact_website,
-      contactHandle: row.contact_handle ?? null,
-      location: row.location,
-      meetingAt: row.meeting_at,
-      source: row.source as ConnectionSource,
-      status: row.status as ConnectionStatus,
-      followUpStatus: row.follow_up_status as FollowUpDeliveryStatus,
-      notes: row.notes,
-      respondedAt: row.responded_at,
-      createdAt: row.created_at,
-    };
+    return mapConnectionRow(row);
   });
 
-  // Compute exact period metrics across all user connections when the 200-row UI slice is saturated
+  // Compute exact period metrics across all user connections in this workspace when the 200-row slice is saturated
   let daily = fallbackDaily;
   let weekly = fallbackWeekly;
   let monthly = fallbackMonthly;
 
-  if ((data?.length ?? 0) >= 200) {
-    const [dailyCountRes, weeklyCountRes, monthlyCountRes] = await Promise.all([
-      supabase
-        .from("connections")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
-        .gte("meeting_at", new Date(dayAgo).toISOString()),
-      supabase
-        .from("connections")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
-        .gte("meeting_at", new Date(weekAgo).toISOString()),
-      supabase
-        .from("connections")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
-        .gte("meeting_at", new Date(monthAgo).toISOString()),
-    ]);
+  const buildScopedCountQuery = (sinceIso: string) => {
+    const base = supabase
+      .from("connections")
+      .select("id", { count: "exact", head: true })
+      .gte("meeting_at", sinceIso);
+    return workspaceId
+      ? base.eq("workspace_id", workspaceId)
+      : base.eq("user_id", userId).is("workspace_id", null);
+  };
 
+  const [connections, periodCounts] = await Promise.all([
+    attachLeadSubmissionCustomFields(supabase, userId, baseConnections),
+    (data?.length ?? 0) >= 200
+      ? Promise.all([
+        buildScopedCountQuery(new Date(dayAgo).toISOString()),
+        buildScopedCountQuery(new Date(weekAgo).toISOString()),
+        buildScopedCountQuery(new Date(monthAgo).toISOString()),
+      ])
+      : Promise.resolve(null),
+  ]);
+
+  if (periodCounts) {
+    const [dailyCountRes, weeklyCountRes, monthlyCountRes] = periodCounts;
     if (!dailyCountRes.error && typeof dailyCountRes.count === "number") {
       daily = dailyCountRes.count;
     }
@@ -318,4 +441,72 @@ export async function getUserConnectionsAndMetrics(
     metrics: { daily, weekly, monthly },
     tablesReady: true,
   };
+}
+
+/**
+ * Loads a single connection accessible to the authenticated user under RLS
+ * (used when opening a notification that targets a connection in another workspace
+ * or outside the active 200-row slice). Never weakens RLS or crosses tenants.
+ */
+export async function getOwnedConnectionById(
+  userId: string,
+  connectionId: string
+): Promise<ConnectionRecord | null> {
+  if (!UUID_REGEX.test(connectionId)) {
+    return null;
+  }
+
+  const supabase = await createClient();
+  let { data, error } = await supabase
+    .from("connections")
+    .select(
+      "id, workspace_id, contact_name, contact_title, contact_company, contact_email, contact_phone, contact_website, contact_handle, location, meeting_at, source, status, follow_up_status, notes, responded_at, created_at"
+    )
+    .eq("id", connectionId)
+    .maybeSingle();
+
+  if (
+    error &&
+    (error.code === "42703" ||
+      error.message?.includes("contact_handle") ||
+      error.message?.includes("workspace_id"))
+  ) {
+    const fallback = await supabase
+      .from("connections")
+      .select(
+        "id, contact_name, contact_title, contact_company, contact_email, contact_phone, contact_website, location, meeting_at, source, status, follow_up_status, notes, responded_at, created_at"
+      )
+      .eq("id", connectionId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    error = fallback.error;
+    data = fallback.data
+      ? { ...fallback.data, workspace_id: null, contact_handle: null }
+      : null;
+  }
+
+  if (error || !data) {
+    return null;
+  }
+
+  let workspaceName = "Personal Workspace";
+  if (data.workspace_id) {
+    const { data: wsRow } = await supabase
+      .from("workspaces")
+      .select("name, is_personal")
+      .eq("id", data.workspace_id)
+      .maybeSingle();
+    if (wsRow && !wsRow.is_personal && wsRow.name?.trim()) {
+      workspaceName = wsRow.name.trim();
+    }
+  }
+
+  const [hydrated] = await attachLeadSubmissionCustomFields(supabase, userId, [
+    {
+      ...mapConnectionRow(data),
+      workspaceName,
+    },
+  ]);
+
+  return hydrated ?? null;
 }
