@@ -164,11 +164,33 @@ export async function POST(request: NextRequest) {
     followUpQuestions: [] as string[],
   };
 
+  const requestedWorkspaceId = parsed.data.data?.workspace_id ?? null;
+  let validatedWorkspaceId: string | null = null;
+  if (requestedWorkspaceId) {
+    const { data: membership } = await admin
+      .from("workspace_members")
+      .select("workspace_id")
+      .eq("workspace_id", requestedWorkspaceId)
+      .eq("user_id", targetUserId)
+      .maybeSingle();
+
+    if (!membership) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Target user is not a member of the specified workspace.",
+        },
+        { status: 403 }
+      );
+    }
+    validatedWorkspaceId = requestedWorkspaceId;
+  }
+
   const { data: inserted, error: insertError } = await admin
     .from("meeting_notes")
     .insert({
       user_id: targetUserId,
-      workspace_id: parsed.data.data?.workspace_id ?? null,
+      workspace_id: validatedWorkspaceId,
       title: conv.title.slice(0, 140),
       meeting_date: conv.createdAt ?? new Date().toISOString(),
       raw_input: conv.transcriptText.slice(0, 15000),
@@ -187,8 +209,11 @@ export async function POST(request: NextRequest) {
         { status: 200 }
       );
     }
+    console.error("[webhooks/otter] failed to save meeting note", {
+      code: insertError.code ?? "unknown",
+    });
     return NextResponse.json(
-      { ok: false, error: insertError.message },
+      { ok: false, error: "Unable to save Otter meeting note." },
       { status: 500 }
     );
   }

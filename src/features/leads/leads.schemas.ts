@@ -153,7 +153,7 @@ export const publicLeadSubmitSchema = z.object({
     .string()
     .trim()
     .toLowerCase()
-    .regex(/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/, "Invalid profile link."),
+    .regex(/^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/, "Invalid profile link."),
   source: z.enum(["qr_code", "shared_link", "nfc", "qr", "link"]).default("shared_link"),
   clientSubmissionId: z
     .string()

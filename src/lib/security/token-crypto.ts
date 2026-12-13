@@ -2,17 +2,23 @@ import crypto from "node:crypto";
 
 const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 12;
+const AUTH_TAG_LENGTH = 16;
+export const MIN_ENCRYPTION_KEY_LENGTH = 32;
 
 export function isTokenEncryptionConfigured(): boolean {
   if (typeof window !== "undefined") return false;
-  return Boolean(process.env.OAUTH_TOKEN_ENCRYPTION_KEY?.trim());
+  const raw = process.env.OAUTH_TOKEN_ENCRYPTION_KEY?.trim() ?? "";
+  return raw.length >= MIN_ENCRYPTION_KEY_LENGTH;
 }
 
 function getKeyBuffer(): Buffer {
-  const raw = process.env.OAUTH_TOKEN_ENCRYPTION_KEY?.trim();
-  if (!raw) {
+  if (typeof window !== "undefined") {
+    throw new Error("OAuth token encryption is strictly server-only.");
+  }
+  const raw = process.env.OAUTH_TOKEN_ENCRYPTION_KEY?.trim() ?? "";
+  if (raw.length < MIN_ENCRYPTION_KEY_LENGTH) {
     throw new Error(
-      "OAUTH_TOKEN_ENCRYPTION_KEY is required to encrypt OAuth provider tokens."
+      `OAUTH_TOKEN_ENCRYPTION_KEY must be at least ${MIN_ENCRYPTION_KEY_LENGTH} characters (recommend 64 hex chars via openssl rand -hex 32).`
     );
   }
   return crypto.createHash("sha256").update(raw, "utf8").digest();
@@ -25,7 +31,9 @@ function getKeyBuffer(): Buffer {
 export function encryptOAuthToken(plaintext: string): string {
   const key = getKeyBuffer();
   const iv = crypto.randomBytes(IV_LENGTH);
-  const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
+  const cipher = crypto.createCipheriv(ALGORITHM, key, iv, {
+    authTagLength: AUTH_TAG_LENGTH,
+  });
   const encrypted = Buffer.concat([
     cipher.update(plaintext, "utf8"),
     cipher.final(),
@@ -36,6 +44,7 @@ export function encryptOAuthToken(plaintext: string): string {
 
 /**
  * Decrypts AES-256-GCM tokens stored by `encryptOAuthToken`.
+ * Strictly enforces 12-byte IV and 16-byte GCM authentication tag lengths.
  */
 export function decryptOAuthToken(ciphertext: string): string {
   const parts = ciphertext.split(":");
@@ -47,7 +56,13 @@ export function decryptOAuthToken(ciphertext: string): string {
   const authTag = Buffer.from(parts[2], "base64url");
   const encrypted = Buffer.from(parts[3], "base64url");
 
-  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+  if (iv.length !== IV_LENGTH || authTag.length !== AUTH_TAG_LENGTH) {
+    throw new Error("Invalid encrypted token envelope.");
+  }
+
+  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv, {
+    authTagLength: AUTH_TAG_LENGTH,
+  });
   decipher.setAuthTag(authTag);
   const decrypted = Buffer.concat([
     decipher.update(encrypted),

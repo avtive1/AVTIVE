@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { isExternalOAuthProviderConfigured } from "@/features/dashboard/integrations.queries";
 import type { LinkedPlatformId } from "@/features/dashboard/integrations.types";
@@ -63,6 +64,12 @@ export async function GET(
     return clearStateAndRedirect(new URL("/login", siteUrl));
   }
 
+  if (provider === "instagram") {
+    returnUrl.searchParams.set("error", "instagram_business_api_required");
+    returnUrl.searchParams.set("provider", "instagram");
+    return clearStateAndRedirect(returnUrl);
+  }
+
   const configCheck = isExternalOAuthProviderConfigured(provider);
   if (!configCheck.configured) {
     returnUrl.searchParams.set("error", "provider_unconfigured");
@@ -75,7 +82,14 @@ export async function GET(
   const cookieVal = request.cookies.get(`avtive_oauth_state_${provider}`)?.value;
   const [expectedState, codeVerifier] = (cookieVal ?? "").split(".");
 
-  if (!code || !returnedState || !expectedState || returnedState !== expectedState) {
+  const statesMatch = (() => {
+    if (!returnedState || !expectedState) return false;
+    const a = Buffer.from(returnedState, "utf8");
+    const b = Buffer.from(expectedState, "utf8");
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  })();
+
+  if (!code || !statesMatch) {
     returnUrl.searchParams.set("error", "oauth_state_mismatch");
     returnUrl.searchParams.set("provider", provider);
     return clearStateAndRedirect(returnUrl);
@@ -138,14 +152,20 @@ export async function GET(
       providerAccountId = profile.sub;
       accountHandle = profile.name || profile.email || "LinkedIn Account";
       profileUrl = "https://www.linkedin.com/feed/";
-    } else if (provider === "facebook" || provider === "instagram") {
-      const tokenUrl = new URL("https://graph.facebook.com/v21.0/oauth/access_token");
-      tokenUrl.searchParams.set("client_id", process.env.META_APP_ID!.trim());
-      tokenUrl.searchParams.set("client_secret", process.env.META_APP_SECRET!.trim());
-      tokenUrl.searchParams.set("redirect_uri", callbackUrl);
-      tokenUrl.searchParams.set("code", code);
-
-      const tokenRes = await fetch(tokenUrl);
+    } else if (provider === "facebook") {
+      const tokenRes = await fetch(
+        "https://graph.facebook.com/v21.0/oauth/access_token",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            client_id: process.env.META_APP_ID!.trim(),
+            client_secret: process.env.META_APP_SECRET!.trim(),
+            redirect_uri: callbackUrl,
+            code,
+          }),
+        }
+      );
       const tokenJson = (await tokenRes.json().catch(() => null)) as {
         access_token?: string;
         expires_in?: number;
@@ -157,7 +177,10 @@ export async function GET(
       expiresInSeconds = tokenJson.expires_in ?? null;
 
       const meRes = await fetch(
-        `https://graph.facebook.com/me?fields=id,name&access_token=${encodeURIComponent(accessToken)}`
+        "https://graph.facebook.com/me?fields=id,name",
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        }
       );
       const meJson = (await meRes.json().catch(() => null)) as {
         id?: string;
@@ -167,11 +190,8 @@ export async function GET(
         throw new Error("Meta profile lookup failed.");
       }
       providerAccountId = meJson.id;
-      accountHandle = meJson.name || `${provider} account`;
-      profileUrl =
-        provider === "instagram"
-          ? "https://www.instagram.com/"
-          : "https://www.facebook.com/";
+      accountHandle = meJson.name || "Facebook account";
+      profileUrl = "https://www.facebook.com/";
     } else if (provider === "x") {
       const basic = Buffer.from(
         `${process.env.X_CLIENT_ID!.trim()}:${process.env.X_CLIENT_SECRET!.trim()}`
@@ -219,6 +239,12 @@ export async function GET(
         : "https://x.com/";
     }
 
+    // Encrypt tokens BEFORE writing linked_accounts so encryption failures never create orphaned connected rows
+    const encryptedAccessToken = encryptOAuthToken(accessToken);
+    const encryptedRefreshToken = refreshToken
+      ? encryptOAuthToken(refreshToken)
+      : null;
+
     const admin = createAdminClient();
     const { data: linkedRow, error: upsertError } = await admin
       .from("linked_accounts")
@@ -248,10 +274,8 @@ export async function GET(
     const { error: secretError } = await admin.from("linked_account_secrets").upsert(
       {
         linked_account_id: linkedRow.id,
-        encrypted_access_token: encryptOAuthToken(accessToken),
-        encrypted_refresh_token: refreshToken
-          ? encryptOAuthToken(refreshToken)
-          : null,
+        encrypted_access_token: encryptedAccessToken,
+        encrypted_refresh_token: encryptedRefreshToken,
         expires_at: expiresAt,
       },
       { onConflict: "linked_account_id" }

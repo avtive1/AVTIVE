@@ -3,21 +3,42 @@ import { getLinkedAccountsBundle } from "@/features/dashboard/integrations.queri
 
 export const dynamic = "force-dynamic";
 
+const PLATFORM_LABELS: Record<string, string> = {
+  google: "Google",
+  linkedin: "LinkedIn",
+  facebook: "Facebook",
+  instagram: "Instagram",
+  x: "X",
+};
+
+function safePlatformLabel(raw?: string): string | null {
+  if (!raw) return null;
+  return PLATFORM_LABELS[raw.trim().toLowerCase()] ?? null;
+}
+
 function resolveStatusBanner(params: {
   connected?: string;
   error?: string;
   provider?: string;
 }): { type: "success" | "error"; text: string } | null {
-  if (params.connected) {
+  const connectedLabel = safePlatformLabel(params.connected);
+  if (connectedLabel) {
     return {
       type: "success",
-      text: `Successfully connected your ${params.connected} account.`,
+      text: `Successfully connected your ${connectedLabel} account.`,
+    };
+  }
+  const providerLabel = safePlatformLabel(params.provider) ?? "this platform";
+  if (params.error === "instagram_business_api_required") {
+    return {
+      type: "error",
+      text: "Instagram OAuth requires Meta Instagram Graph Business API setup and is not yet enabled.",
     };
   }
   if (params.error === "provider_unconfigured") {
     return {
       type: "error",
-      text: `OAuth credentials for ${params.provider || "this platform"} are not configured on the server yet.`,
+      text: `OAuth credentials for ${providerLabel} are not configured on the server yet.`,
     };
   }
   if (params.error === "oauth_state_mismatch") {
@@ -29,7 +50,7 @@ function resolveStatusBanner(params: {
   if (params.error === "oauth_exchange_failed" || params.error === "oauth_init_failed") {
     return {
       type: "error",
-      text: `Could not complete OAuth verification for ${params.provider || "this platform"}.`,
+      text: `Could not complete OAuth verification for ${providerLabel}.`,
     };
   }
   return null;

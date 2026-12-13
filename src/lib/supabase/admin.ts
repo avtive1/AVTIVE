@@ -7,6 +7,12 @@ import type { Database } from "@/types/database.types";
  * Never import or invoke this module from Client Components.
  */
 export function createAdminClient(): SupabaseClient<Database> {
+  if (typeof window !== "undefined") {
+    throw new Error(
+      "Server-only Supabase admin client cannot be accessed in the browser."
+    );
+  }
+
   const { url, secretKey } = getServerSupabaseAdminEnv();
 
   return createClient<Database>(url, secretKey, {
