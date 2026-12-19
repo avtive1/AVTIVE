@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getUserConnectionsAndMetrics } from "@/features/leads/leads.queries";
 import { getFullUserProfile } from "@/features/profile/profile.queries";
+import { hasModulePermission } from "@/features/workspaces/permissions";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { generateAvtiveAssistantReply } from "@/lib/providers/ai";
 import { createClient } from "@/lib/supabase/server";
@@ -70,10 +71,29 @@ export async function POST(request: NextRequest) {
   }
 
   const profile = await getFullUserProfile();
+  const activeWs = profile.activeWorkspace;
+  if (
+    activeWs &&
+    !activeWs.isPersonal &&
+    !hasModulePermission({
+      role: activeWs.role,
+      isPersonal: activeWs.isPersonal,
+      module: "ai_assistant",
+      action: "use_ai",
+      moduleOverrides: activeWs.modulePermissions,
+    })
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "You do not have AI Assistant permission in this workspace. Ask a Workspace Owner or Admin to grant access.",
+      },
+      { status: 403 }
+    );
+  }
+
   const scopedWorkspaceId =
-    profile.activeWorkspace && !profile.activeWorkspace.isPersonal
-      ? profile.activeWorkspace.id
-      : null;
+    activeWs && !activeWs.isPersonal ? activeWs.id : null;
 
   const safeRecentReminders = async () => {
     try {
@@ -146,15 +166,45 @@ export async function POST(request: NextRequest) {
     }
   };
 
-  const [connectionsBundle, remindersSummary, notesSummary] = await Promise.all([
-    getUserConnectionsAndMetrics(user.id, scopedWorkspaceId).catch(() => ({
-      connections: [],
-      metrics: { daily: 0, weekly: 0, monthly: 0 },
-      tablesReady: false,
-    })),
-    safeRecentReminders(),
-    safeRecentNotes(),
-  ]);
+  const safeWorkspaceCounts = async () => {
+    try {
+      const contactsBase = supabase
+        .from("contacts")
+        .select("id", { count: "exact", head: true })
+        .eq("is_disconnected", false);
+      const commitsBase = supabase
+        .from("ai_action_items")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "open");
+
+      const [contactsRes, commitsRes] = await Promise.all([
+        scopedWorkspaceId
+          ? contactsBase.eq("workspace_id", scopedWorkspaceId)
+          : contactsBase.eq("user_id", user.id).is("workspace_id", null),
+        scopedWorkspaceId
+          ? commitsBase.eq("workspace_id", scopedWorkspaceId)
+          : commitsBase.eq("user_id", user.id).is("workspace_id", null),
+      ]);
+      return {
+        totalContacts: contactsRes.count ?? 0,
+        openCommitments: commitsRes.count ?? 0,
+      };
+    } catch {
+      return { totalContacts: 0, openCommitments: 0 };
+    }
+  };
+
+  const [connectionsBundle, remindersSummary, notesSummary, workspaceCounts] =
+    await Promise.all([
+      getUserConnectionsAndMetrics(user.id, scopedWorkspaceId).catch(() => ({
+        connections: [],
+        metrics: { daily: 0, weekly: 0, monthly: 0 },
+        tablesReady: false,
+      })),
+      safeRecentReminders(),
+      safeRecentNotes(),
+      safeWorkspaceCounts(),
+    ]);
 
   const result = await generateAvtiveAssistantReply({
     message: parsed.data.message,
@@ -177,10 +227,12 @@ export async function POST(request: NextRequest) {
       publicSlug: profile.card.usernameSlug,
       entitledTier: profile.entitledTier,
       totalConnections: connectionsBundle.connections.length,
+      totalContacts: workspaceCounts.totalContacts,
       pendingConnectionsCount: connectionsBundle.connections.filter(
         (c) => c.status === "pending"
       ).length,
       upcomingRemindersCount: remindersSummary.count,
+      openCommitmentsCount: workspaceCounts.openCommitments,
       savedNotesCount: notesSummary.count,
       recentConnections: connectionsBundle.connections.slice(0, 5).map((c) => ({
         name: c.contactName,

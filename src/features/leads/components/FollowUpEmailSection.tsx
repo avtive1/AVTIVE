@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useSyncExternalStore, useTransition } from "react";
-import { ChevronDown, Clock, Info, Plus, X } from "lucide-react";
+import { useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { ChevronDown, Clock, Info, Paperclip, Plus, Trash2, Upload, X } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import {
@@ -13,6 +13,7 @@ import {
   formatDelayClock,
   renderFollowUpTemplate,
   splitDelayMinutes,
+  type FollowUpAttachment,
   type FollowUpConfig,
   type ProviderAvailability,
   type ScheduledJobSummary,
@@ -92,6 +93,11 @@ export function FollowUpEmailSection({
   const [extraFields, setExtraFields] = useState<string[]>(
     initialConfig.emailExtraFields
   );
+  const [attachments, setAttachments] = useState<FollowUpAttachment[]>(
+    initialConfig.emailAttachments ?? []
+  );
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [delayOpen, setDelayOpen] = useState(true);
   const [tokenPickerOpen, setTokenPickerOpen] = useState(false);
   const [scheduledOpen, setScheduledOpen] = useState(true);
@@ -120,6 +126,7 @@ export function FollowUpEmailSection({
     setBody(initialConfig.emailBody);
     setDelayMinutes(initialConfig.emailDelayMinutes);
     setExtraFields(initialConfig.emailExtraFields);
+    setAttachments(initialConfig.emailAttachments ?? []);
   }
 
   const [prevInitialJobs, setPrevInitialJobs] = useState(initialJobs);
@@ -159,7 +166,59 @@ export function FollowUpEmailSection({
     setBody(saved.emailBody);
     setDelayMinutes(saved.emailDelayMinutes);
     setExtraFields(saved.emailExtraFields);
+    setAttachments(saved.emailAttachments ?? []);
     setFeedback(null);
+  };
+
+  const handleUploadAttachment = async (file: File) => {
+    if (attachments.length >= 5) {
+      setFeedback({
+        type: "error",
+        text: "You can attach up to 5 files to a follow-up email template.",
+      });
+      return;
+    }
+    setUploadingAttachment(true);
+    setFeedback(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/leads/attachments", {
+        method: "POST",
+        body: formData,
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        attachment?: FollowUpAttachment;
+      };
+      if (!res.ok || !data.ok || !data.attachment) {
+        setFeedback({
+          type: "error",
+          text: data.error || "Unable to upload attachment.",
+        });
+        return;
+      }
+      setAttachments((prev) => [...prev, data.attachment!]);
+      setFeedback({
+        type: "success",
+        text: `Attached ${data.attachment.name}. Click Update to save this template.`,
+      });
+    } catch {
+      setFeedback({
+        type: "error",
+        text: "Attachment upload failed. Please check your connection and try again.",
+      });
+    } finally {
+      setUploadingAttachment(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  };
+
+  const handleRemoveAttachment = (path: string) => {
+    setAttachments((prev) => prev.filter((item) => item.path !== path));
   };
 
   const handleSave = () => {
@@ -174,6 +233,7 @@ export function FollowUpEmailSection({
           emailBody: body,
           emailDelayMinutes: delayMinutes,
           emailExtraFields: extraFields,
+          emailAttachments: attachments,
         });
 
         if (result.ok) {
@@ -186,6 +246,7 @@ export function FollowUpEmailSection({
             emailBody: body,
             emailDelayMinutes: delayMinutes,
             emailExtraFields: extraFields,
+            emailAttachments: attachments,
           }));
           setFeedback({ type: "success", text: result.message });
         } else {
@@ -263,6 +324,25 @@ export function FollowUpEmailSection({
           <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-gray-800">
             {renderedBody}
           </p>
+
+          {attachments.length > 0 ? (
+            <div className="mt-3 space-y-1.5 border-t border-gray-100 pt-3">
+              <p className="text-[11px] font-medium text-gray-400">
+                Attachments ({attachments.length})
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {attachments.map((file) => (
+                  <span
+                    key={file.path}
+                    className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-2 py-1 text-[11px] text-gray-700"
+                  >
+                    <Paperclip className="size-3 text-gray-400" />
+                    <span className="max-w-[160px] truncate">{file.name}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           <div className="mt-5">
             <span className="inline-flex h-9 items-center justify-center rounded-lg bg-[#335CFF] px-4 text-xs font-medium text-white">
@@ -540,6 +620,68 @@ export function FollowUpEmailSection({
                 </div>
               </div>
             </div>
+          ) : null}
+        </div>
+
+        {/* Email Attachments (private follow-up-attachments bucket) */}
+        <div className="space-y-2 rounded-xl border border-gray-200 p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-gray-900">
+                Attachments ({attachments.length}/5)
+              </p>
+              <p className="text-[11px] text-gray-500">
+                PDF, Word, images, or text files up to 5 MB each. Stored privately per workspace.
+              </p>
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg,.webp"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) {
+                  void handleUploadAttachment(file);
+                }
+              }}
+            />
+            <button
+              type="button"
+              disabled={uploadingAttachment || attachments.length >= 5}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            >
+              <Upload className="size-3.5" />
+              <span>{uploadingAttachment ? "Uploading..." : "Attach File"}</span>
+            </button>
+          </div>
+
+          {attachments.length > 0 ? (
+            <ul className="space-y-1.5 pt-1">
+              {attachments.map((file) => (
+                <li
+                  key={file.path}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-[#F9FAFB] px-2.5 py-1.5 text-xs"
+                >
+                  <div className="flex min-w-0 items-center gap-1.5 text-gray-700">
+                    <Paperclip className="size-3.5 shrink-0 text-gray-400" />
+                    <span className="truncate font-medium">{file.name}</span>
+                    <span className="shrink-0 text-[11px] text-gray-400">
+                      ({Math.max(1, Math.round(file.size / 1024))} KB)
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Remove attachment ${file.name}`}
+                    onClick={() => handleRemoveAttachment(file.path)}
+                    className="inline-flex size-6 shrink-0 items-center justify-center rounded text-gray-400 hover:bg-red-50 hover:text-red-600"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
           ) : null}
         </div>
 

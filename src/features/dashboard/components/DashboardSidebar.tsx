@@ -4,12 +4,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
+  BadgeCheck,
+  Bell,
   ChevronRight,
   CreditCard,
+  Download,
+  HelpCircle,
+  Layers,
   LayoutGrid,
   LogOut,
   Settings,
+  Shield,
+  Star,
   UserCog,
+  Users,
   X,
 } from "lucide-react";
 import { AvtiveLogo } from "@/components/layout/AvtiveLogo";
@@ -17,6 +25,18 @@ import { Avatar } from "@/components/ui/avatar";
 import { signOutUser } from "@/features/auth/auth.actions";
 import { WorkspaceSelectorDropdown } from "@/features/workspaces/components/WorkspaceSelectorDropdown";
 import type { WorkspaceSummary } from "@/features/workspaces/workspaces.types";
+
+export type SidebarNavKey =
+  | "dashboard"
+  | "my-card"
+  | "contacts"
+  | "workspaces"
+  | "recommendations"
+  | "verification"
+  | "exports"
+  | "support"
+  | "settings"
+  | "admin";
 
 type DashboardSidebarProps = {
   fullName: string;
@@ -26,7 +46,8 @@ type DashboardSidebarProps = {
   activeWorkspace?: WorkspaceSummary;
   workspaces?: WorkspaceSummary[];
   avatarUrl?: string | null;
-  activeNav?: "dashboard" | "my-card" | "settings";
+  activeNav?: SidebarNavKey;
+  isPlatformAdmin?: boolean;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
 };
@@ -43,6 +64,7 @@ export function DashboardSidebar({
   workspaces,
   avatarUrl,
   activeNav = "dashboard",
+  isPlatformAdmin = false,
   mobileOpen = false,
   onCloseMobile,
 }: DashboardSidebarProps) {
@@ -137,9 +159,169 @@ export function DashboardSidebar({
             </Link>
 
             <Link
+              href="/contacts"
+              onClick={onCloseMobile}
+              className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                activeNav === "contacts"
+                  ? "bg-[#F3F4F6] text-gray-900"
+                  : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Users
+                  className={`size-4 ${
+                    activeNav === "contacts" ? "text-[#335CFF]" : "text-gray-400"
+                  }`}
+                />
+                <span>Contacts</span>
+              </span>
+              {activeNav === "contacts" ? (
+                <ChevronRight className="size-4 text-gray-500" />
+              ) : null}
+            </Link>
+
+            <Link
+              href="/workspaces"
+              onClick={onCloseMobile}
+              className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                activeNav === "workspaces"
+                  ? "bg-[#F3F4F6] text-gray-900"
+                  : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Layers
+                  className={`size-4 ${
+                    activeNav === "workspaces" ? "text-[#335CFF]" : "text-gray-400"
+                  }`}
+                />
+                <span>Workspaces</span>
+              </span>
+              {activeNav === "workspaces" ? (
+                <ChevronRight className="size-4 text-gray-500" />
+              ) : null}
+            </Link>
+
+            <Link
+              href="/recommendations"
+              onClick={onCloseMobile}
+              className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                activeNav === "recommendations"
+                  ? "bg-[#F3F4F6] text-gray-900"
+                  : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Star
+                  className={`size-4 ${
+                    activeNav === "recommendations"
+                      ? "text-[#335CFF]"
+                      : "text-gray-400"
+                  }`}
+                />
+                <span>Recommendations</span>
+              </span>
+              {activeNav === "recommendations" ? (
+                <ChevronRight className="size-4 text-gray-500" />
+              ) : null}
+            </Link>
+
+            <Link
+              href="/verification"
+              onClick={onCloseMobile}
+              className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                activeNav === "verification"
+                  ? "bg-[#F3F4F6] text-gray-900"
+                  : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <BadgeCheck
+                  className={`size-4 ${
+                    activeNav === "verification"
+                      ? "text-[#335CFF]"
+                      : "text-gray-400"
+                  }`}
+                />
+                <span>Verification</span>
+              </span>
+              {activeNav === "verification" ? (
+                <ChevronRight className="size-4 text-gray-500" />
+              ) : null}
+            </Link>
+
+            <Link
+              href="/exports"
+              onClick={onCloseMobile}
+              className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                activeNav === "exports"
+                  ? "bg-[#F3F4F6] text-gray-900"
+                  : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Download
+                  className={`size-4 ${
+                    activeNav === "exports" ? "text-[#335CFF]" : "text-gray-400"
+                  }`}
+                />
+                <span>Data Export</span>
+              </span>
+              {activeNav === "exports" ? (
+                <ChevronRight className="size-4 text-gray-500" />
+              ) : null}
+            </Link>
+
+            <Link
+              href="/support"
+              onClick={onCloseMobile}
+              className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                activeNav === "support"
+                  ? "bg-[#F3F4F6] text-gray-900"
+                  : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <HelpCircle
+                  className={`size-4 ${
+                    activeNav === "support" ? "text-[#335CFF]" : "text-gray-400"
+                  }`}
+                />
+                <span>Support</span>
+              </span>
+              {activeNav === "support" ? (
+                <ChevronRight className="size-4 text-gray-500" />
+              ) : null}
+            </Link>
+
+            {isPlatformAdmin ? (
+              <Link
+                href="/admin"
+                onClick={onCloseMobile}
+                className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  activeNav === "admin"
+                    ? "bg-[#F3F4F6] text-gray-900"
+                    : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <Shield
+                    className={`size-4 ${
+                      activeNav === "admin" ? "text-[#335CFF]" : "text-gray-400"
+                    }`}
+                  />
+                  <span>Platform Admin</span>
+                </span>
+                {activeNav === "admin" ? (
+                  <ChevronRight className="size-4 text-gray-500" />
+                ) : null}
+              </Link>
+            ) : null}
+
+            <Link
               href="/onboarding/details"
               onClick={onCloseMobile}
-              className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
+              className="flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
             >
               <span className="flex items-center gap-2.5">
                 <UserCog className="size-4 text-gray-400" />
@@ -150,7 +332,27 @@ export function DashboardSidebar({
         </div>
       </div>
 
-      <div className="space-y-3 border-t border-gray-100 pt-4">
+      <div className="space-y-1.5 border-t border-gray-100 pt-4">
+        <Link
+          href="/settings/notifications"
+          onClick={onCloseMobile}
+          className="flex items-center justify-between rounded-lg px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
+        >
+          <span className="flex items-center gap-2.5">
+            <Bell className="size-3.5 text-gray-400" />
+            <span>Notification Prefs</span>
+          </span>
+        </Link>
+        <Link
+          href="/account"
+          onClick={onCloseMobile}
+          className="flex items-center justify-between rounded-lg px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
+        >
+          <span className="flex items-center gap-2.5">
+            <UserCog className="size-3.5 text-gray-400" />
+            <span>Account &amp; Security</span>
+          </span>
+        </Link>
         <Link
           href="/settings"
           onClick={onCloseMobile}

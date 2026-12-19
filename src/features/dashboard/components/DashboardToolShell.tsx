@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import type { NotificationRecord } from "../integrations.types";
 import { DashboardHeader } from "./DashboardHeader";
-import { DashboardSidebar } from "./DashboardSidebar";
+import { DashboardSidebar, type SidebarNavKey } from "./DashboardSidebar";
 
 type DashboardToolShellProps = {
   profile: UserProfileBundle;
@@ -15,6 +15,7 @@ type DashboardToolShellProps = {
   title: string;
   subtitle: string;
   badge?: string;
+  activeNav?: SidebarNavKey;
   children: ReactNode;
 };
 
@@ -28,6 +29,7 @@ export function DashboardToolShell({
   title,
   subtitle,
   badge,
+  activeNav = "dashboard",
   children,
 }: DashboardToolShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -42,7 +44,8 @@ export function DashboardToolShell({
         activeWorkspace={profile.activeWorkspace}
         workspaces={profile.workspaces}
         avatarUrl={profile.card.avatarUrl}
-        activeNav="dashboard"
+        activeNav={activeNav}
+        isPlatformAdmin={profile.isPlatformAdmin}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />

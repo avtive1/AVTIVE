@@ -1,11 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { dispatchUserNotification } from "@/features/notifications/notifications.server";
+import { hasModulePermission } from "@/features/workspaces/permissions";
 import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
-import { canEditWorkspace } from "@/features/workspaces/workspaces.schemas";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database.types";
+import {
+  normalizeCardVisibilityConfig,
+  type CardVisibilityConfig,
+} from "./visibility";
 import {
   contactInfoSchema,
   expertiseSkillsSchema,
@@ -104,11 +109,18 @@ export async function saveUserInfoAction(
 
   const wsCtx = await resolveActiveWorkspaceContext(user.id);
   if (wsCtx.workspaceId) {
-    if (!canEditWorkspace(wsCtx.role)) {
+    if (
+      !hasModulePermission({
+        role: wsCtx.role,
+        module: "digital_cards",
+        action: "edit",
+        moduleOverrides: wsCtx.modulePermissions,
+      })
+    ) {
       return {
         ok: false,
         formError:
-          "Only workspace owners and admins can edit this workspace's digital card.",
+          "You do not have permission to edit this workspace's digital card.",
       };
     }
 
@@ -288,11 +300,18 @@ export async function saveContactInfoAction(
 
   const wsCtx = await resolveActiveWorkspaceContext(user.id);
   if (wsCtx.workspaceId) {
-    if (!canEditWorkspace(wsCtx.role)) {
+    if (
+      !hasModulePermission({
+        role: wsCtx.role,
+        module: "digital_cards",
+        action: "edit",
+        moduleOverrides: wsCtx.modulePermissions,
+      })
+    ) {
       return {
         ok: false,
         formError:
-          "Only workspace owners and admins can edit this workspace's contact information.",
+          "You do not have permission to edit this workspace's contact information.",
       };
     }
 
@@ -322,6 +341,22 @@ export async function saveContactInfoAction(
     revalidatePath("/profile/contact");
     revalidatePath("/dashboard");
     return { ok: true, message: "Workspace contact information updated." };
+  }
+
+  // Snapshot previous primary email/phone before updating so connected Avtive users
+  // can be notified if primary contact details changed (PRO.07).
+  let prevEmail = "";
+  let prevPhone = "";
+  try {
+    const prevContactRes = await supabase
+      .from("contact_information")
+      .select("email, phone")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    prevEmail = (prevContactRes.data?.email ?? "").trim().toLowerCase();
+    prevPhone = (prevContactRes.data?.phone ?? "").trim();
+  } catch {
+    // Non-fatal
   }
 
   let { error } = await supabase.from("contact_information").upsert(
@@ -380,6 +415,52 @@ export async function saveContactInfoAction(
     // Non-fatal if company_profiles row does not exist
   }
 
+  // Notify connected Avtive users if primary email or phone changed without disrupting existing connections (PRO.07)
+  const emailChanged =
+    Boolean(prevEmail) && prevEmail !== data.email.trim().toLowerCase();
+  const phoneChanged =
+    Boolean(prevPhone) && prevPhone !== (data.phone ?? "").trim();
+  if (emailChanged || phoneChanged) {
+    try {
+      const { data: profileRow } = await supabase
+        .from("profiles")
+        .select("name")
+        .eq("id", user.id)
+        .maybeSingle();
+      const ownerDisplayName = profileRow?.name?.trim() || "A connection";
+      const changedLabel =
+        emailChanged && phoneChanged
+          ? "email address and phone number"
+          : emailChanged
+            ? "email address"
+            : "phone number";
+
+      const { data: connectedRows } = await supabase
+        .from("contacts")
+        .select("matched_avtive_user_id")
+        .eq("user_id", user.id)
+        .eq("is_disconnected", false)
+        .not("matched_avtive_user_id", "is", null)
+        .limit(50);
+
+      const notified = new Set<string>();
+      for (const row of connectedRows ?? []) {
+        const targetId = row.matched_avtive_user_id;
+        if (!targetId || targetId === user.id || notified.has(targetId)) continue;
+        notified.add(targetId);
+        await dispatchUserNotification({
+          userId: targetId,
+          category: "networking",
+          type: "contact_info_updated",
+          title: "Connection Updated Contact Info",
+          body: `${ownerDisplayName} updated their ${changedLabel} on Avtive.`,
+        });
+      }
+    } catch {
+      // Non-fatal if contacts table is not yet migrated
+    }
+  }
+
   revalidatePath("/profile");
   revalidatePath("/profile/contact");
   revalidatePath("/dashboard");
@@ -433,11 +514,18 @@ export async function saveSocialLinksAction(
 
   const wsCtx = await resolveActiveWorkspaceContext(user.id);
   if (wsCtx.workspaceId) {
-    if (!canEditWorkspace(wsCtx.role)) {
+    if (
+      !hasModulePermission({
+        role: wsCtx.role,
+        module: "digital_cards",
+        action: "edit",
+        moduleOverrides: wsCtx.modulePermissions,
+      })
+    ) {
       return {
         ok: false,
         formError:
-          "Only workspace owners and admins can edit this workspace's social links.",
+          "You do not have permission to edit this workspace's social links.",
       };
     }
 
@@ -590,11 +678,18 @@ export async function saveExpertiseSkillsAction(
   const now = new Date().toISOString();
   const wsCtx = await resolveActiveWorkspaceContext(user.id);
   if (wsCtx.workspaceId) {
-    if (!canEditWorkspace(wsCtx.role)) {
+    if (
+      !hasModulePermission({
+        role: wsCtx.role,
+        module: "digital_cards",
+        action: "edit",
+        moduleOverrides: wsCtx.modulePermissions,
+      })
+    ) {
       return {
         ok: false,
         formError:
-          "Only workspace owners and admins can edit this workspace's expertise and skills.",
+          "You do not have permission to edit this workspace's expertise and skills.",
       };
     }
 
@@ -654,5 +749,112 @@ export async function saveExpertiseSkillsAction(
     ok: true,
     data: { portfolioLinks: normalizedPortfolios },
     message: "Expertise & skills updated.",
+  };
+}
+
+/**
+ * Saves field visibility toggles, section visibility toggles, and section display order
+ * for the active workspace's public digital card (PRO.03–PRO.05).
+ */
+export async function saveCardVisibilityAction(
+  rawConfig: CardVisibilityConfig
+): Promise<ProfileActionResult<{ visibilityConfig: CardVisibilityConfig }>> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, formError: "Supabase is not configured." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { ok: false, formError: "Your session has expired. Please sign in again." };
+  }
+
+  const normalized = normalizeCardVisibilityConfig(rawConfig);
+  const now = new Date().toISOString();
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+
+  if (wsCtx.workspaceId) {
+    if (
+      !hasModulePermission({
+        role: wsCtx.role,
+        module: "digital_cards",
+        action: "edit",
+        moduleOverrides: wsCtx.modulePermissions,
+      })
+    ) {
+      return {
+        ok: false,
+        formError:
+          "You do not have permission to edit visibility settings for this workspace card.",
+      };
+    }
+
+    const { data: wsCard, error: wsErr } = await supabase
+      .from("workspace_cards")
+      .update({
+        visibility_config: normalized as unknown as Json,
+        updated_at: now,
+      })
+      .eq("workspace_id", wsCtx.workspaceId)
+      .select("username_slug")
+      .maybeSingle();
+
+    if (wsErr) {
+      return {
+        ok: false,
+        formError: wsErr.message || "Unable to save workspace visibility settings.",
+      };
+    }
+
+    revalidatePath("/profile");
+    revalidatePath("/settings");
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/nfc");
+    if (wsCard?.username_slug) {
+      revalidatePath(`/p/${wsCard.username_slug}`);
+    }
+
+    return {
+      ok: true,
+      data: { visibilityConfig: normalized },
+      message: "Workspace card visibility and section order updated.",
+    };
+  }
+
+  const { data: profileRow, error } = await supabase
+    .from("profiles")
+    .update({
+      visibility_config: normalized as unknown as Json,
+      updated_at: now,
+    })
+    .eq("id", user.id)
+    .select("username_slug")
+    .maybeSingle();
+
+  if (error) {
+    return {
+      ok: false,
+      formError: isMissingColumnError(error.message ?? "")
+        ? "Public visibility controls require applying the latest V1 database migration."
+        : error.message || "Unable to save card visibility settings.",
+    };
+  }
+
+  revalidatePath("/profile");
+  revalidatePath("/settings");
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/nfc");
+  if (profileRow?.username_slug) {
+    revalidatePath(`/p/${profileRow.username_slug}`);
+  }
+
+  return {
+    ok: true,
+    data: { visibilityConfig: normalized },
+    message: "Public card visibility and section order updated.",
   };
 }

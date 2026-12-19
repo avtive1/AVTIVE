@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { hasModulePermission } from "@/features/workspaces/permissions";
+import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database.types";
@@ -34,7 +36,8 @@ function formatSchemaMissingNotice(error: { code?: string; message?: string }): 
 }
 
 /**
- * Persists Lead Capture form settings (PDF Pages 30, 44, 48).
+ * Persists workspace-scoped Lead Capture form settings (PDF Pages 30, 44, 48).
+ * Enforces workspace permissions and never overwrites personal settings from an additional workspace.
  */
 export async function saveLeadCaptureConfigAction(
   input: LeadCaptureConfigInput
@@ -62,22 +65,71 @@ export async function saveLeadCaptureConfigAction(
     return { ok: false, message: "Your session has expired. Please sign in again." };
   }
 
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (
+    !hasModulePermission({
+      role: wsCtx.role,
+      isPersonal: wsCtx.isPersonal,
+      module: "follow_ups",
+      action: "edit",
+      moduleOverrides: wsCtx.modulePermissions,
+      viewerShares: wsCtx.viewerShares,
+    })
+  ) {
+    return {
+      ok: false,
+      message: "You do not have permission to edit Lead Capture settings in this workspace.",
+    };
+  }
+
   const normalizedFields = parsed.data.fields.map((field, index) => ({
     ...field,
     order: index,
   }));
 
-  const { error } = await supabase.from("lead_capture_configs").upsert(
-    {
+  const lookup = wsCtx.workspaceId
+    ? await supabase
+        .from("lead_capture_configs")
+        .select("id")
+        .eq("workspace_id", wsCtx.workspaceId)
+        .maybeSingle()
+    : await supabase
+        .from("lead_capture_configs")
+        .select("id")
+        .eq("user_id", user.id)
+        .is("workspace_id", null)
+        .maybeSingle();
+
+  const payload = {
+    enabled: parsed.data.enabled,
+    header_text: parsed.data.headerText,
+    disclaimer_text: parsed.data.disclaimerText,
+    button_text: parsed.data.buttonText,
+    fields: normalizedFields as unknown as Json,
+    updated_at: new Date().toISOString(),
+  };
+
+  let error = null;
+  if (lookup.error?.code === "42703" && !wsCtx.workspaceId) {
+    const legacy = await supabase.from("lead_capture_configs").upsert(
+      { user_id: user.id, ...payload },
+      { onConflict: "user_id" }
+    );
+    error = legacy.error;
+  } else if (lookup.data?.id) {
+    const res = await supabase
+      .from("lead_capture_configs")
+      .update(payload)
+      .eq("id", lookup.data.id);
+    error = res.error;
+  } else {
+    const res = await supabase.from("lead_capture_configs").insert({
       user_id: user.id,
-      enabled: parsed.data.enabled,
-      header_text: parsed.data.headerText,
-      disclaimer_text: parsed.data.disclaimerText,
-      button_text: parsed.data.buttonText,
-      fields: normalizedFields as unknown as Json,
-    },
-    { onConflict: "user_id" }
-  );
+      workspace_id: wsCtx.workspaceId,
+      ...payload,
+    });
+    error = res.error;
+  }
 
   if (error) {
     return {
@@ -87,11 +139,12 @@ export async function saveLeadCaptureConfigAction(
   }
 
   revalidatePath("/leads/capture");
-  return { ok: true, message: "Lead capture form settings saved." };
+  return { ok: true, message: "Workspace Lead Capture form settings saved." };
 }
 
 /**
- * Persists Follow Up Message configuration (PDF Page 16).
+ * Persists workspace-scoped Follow Up Message configuration (PDF Page 16)
+ * and synchronizes required Lead Capture fields for the selected channel.
  */
 export async function saveFollowUpMessageAction(
   input: FollowUpMessageInput
@@ -120,19 +173,68 @@ export async function saveFollowUpMessageAction(
     return { ok: false, message: "Your session has expired. Please sign in again." };
   }
 
-  const { error } = await supabase.from("follow_up_configs").upsert(
-    {
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (
+    !hasModulePermission({
+      role: wsCtx.role,
+      isPersonal: wsCtx.isPersonal,
+      module: "follow_ups",
+      action: "edit",
+      moduleOverrides: wsCtx.modulePermissions,
+      viewerShares: wsCtx.viewerShares,
+    })
+  ) {
+    return {
+      ok: false,
+      message: "You do not have permission to edit Follow-up settings in this workspace.",
+    };
+  }
+
+  const lookup = wsCtx.workspaceId
+    ? await supabase
+        .from("follow_up_configs")
+        .select("id")
+        .eq("workspace_id", wsCtx.workspaceId)
+        .maybeSingle()
+    : await supabase
+        .from("follow_up_configs")
+        .select("id")
+        .eq("user_id", user.id)
+        .is("workspace_id", null)
+        .maybeSingle();
+
+  const payload = {
+    message_enabled: parsed.data.messageEnabled,
+    message_platform: parsed.data.messagePlatform,
+    message_from_header: parsed.data.messageFromHeader,
+    message_body: parsed.data.messageBody,
+    message_cta: parsed.data.messageCta,
+    message_delay_minutes: parsed.data.messageDelayMinutes,
+    message_extra_fields: parsed.data.messageExtraFields as unknown as Json,
+    updated_at: new Date().toISOString(),
+  };
+
+  let error = null;
+  if (lookup.error?.code === "42703" && !wsCtx.workspaceId) {
+    const legacy = await supabase.from("follow_up_configs").upsert(
+      { user_id: user.id, ...payload },
+      { onConflict: "user_id" }
+    );
+    error = legacy.error;
+  } else if (lookup.data?.id) {
+    const res = await supabase
+      .from("follow_up_configs")
+      .update(payload)
+      .eq("id", lookup.data.id);
+    error = res.error;
+  } else {
+    const res = await supabase.from("follow_up_configs").insert({
       user_id: user.id,
-      message_enabled: parsed.data.messageEnabled,
-      message_platform: parsed.data.messagePlatform,
-      message_from_header: parsed.data.messageFromHeader,
-      message_body: parsed.data.messageBody,
-      message_cta: parsed.data.messageCta,
-      message_delay_minutes: parsed.data.messageDelayMinutes,
-      message_extra_fields: parsed.data.messageExtraFields as unknown as Json,
-    },
-    { onConflict: "user_id" }
-  );
+      workspace_id: wsCtx.workspaceId,
+      ...payload,
+    });
+    error = res.error;
+  }
 
   if (error) {
     return {
@@ -142,11 +244,12 @@ export async function saveFollowUpMessageAction(
   }
 
   revalidatePath("/leads/follow-up");
-  return { ok: true, message: "Follow-up message configuration saved." };
+  revalidatePath("/leads/capture");
+  return { ok: true, message: "Workspace follow-up message configuration saved." };
 }
 
 /**
- * Persists Follow Up Email configuration (PDF Page 53).
+ * Persists workspace-scoped Follow Up Email configuration including attachments (PDF Page 53).
  */
 export async function saveFollowUpEmailAction(
   input: FollowUpEmailInput
@@ -175,19 +278,78 @@ export async function saveFollowUpEmailAction(
     return { ok: false, message: "Your session has expired. Please sign in again." };
   }
 
-  const { error } = await supabase.from("follow_up_configs").upsert(
-    {
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (
+    !hasModulePermission({
+      role: wsCtx.role,
+      isPersonal: wsCtx.isPersonal,
+      module: "follow_ups",
+      action: "edit",
+      moduleOverrides: wsCtx.modulePermissions,
+      viewerShares: wsCtx.viewerShares,
+    })
+  ) {
+    return {
+      ok: false,
+      message: "You do not have permission to edit Follow-up Email settings in this workspace.",
+    };
+  }
+
+  const lookup = wsCtx.workspaceId
+    ? await supabase
+        .from("follow_up_configs")
+        .select("id")
+        .eq("workspace_id", wsCtx.workspaceId)
+        .maybeSingle()
+    : await supabase
+        .from("follow_up_configs")
+        .select("id")
+        .eq("user_id", user.id)
+        .is("workspace_id", null)
+        .maybeSingle();
+
+  const payload = {
+    email_enabled: parsed.data.emailEnabled,
+    email_to: parsed.data.emailTo,
+    email_cc: parsed.data.emailCc,
+    email_subject: parsed.data.emailSubject,
+    email_body: parsed.data.emailBody,
+    email_delay_minutes: parsed.data.emailDelayMinutes,
+    email_extra_fields: parsed.data.emailExtraFields as unknown as Json,
+    email_attachments: (parsed.data.emailAttachments ?? []) as unknown as Json,
+    updated_at: new Date().toISOString(),
+  };
+
+  let error = null;
+  if (lookup.error?.code === "42703" && !wsCtx.workspaceId) {
+    const legacy = await supabase.from("follow_up_configs").upsert(
+      {
+        user_id: user.id,
+        email_enabled: payload.email_enabled,
+        email_to: payload.email_to,
+        email_cc: payload.email_cc,
+        email_subject: payload.email_subject,
+        email_body: payload.email_body,
+        email_delay_minutes: payload.email_delay_minutes,
+        email_extra_fields: payload.email_extra_fields,
+      },
+      { onConflict: "user_id" }
+    );
+    error = legacy.error;
+  } else if (lookup.data?.id) {
+    const res = await supabase
+      .from("follow_up_configs")
+      .update(payload)
+      .eq("id", lookup.data.id);
+    error = res.error;
+  } else {
+    const res = await supabase.from("follow_up_configs").insert({
       user_id: user.id,
-      email_enabled: parsed.data.emailEnabled,
-      email_to: parsed.data.emailTo,
-      email_cc: parsed.data.emailCc,
-      email_subject: parsed.data.emailSubject,
-      email_body: parsed.data.emailBody,
-      email_delay_minutes: parsed.data.emailDelayMinutes,
-      email_extra_fields: parsed.data.emailExtraFields as unknown as Json,
-    },
-    { onConflict: "user_id" }
-  );
+      workspace_id: wsCtx.workspaceId,
+      ...payload,
+    });
+    error = res.error;
+  }
 
   if (error) {
     return {
@@ -197,7 +359,8 @@ export async function saveFollowUpEmailAction(
   }
 
   revalidatePath("/leads/follow-up-email");
-  return { ok: true, message: "Follow-up email configuration saved." };
+  revalidatePath("/leads/capture");
+  return { ok: true, message: "Workspace follow-up email configuration saved." };
 }
 
 /**

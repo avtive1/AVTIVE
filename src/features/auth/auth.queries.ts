@@ -3,6 +3,8 @@ import type { User } from "@supabase/supabase-js";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
+export type PlatformAdminRole = "super_admin" | "moderator" | "verifier";
+
 /**
  * Retrieves the currently authenticated Supabase user on the server.
  * Returns null when Supabase is unconfigured or no valid session exists.
@@ -30,15 +32,105 @@ export async function getCurrentUser(): Promise<User | null> {
 }
 
 /**
- * Enforces an authenticated session on protected workspace routes.
- * Redirects unauthenticated visitors to /login.
+ * Checks whether the authenticated user has an active platform suspension.
+ * Degrades cleanly if the suspension table has not been applied yet.
  */
-export async function requireAuthenticatedUser(): Promise<User> {
+export async function getActiveAccountSuspension(
+  userId: string
+): Promise<{ suspended: boolean; reason: string | null }> {
+  if (!isPublicSupabaseConfigured()) {
+    return { suspended: false, reason: null };
+  }
+
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("account_suspensions")
+      .select("reason")
+      .eq("user_id", userId)
+      .eq("status", "active")
+      .order("suspended_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (error || !data) {
+      return { suspended: false, reason: null };
+    }
+
+    return { suspended: true, reason: data.reason };
+  } catch {
+    return { suspended: false, reason: null };
+  }
+}
+
+/**
+ * Enforces an authenticated, non-suspended session on protected workspace routes.
+ * Redirects unauthenticated visitors to /login and suspended accounts to /suspended.
+ */
+export async function requireAuthenticatedUser(options?: {
+  allowSuspended?: boolean;
+}): Promise<User> {
   const user = await getCurrentUser();
 
   if (!user) {
     redirect("/login");
   }
 
+  if (!options?.allowSuspended) {
+    const suspension = await getActiveAccountSuspension(user.id);
+    if (suspension.suspended) {
+      redirect("/suspended");
+    }
+  }
+
   return user;
+}
+
+/**
+ * Checks platform-admin membership strictly via the server-managed `public.platform_admins`
+ * table (NEVER trusts editable `user_metadata` or client claims).
+ */
+export async function getPlatformAdminRecord(
+  userId: string
+): Promise<{ isAdmin: boolean; adminRole: PlatformAdminRole | null }> {
+  if (!isPublicSupabaseConfigured()) {
+    return { isAdmin: false, adminRole: null };
+  }
+
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("platform_admins")
+      .select("admin_role")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (error || !data?.admin_role) {
+      return { isAdmin: false, adminRole: null };
+    }
+
+    const role: PlatformAdminRole =
+      data.admin_role === "moderator" || data.admin_role === "verifier"
+        ? data.admin_role
+        : "super_admin";
+
+    return { isAdmin: true, adminRole: role };
+  } catch {
+    return { isAdmin: false, adminRole: null };
+  }
+}
+
+/**
+ * Enforces Platform Admin Panel authorization on server components and actions.
+ */
+export async function requirePlatformAdmin(): Promise<{
+  user: User;
+  adminRole: PlatformAdminRole;
+}> {
+  const user = await requireAuthenticatedUser();
+  const { isAdmin, adminRole } = await getPlatformAdminRecord(user.id);
+  if (!isAdmin || !adminRole) {
+    redirect("/dashboard");
+  }
+  return { user, adminRole };
 }

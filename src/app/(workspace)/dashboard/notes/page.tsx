@@ -10,6 +10,7 @@ export default async function DashboardSmartNotesPage() {
     <SmartNotesWorkspace
       profile={bundle.profile}
       initialNotes={bundle.notes}
+      initialRecordings={bundle.recordings}
       connections={bundle.connections}
       aiStatus={bundle.aiStatus}
       otterStatus={bundle.otterStatus}

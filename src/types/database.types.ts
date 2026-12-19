@@ -38,6 +38,7 @@ export type Database = {
           is_public: boolean;
           organization: string | null;
           location: string | null;
+          visibility_config: Json;
           created_at: string;
           updated_at: string;
         },
@@ -52,6 +53,7 @@ export type Database = {
           is_public?: boolean;
           organization?: string | null;
           location?: string | null;
+          visibility_config?: Json;
           created_at?: string;
           updated_at?: string;
         },
@@ -66,6 +68,7 @@ export type Database = {
           is_public?: boolean;
           organization?: string | null;
           location?: string | null;
+          visibility_config?: Json;
           created_at?: string;
           updated_at?: string;
         }
@@ -407,6 +410,7 @@ export type Database = {
           dedupe_key: string | null;
           response_token_hash: string | null;
           responded_at: string | null;
+          department_name: string | null;
           created_at: string;
           updated_at: string;
         },
@@ -431,6 +435,7 @@ export type Database = {
           dedupe_key?: string | null;
           response_token_hash?: string | null;
           responded_at?: string | null;
+          department_name?: string | null;
           created_at?: string;
           updated_at?: string;
         },
@@ -455,6 +460,7 @@ export type Database = {
           dedupe_key?: string | null;
           response_token_hash?: string | null;
           responded_at?: string | null;
+          department_name?: string | null;
           created_at?: string;
           updated_at?: string;
         }
@@ -463,6 +469,7 @@ export type Database = {
         {
           id: string;
           user_id: string;
+          workspace_id: string | null;
           enabled: boolean;
           header_text: string;
           disclaimer_text: string;
@@ -474,6 +481,7 @@ export type Database = {
         {
           id?: string;
           user_id: string;
+          workspace_id?: string | null;
           enabled?: boolean;
           header_text?: string;
           disclaimer_text?: string;
@@ -485,6 +493,7 @@ export type Database = {
         {
           id?: string;
           user_id?: string;
+          workspace_id?: string | null;
           enabled?: boolean;
           header_text?: string;
           disclaimer_text?: string;
@@ -545,6 +554,7 @@ export type Database = {
         {
           id: string;
           user_id: string;
+          workspace_id: string | null;
           message_enabled: boolean;
           message_platform: string;
           message_from_header: string;
@@ -559,12 +569,14 @@ export type Database = {
           email_body: string;
           email_delay_minutes: number;
           email_extra_fields: Json;
+          email_attachments: Json;
           created_at: string;
           updated_at: string;
         },
         {
           id?: string;
           user_id: string;
+          workspace_id?: string | null;
           message_enabled?: boolean;
           message_platform?: string;
           message_from_header?: string;
@@ -579,12 +591,14 @@ export type Database = {
           email_body?: string;
           email_delay_minutes?: number;
           email_extra_fields?: Json;
+          email_attachments?: Json;
           created_at?: string;
           updated_at?: string;
         },
         {
           id?: string;
           user_id?: string;
+          workspace_id?: string | null;
           message_enabled?: boolean;
           message_platform?: string;
           message_from_header?: string;
@@ -599,6 +613,7 @@ export type Database = {
           email_body?: string;
           email_delay_minutes?: number;
           email_extra_fields?: Json;
+          email_attachments?: Json;
           created_at?: string;
           updated_at?: string;
         }
@@ -610,6 +625,11 @@ export type Database = {
           workspace_id: string | null;
           reminder_type: string;
           connection_id: string | null;
+          source_note_id: string | null;
+          contact_id: string | null;
+          assigned_to_user_id: string | null;
+          commitment_category: string | null;
+          completed_at: string | null;
           person_name: string;
           title: string | null;
           remind_at: string;
@@ -624,6 +644,11 @@ export type Database = {
           workspace_id?: string | null;
           reminder_type: string;
           connection_id?: string | null;
+          source_note_id?: string | null;
+          contact_id?: string | null;
+          assigned_to_user_id?: string | null;
+          commitment_category?: string | null;
+          completed_at?: string | null;
           person_name: string;
           title?: string | null;
           remind_at: string;
@@ -638,6 +663,11 @@ export type Database = {
           workspace_id?: string | null;
           reminder_type?: string;
           connection_id?: string | null;
+          source_note_id?: string | null;
+          contact_id?: string | null;
+          assigned_to_user_id?: string | null;
+          commitment_category?: string | null;
+          completed_at?: string | null;
           person_name?: string;
           title?: string | null;
           remind_at?: string;
@@ -651,6 +681,7 @@ export type Database = {
         {
           id: string;
           user_id: string;
+          workspace_id: string | null;
           job_type: string;
           connection_id: string | null;
           lead_submission_id: string | null;
@@ -668,6 +699,7 @@ export type Database = {
         {
           id?: string;
           user_id: string;
+          workspace_id?: string | null;
           job_type: string;
           connection_id?: string | null;
           lead_submission_id?: string | null;
@@ -685,6 +717,7 @@ export type Database = {
         {
           id?: string;
           user_id?: string;
+          workspace_id?: string | null;
           job_type?: string;
           connection_id?: string | null;
           lead_submission_id?: string | null;
@@ -755,10 +788,14 @@ export type Database = {
           user_id: string;
           workspace_id: string | null;
           connection_id: string | null;
+          department_name: string | null;
           title: string;
           meeting_date: string;
           raw_input: string;
           structured_notes: Json;
+          ai_people: Json;
+          ai_opportunities: Json;
+          ai_follow_up_suggestions: Json;
           provider_used: string | null;
           external_source: string | null;
           external_id: string | null;
@@ -770,10 +807,14 @@ export type Database = {
           user_id: string;
           workspace_id?: string | null;
           connection_id?: string | null;
+          department_name?: string | null;
           title: string;
           meeting_date?: string;
           raw_input: string;
           structured_notes?: Json;
+          ai_people?: Json;
+          ai_opportunities?: Json;
+          ai_follow_up_suggestions?: Json;
           provider_used?: string | null;
           external_source?: string | null;
           external_id?: string | null;
@@ -785,10 +826,14 @@ export type Database = {
           user_id?: string;
           workspace_id?: string | null;
           connection_id?: string | null;
+          department_name?: string | null;
           title?: string;
           meeting_date?: string;
           raw_input?: string;
           structured_notes?: Json;
+          ai_people?: Json;
+          ai_opportunities?: Json;
+          ai_follow_up_suggestions?: Json;
           provider_used?: string | null;
           external_source?: string | null;
           external_id?: string | null;
@@ -869,9 +914,14 @@ export type Database = {
           owner_user_id: string;
           name: string;
           slug: string;
+          workspace_type: string;
           description: string | null;
           icon_url: string | null;
           is_personal: boolean;
+          status: string;
+          deactivated_at: string | null;
+          deletion_requested_at: string | null;
+          scheduled_purge_at: string | null;
           archived_at: string | null;
           created_at: string;
           updated_at: string;
@@ -881,9 +931,14 @@ export type Database = {
           owner_user_id: string;
           name: string;
           slug: string;
+          workspace_type?: string;
           description?: string | null;
           icon_url?: string | null;
           is_personal?: boolean;
+          status?: string;
+          deactivated_at?: string | null;
+          deletion_requested_at?: string | null;
+          scheduled_purge_at?: string | null;
           archived_at?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -893,9 +948,14 @@ export type Database = {
           owner_user_id?: string;
           name?: string;
           slug?: string;
+          workspace_type?: string;
           description?: string | null;
           icon_url?: string | null;
           is_personal?: boolean;
+          status?: string;
+          deactivated_at?: string | null;
+          deletion_requested_at?: string | null;
+          scheduled_purge_at?: string | null;
           archived_at?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -907,6 +967,9 @@ export type Database = {
           workspace_id: string;
           user_id: string;
           role: string;
+          department_name: string | null;
+          module_permissions: Json;
+          data_access_since: string | null;
           invited_by: string | null;
           joined_at: string;
         },
@@ -915,6 +978,9 @@ export type Database = {
           workspace_id: string;
           user_id: string;
           role: string;
+          department_name?: string | null;
+          module_permissions?: Json;
+          data_access_since?: string | null;
           invited_by?: string | null;
           joined_at?: string;
         },
@@ -923,6 +989,9 @@ export type Database = {
           workspace_id?: string;
           user_id?: string;
           role?: string;
+          department_name?: string | null;
+          module_permissions?: Json;
+          data_access_since?: string | null;
           invited_by?: string | null;
           joined_at?: string;
         }
@@ -933,6 +1002,9 @@ export type Database = {
           workspace_id: string;
           email: string;
           role: string;
+          department_name: string | null;
+          module_permissions: Json;
+          grant_prior_data_access: boolean;
           token_hash: string;
           invited_by: string;
           status: string;
@@ -946,6 +1018,9 @@ export type Database = {
           workspace_id: string;
           email: string;
           role: string;
+          department_name?: string | null;
+          module_permissions?: Json;
+          grant_prior_data_access?: boolean;
           token_hash: string;
           invited_by: string;
           status?: string;
@@ -959,11 +1034,81 @@ export type Database = {
           workspace_id?: string;
           email?: string;
           role?: string;
+          department_name?: string | null;
+          module_permissions?: Json;
+          grant_prior_data_access?: boolean;
           token_hash?: string;
           invited_by?: string;
           status?: string;
           expires_at?: string;
           responded_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      workspace_removed_members: TableDef<
+        {
+          id: string;
+          workspace_id: string;
+          user_id: string;
+          email: string | null;
+          removed_by: string | null;
+          removed_at: string;
+        },
+        {
+          id?: string;
+          workspace_id: string;
+          user_id: string;
+          email?: string | null;
+          removed_by?: string | null;
+          removed_at?: string;
+        },
+        {
+          id?: string;
+          workspace_id?: string;
+          user_id?: string;
+          email?: string | null;
+          removed_by?: string | null;
+          removed_at?: string;
+        }
+      >;
+      workspace_viewer_shares: TableDef<
+        {
+          id: string;
+          workspace_id: string;
+          viewer_user_id: string;
+          shared_by_user_id: string;
+          module_key: string;
+          record_id: string | null;
+          allowed_actions: Json;
+          notify_on_revoke: boolean;
+          revoked_at: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          workspace_id: string;
+          viewer_user_id: string;
+          shared_by_user_id: string;
+          module_key: string;
+          record_id?: string | null;
+          allowed_actions?: Json;
+          notify_on_revoke?: boolean;
+          revoked_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          workspace_id?: string;
+          viewer_user_id?: string;
+          shared_by_user_id?: string;
+          module_key?: string;
+          record_id?: string | null;
+          allowed_actions?: Json;
+          notify_on_revoke?: boolean;
+          revoked_at?: string | null;
           created_at?: string;
           updated_at?: string;
         }
@@ -982,6 +1127,7 @@ export type Database = {
           avatar_url: string | null;
           cover_url: string | null;
           vcard_theme: string;
+          visibility_config: Json;
           contact_email: string | null;
           contact_country_code: string | null;
           contact_phone: string | null;
@@ -1010,6 +1156,7 @@ export type Database = {
           avatar_url?: string | null;
           cover_url?: string | null;
           vcard_theme?: string;
+          visibility_config?: Json;
           contact_email?: string | null;
           contact_country_code?: string | null;
           contact_phone?: string | null;
@@ -1038,6 +1185,7 @@ export type Database = {
           avatar_url?: string | null;
           cover_url?: string | null;
           vcard_theme?: string;
+          visibility_config?: Json;
           contact_email?: string | null;
           contact_country_code?: string | null;
           contact_phone?: string | null;
@@ -1051,6 +1199,642 @@ export type Database = {
           portfolio_links?: Json;
           cover_letter?: string | null;
           created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      contacts: TableDef<
+        {
+          id: string;
+          user_id: string;
+          workspace_id: string | null;
+          connection_id: string | null;
+          matched_avtive_user_id: string | null;
+          relationship_type: string;
+          full_name: string;
+          title: string | null;
+          company: string | null;
+          email: string | null;
+          phone: string | null;
+          website: string | null;
+          handle: string | null;
+          location: string | null;
+          category: string | null;
+          notes: string | null;
+          source: string;
+          is_disconnected: boolean;
+          disconnected_at: string | null;
+          department_name: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          user_id: string;
+          workspace_id?: string | null;
+          connection_id?: string | null;
+          matched_avtive_user_id?: string | null;
+          relationship_type?: string;
+          full_name: string;
+          title?: string | null;
+          company?: string | null;
+          email?: string | null;
+          phone?: string | null;
+          website?: string | null;
+          handle?: string | null;
+          location?: string | null;
+          category?: string | null;
+          notes?: string | null;
+          source?: string;
+          is_disconnected?: boolean;
+          disconnected_at?: string | null;
+          department_name?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          user_id?: string;
+          workspace_id?: string | null;
+          connection_id?: string | null;
+          matched_avtive_user_id?: string | null;
+          relationship_type?: string;
+          full_name?: string;
+          title?: string | null;
+          company?: string | null;
+          email?: string | null;
+          phone?: string | null;
+          website?: string | null;
+          handle?: string | null;
+          location?: string | null;
+          category?: string | null;
+          notes?: string | null;
+          source?: string;
+          is_disconnected?: boolean;
+          disconnected_at?: string | null;
+          department_name?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      contact_tags: TableDef<
+        {
+          id: string;
+          user_id: string;
+          workspace_id: string | null;
+          name: string;
+          color: string;
+          created_at: string;
+        },
+        {
+          id?: string;
+          user_id: string;
+          workspace_id?: string | null;
+          name: string;
+          color?: string;
+          created_at?: string;
+        },
+        {
+          id?: string;
+          user_id?: string;
+          workspace_id?: string | null;
+          name?: string;
+          color?: string;
+          created_at?: string;
+        }
+      >;
+      contact_tag_assignments: TableDef<
+        {
+          contact_id: string;
+          tag_id: string;
+          created_at: string;
+        },
+        {
+          contact_id: string;
+          tag_id: string;
+          created_at?: string;
+        },
+        {
+          contact_id?: string;
+          tag_id?: string;
+          created_at?: string;
+        }
+      >;
+      meeting_recordings: TableDef<
+        {
+          id: string;
+          user_id: string;
+          workspace_id: string | null;
+          meeting_note_id: string | null;
+          connection_id: string | null;
+          storage_path: string;
+          mime_type: string;
+          file_size_bytes: number;
+          duration_seconds: number | null;
+          consent_confirmed: boolean;
+          consent_confirmed_at: string;
+          consent_note: string | null;
+          transcript: string | null;
+          status: string;
+          retention_expires_at: string;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          user_id: string;
+          workspace_id?: string | null;
+          meeting_note_id?: string | null;
+          connection_id?: string | null;
+          storage_path: string;
+          mime_type: string;
+          file_size_bytes: number;
+          duration_seconds?: number | null;
+          consent_confirmed: boolean;
+          consent_confirmed_at?: string;
+          consent_note?: string | null;
+          transcript?: string | null;
+          status?: string;
+          retention_expires_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          user_id?: string;
+          workspace_id?: string | null;
+          meeting_note_id?: string | null;
+          connection_id?: string | null;
+          storage_path?: string;
+          mime_type?: string;
+          file_size_bytes?: number;
+          duration_seconds?: number | null;
+          consent_confirmed?: boolean;
+          consent_confirmed_at?: string;
+          consent_note?: string | null;
+          transcript?: string | null;
+          status?: string;
+          retention_expires_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      ai_action_items: TableDef<
+        {
+          id: string;
+          user_id: string;
+          workspace_id: string | null;
+          meeting_note_id: string | null;
+          connection_id: string | null;
+          contact_id: string | null;
+          description: string;
+          category: string;
+          responsible_party: string;
+          responsible_label: string | null;
+          assigned_to_user_id: string | null;
+          due_at: string | null;
+          status: string;
+          reminder_id: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          user_id: string;
+          workspace_id?: string | null;
+          meeting_note_id?: string | null;
+          connection_id?: string | null;
+          contact_id?: string | null;
+          description: string;
+          category?: string;
+          responsible_party?: string;
+          responsible_label?: string | null;
+          assigned_to_user_id?: string | null;
+          due_at?: string | null;
+          status?: string;
+          reminder_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          user_id?: string;
+          workspace_id?: string | null;
+          meeting_note_id?: string | null;
+          connection_id?: string | null;
+          contact_id?: string | null;
+          description?: string;
+          category?: string;
+          responsible_party?: string;
+          responsible_label?: string | null;
+          assigned_to_user_id?: string | null;
+          due_at?: string | null;
+          status?: string;
+          reminder_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      recommendation_requests: TableDef<
+        {
+          id: string;
+          owner_user_id: string;
+          workspace_id: string | null;
+          recommender_email: string;
+          recommender_name: string | null;
+          relationship: string;
+          position: string;
+          request_message: string | null;
+          token_hash: string;
+          status: string;
+          expires_at: string;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          owner_user_id: string;
+          workspace_id?: string | null;
+          recommender_email: string;
+          recommender_name?: string | null;
+          relationship: string;
+          position: string;
+          request_message?: string | null;
+          token_hash: string;
+          status?: string;
+          expires_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          owner_user_id?: string;
+          workspace_id?: string | null;
+          recommender_email?: string;
+          recommender_name?: string | null;
+          relationship?: string;
+          position?: string;
+          request_message?: string | null;
+          token_hash?: string;
+          status?: string;
+          expires_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      recommendations: TableDef<
+        {
+          id: string;
+          request_id: string | null;
+          owner_user_id: string;
+          workspace_id: string | null;
+          recommender_name: string;
+          recommender_email: string;
+          recommender_position: string;
+          relationship: string;
+          rating: number;
+          content: string;
+          status: string;
+          reviewed_at: string | null;
+          published_at: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          request_id?: string | null;
+          owner_user_id: string;
+          workspace_id?: string | null;
+          recommender_name: string;
+          recommender_email: string;
+          recommender_position: string;
+          relationship: string;
+          rating: number;
+          content: string;
+          status?: string;
+          reviewed_at?: string | null;
+          published_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          request_id?: string | null;
+          owner_user_id?: string;
+          workspace_id?: string | null;
+          recommender_name?: string;
+          recommender_email?: string;
+          recommender_position?: string;
+          relationship?: string;
+          rating?: number;
+          content?: string;
+          status?: string;
+          reviewed_at?: string | null;
+          published_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      identity_verifications: TableDef<
+        {
+          id: string;
+          user_id: string;
+          method: string;
+          document_front_path: string | null;
+          document_back_path: string | null;
+          selfie_path: string | null;
+          address_proof_path: string | null;
+          linkedin_url: string | null;
+          submission_notes: string | null;
+          status: string;
+          reviewer_id: string | null;
+          reviewer_notes: string | null;
+          submitted_at: string;
+          reviewed_at: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          user_id: string;
+          method: string;
+          document_front_path?: string | null;
+          document_back_path?: string | null;
+          selfie_path?: string | null;
+          address_proof_path?: string | null;
+          linkedin_url?: string | null;
+          submission_notes?: string | null;
+          status?: string;
+          reviewer_id?: string | null;
+          reviewer_notes?: string | null;
+          submitted_at?: string;
+          reviewed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          user_id?: string;
+          method?: string;
+          document_front_path?: string | null;
+          document_back_path?: string | null;
+          selfie_path?: string | null;
+          address_proof_path?: string | null;
+          linkedin_url?: string | null;
+          submission_notes?: string | null;
+          status?: string;
+          reviewer_id?: string | null;
+          reviewer_notes?: string | null;
+          submitted_at?: string;
+          reviewed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      notification_preferences: TableDef<
+        {
+          user_id: string;
+          in_app_enabled: boolean;
+          email_enabled: boolean;
+          workspace_events_in_app: boolean;
+          workspace_events_email: boolean;
+          networking_events_in_app: boolean;
+          networking_events_email: boolean;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          user_id: string;
+          in_app_enabled?: boolean;
+          email_enabled?: boolean;
+          workspace_events_in_app?: boolean;
+          workspace_events_email?: boolean;
+          networking_events_in_app?: boolean;
+          networking_events_email?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          user_id?: string;
+          in_app_enabled?: boolean;
+          email_enabled?: boolean;
+          workspace_events_in_app?: boolean;
+          workspace_events_email?: boolean;
+          networking_events_in_app?: boolean;
+          networking_events_email?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      export_requests: TableDef<
+        {
+          id: string;
+          user_id: string;
+          workspace_id: string | null;
+          scope: Json;
+          format: string;
+          status: string;
+          storage_path: string | null;
+          file_name: string | null;
+          file_size_bytes: number | null;
+          expires_at: string | null;
+          error_message: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          user_id: string;
+          workspace_id?: string | null;
+          scope?: Json;
+          format: string;
+          status?: string;
+          storage_path?: string | null;
+          file_name?: string | null;
+          file_size_bytes?: number | null;
+          expires_at?: string | null;
+          error_message?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          user_id?: string;
+          workspace_id?: string | null;
+          scope?: Json;
+          format?: string;
+          status?: string;
+          storage_path?: string | null;
+          file_name?: string | null;
+          file_size_bytes?: number | null;
+          expires_at?: string | null;
+          error_message?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      platform_admins: TableDef<
+        {
+          user_id: string;
+          admin_role: string;
+          granted_by: string | null;
+          created_at: string;
+        },
+        {
+          user_id: string;
+          admin_role?: string;
+          granted_by?: string | null;
+          created_at?: string;
+        },
+        {
+          user_id?: string;
+          admin_role?: string;
+          granted_by?: string | null;
+          created_at?: string;
+        }
+      >;
+      account_suspensions: TableDef<
+        {
+          id: string;
+          user_id: string;
+          reason: string;
+          status: string;
+          suspended_by: string | null;
+          suspended_at: string;
+          lifted_at: string | null;
+          lifted_by: string | null;
+        },
+        {
+          id?: string;
+          user_id: string;
+          reason: string;
+          status?: string;
+          suspended_by?: string | null;
+          suspended_at?: string;
+          lifted_at?: string | null;
+          lifted_by?: string | null;
+        },
+        {
+          id?: string;
+          user_id?: string;
+          reason?: string;
+          status?: string;
+          suspended_by?: string | null;
+          suspended_at?: string;
+          lifted_at?: string | null;
+          lifted_by?: string | null;
+        }
+      >;
+      profile_reports: TableDef<
+        {
+          id: string;
+          reported_slug: string;
+          reported_user_id: string | null;
+          reported_workspace_id: string | null;
+          reporter_user_id: string | null;
+          reporter_email: string | null;
+          reason: string;
+          details: string | null;
+          status: string;
+          moderation_action: string | null;
+          moderator_notes: string | null;
+          reviewed_by: string | null;
+          reviewed_at: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          reported_slug: string;
+          reported_user_id?: string | null;
+          reported_workspace_id?: string | null;
+          reporter_user_id?: string | null;
+          reporter_email?: string | null;
+          reason: string;
+          details?: string | null;
+          status?: string;
+          moderation_action?: string | null;
+          moderator_notes?: string | null;
+          reviewed_by?: string | null;
+          reviewed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          reported_slug?: string;
+          reported_user_id?: string | null;
+          reported_workspace_id?: string | null;
+          reporter_user_id?: string | null;
+          reporter_email?: string | null;
+          reason?: string;
+          details?: string | null;
+          status?: string;
+          moderation_action?: string | null;
+          moderator_notes?: string | null;
+          reviewed_by?: string | null;
+          reviewed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      platform_admin_actions: TableDef<
+        {
+          id: string;
+          admin_user_id: string;
+          action_type: string;
+          target_type: string;
+          target_id: string;
+          details: Json;
+          created_at: string;
+        },
+        {
+          id?: string;
+          admin_user_id: string;
+          action_type: string;
+          target_type: string;
+          target_id: string;
+          details?: Json;
+          created_at?: string;
+        },
+        {
+          id?: string;
+          admin_user_id?: string;
+          action_type?: string;
+          target_type?: string;
+          target_id?: string;
+          details?: Json;
+          created_at?: string;
+        }
+      >;
+      account_lifecycle_requests: TableDef<
+        {
+          id: string;
+          user_id: string;
+          request_type: string;
+          reason: string | null;
+          status: string;
+          requested_at: string;
+          processed_at: string | null;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          user_id: string;
+          request_type: string;
+          reason?: string | null;
+          status?: string;
+          requested_at?: string;
+          processed_at?: string | null;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          user_id?: string;
+          request_type?: string;
+          reason?: string | null;
+          status?: string;
+          requested_at?: string;
+          processed_at?: string | null;
           updated_at?: string;
         }
       >;
@@ -1111,6 +1895,53 @@ export type Database = {
       get_workspace_member_directory: {
         Args: { p_workspace_id: string };
         Returns: Json;
+      };
+      create_workspace_enforced: {
+        Args: {
+          p_name: string;
+          p_slug: string;
+          p_workspace_type?: string;
+          p_description?: string | null;
+          p_icon_url?: string | null;
+        };
+        Returns: Json;
+      };
+      transfer_workspace_ownership: {
+        Args: {
+          p_workspace_id: string;
+          p_target_admin_user_id: string;
+        };
+        Returns: Json;
+      };
+      set_workspace_lifecycle_state: {
+        Args: {
+          p_workspace_id: string;
+          p_action: string;
+        };
+        Returns: Json;
+      };
+      get_recommendation_request_preview: {
+        Args: { p_token_hash: string };
+        Returns: Json;
+      };
+      submit_public_recommendation: {
+        Args: {
+          p_token_hash: string;
+          p_rate_key: string;
+          p_recommender_name: string;
+          p_recommender_position: string;
+          p_rating: number;
+          p_content: string;
+        };
+        Returns: Json;
+      };
+      is_platform_admin: {
+        Args: Record<string, never>;
+        Returns: boolean;
+      };
+      is_user_suspended: {
+        Args: { p_user_id: string };
+        Returns: boolean;
       };
       check_public_rate_limit: {
         Args: {

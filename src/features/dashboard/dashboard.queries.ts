@@ -1,21 +1,86 @@
 import { getUserConnectionsAndMetrics } from "@/features/leads/leads.queries";
 import { getFullUserProfile } from "@/features/profile/profile.queries";
-import type { DashboardOverview } from "./dashboard.types";
+import { isPublicSupabaseConfigured } from "@/lib/env";
+import { createClient } from "@/lib/supabase/server";
+import type {
+  DashboardLinkedNoteSummary,
+  DashboardOverview,
+  DashboardScheduledReminderSummary,
+} from "./dashboard.types";
 import { getUserNotifications } from "./integrations.queries";
 
 /**
- * Loads authenticated individual user dashboard metrics, connections, notifications, and card summary from Supabase.
+ * Loads authenticated individual user dashboard metrics, connections, notifications,
+ * linked Smart Notes, scheduled reminders (including future dates), and card summary from Supabase.
  */
 export async function getDashboardOverview(): Promise<DashboardOverview> {
   const profile = await getFullUserProfile();
   const scopedWorkspaceId = profile.activeWorkspace.isPersonal
     ? null
     : profile.activeWorkspace.id;
+
   const [{ connections, metrics, tablesReady }, notifications] =
     await Promise.all([
       getUserConnectionsAndMetrics(profile.userId, scopedWorkspaceId),
       getUserNotifications(profile.userId),
     ]);
+
+  let linkedNotes: DashboardLinkedNoteSummary[] = [];
+  let scheduledReminders: DashboardScheduledReminderSummary[] = [];
+
+  if (isPublicSupabaseConfigured()) {
+    const supabase = await createClient();
+    const notesBase = supabase
+      .from("meeting_notes")
+      .select("id, connection_id, title, meeting_date, structured_notes")
+      .order("meeting_date", { ascending: false })
+      .limit(100);
+    const remBase = supabase
+      .from("reminders")
+      .select("id, connection_id, title, person_name, remind_at, status, reminder_type")
+      .in("status", ["scheduled", "sent"])
+      .order("remind_at", { ascending: true })
+      .limit(100);
+
+    const [notesRes, remRes] = await Promise.all([
+      scopedWorkspaceId
+        ? notesBase.eq("workspace_id", scopedWorkspaceId)
+        : notesBase.eq("user_id", profile.userId).is("workspace_id", null),
+      scopedWorkspaceId
+        ? remBase.eq("workspace_id", scopedWorkspaceId)
+        : remBase.eq("user_id", profile.userId).is("workspace_id", null),
+    ]);
+
+    if (!notesRes.error && notesRes.data) {
+      linkedNotes = notesRes.data.map((row) => {
+        const structured =
+          row.structured_notes && typeof row.structured_notes === "object"
+            ? (row.structured_notes as Record<string, unknown>)
+            : {};
+        return {
+          id: row.id,
+          connectionId: row.connection_id,
+          title: row.title,
+          meetingDate: row.meeting_date,
+          summary:
+            typeof structured.summary === "string"
+              ? structured.summary.trim()
+              : "",
+        };
+      });
+    }
+
+    if (!remRes.error && remRes.data) {
+      scheduledReminders = remRes.data.map((row) => ({
+        id: row.id,
+        connectionId: row.connection_id,
+        title: row.title || `Follow up with ${row.person_name}`,
+        dueAt: row.remind_at,
+        status: row.status,
+        reminderType: row.reminder_type,
+      }));
+    }
+  }
 
   return {
     userId: profile.userId,
@@ -36,6 +101,7 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
     vcardTheme: profile.card.vcardTheme,
     entitledTier: profile.entitledTier,
     onboardingCompleted: profile.onboardingCompleted,
+    isPlatformAdmin: profile.isPlatformAdmin,
     profileCompletionPercent: profile.profileCompletionPercent,
     nextIncompleteProfileHref: profile.nextIncompleteProfileHref,
     nextIncompleteProfileLabel: profile.nextIncompleteProfileLabel,
@@ -43,5 +109,7 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
     connections,
     connectionsTableReady: tablesReady,
     notifications,
+    linkedNotes,
+    scheduledReminders,
   };
 }

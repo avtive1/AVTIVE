@@ -4,6 +4,7 @@ import type {
   ExtractedSocialLink,
 } from "@/features/onboarding/onboarding.types";
 import type { LeadCaptureConfig } from "@/features/leads/leads.types";
+import type { CardVisibilityConfig } from "@/features/profile/visibility";
 
 export type SubscriptionTier = "basic" | "standard" | "premium" | "platinum";
 
@@ -145,6 +146,17 @@ export type AdditionalPhoneEntry = {
   value: string;
 };
 
+export type PublicRecommendationItem = {
+  id: string;
+  recommenderName: string;
+  recommenderPosition: string;
+  recommenderCompany: string;
+  relationship: string;
+  rating: number;
+  content: string;
+  publishedAt: string | null;
+};
+
 export type CardPreviewData = {
   usernameSlug: string;
   isPublic: boolean;
@@ -156,6 +168,9 @@ export type CardPreviewData = {
   avatarUrl: string | null;
   coverUrl: string | null;
   vcardTheme: VCardThemeId;
+  visibilityConfig?: CardVisibilityConfig;
+  isVerified?: boolean;
+  recommendations?: PublicRecommendationItem[];
   contact: {
     email: string;
     countryCode: string;

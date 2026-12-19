@@ -1,8 +1,13 @@
 import { getUserNotifications } from "@/features/dashboard/integrations.queries";
 import { getFullUserProfile } from "@/features/profile/profile.queries";
 import { WorkspacesManager } from "@/features/workspaces/components/WorkspacesManager";
-import { getWorkspaceCollaborationData } from "@/features/workspaces/workspaces.queries";
+import {
+  getUserWorkspacesState,
+  getWorkspaceCollaborationData,
+} from "@/features/workspaces/workspaces.queries";
 import { canManageWorkspaceMembers } from "@/features/workspaces/workspaces.schemas";
+
+export const dynamic = "force-dynamic";
 
 type WorkspacesPageProps = {
   searchParams: Promise<{ create?: string }>;
@@ -17,9 +22,10 @@ export default async function WorkspacesPage({
   ]);
 
   const canViewInvites = canManageWorkspaceMembers(profile.activeWorkspace.role);
-  const [notifications, collab] = await Promise.all([
+  const [notifications, collab, wsState] = await Promise.all([
     getUserNotifications(profile.userId),
     getWorkspaceCollaborationData(profile.activeWorkspace.id, canViewInvites),
+    getUserWorkspacesState(profile.userId, profile.workspaceName),
   ]);
 
   return (
@@ -28,6 +34,9 @@ export default async function WorkspacesPage({
       notifications={notifications}
       members={collab.members}
       invitations={collab.invitations}
+      viewerShares={collab.viewerShares}
+      inactiveOwnedWorkspaces={wsState.inactiveOwnedWorkspaces}
+      ownedWorkspaceCount={wsState.ownedWorkspaceCount}
       openCreateInitially={params.create === "1"}
     />
   );

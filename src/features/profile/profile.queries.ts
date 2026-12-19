@@ -5,8 +5,14 @@ import {
   normalizeVCardTheme,
   type AdditionalEmailEntry,
   type AdditionalPhoneEntry,
+  type PublicRecommendationItem,
   type SubscriptionTier,
 } from "@/features/cards/cards.types";
+import {
+  DEFAULT_CARD_VISIBILITY,
+  normalizeCardVisibilityConfig,
+  type CardVisibilityConfig,
+} from "./visibility";
 import {
   calculateProfileCompletion,
   getNextIncompleteProfileTarget,
@@ -160,6 +166,10 @@ export async function getFullUserProfile(): Promise<UserProfileBundle> {
   let profileExtensionsReady = true;
   let entitlementsReady = true;
   let notifications: NotificationRecord[] = [];
+  let visibilityConfig: CardVisibilityConfig = DEFAULT_CARD_VISIBILITY;
+  let isVerified = false;
+  let recommendations: PublicRecommendationItem[] = [];
+  let isPlatformAdmin = false;
 
   if (isPublicSupabaseConfigured()) {
     const supabase = await createClient();
@@ -173,11 +183,13 @@ export async function getFullUserProfile(): Promise<UserProfileBundle> {
       entitlementRes,
       companyRes,
       notificationsRes,
+      verificationRes,
+      adminRes,
     ] = await Promise.all([
       supabase
         .from("profiles")
         .select(
-          "name, title, about, avatar_url, cover_url, username_slug, is_public, organization, location"
+          "name, title, about, avatar_url, cover_url, username_slug, is_public, organization, location, visibility_config"
         )
         .eq("id", user.id)
         .maybeSingle(),
@@ -221,22 +233,61 @@ export async function getFullUserProfile(): Promise<UserProfileBundle> {
         .eq("user_id", user.id)
         .order("created_at", { ascending: false })
         .limit(20),
+      supabase
+        .from("identity_verifications")
+        .select("id")
+        .eq("user_id", user.id)
+        .eq("status", "approved")
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("platform_admins")
+        .select("user_id")
+        .eq("user_id", user.id)
+        .maybeSingle(),
     ]);
 
-    // Fallback gracefully to Stage 1 columns if Stage 2 SQL migrations are not yet applied remotely
+    if (!verificationRes.error && verificationRes.data?.id) {
+      isVerified = true;
+    }
+    if (!adminRes.error && adminRes.data?.user_id) {
+      isPlatformAdmin = true;
+    }
+
+    // Fallback gracefully to earlier columns if newest migrations are not yet applied remotely
     if (extProfileRes.error) {
-      profileExtensionsReady = false;
-      const baseProfileRes = await supabase
+      const stage2ProfileRes = await supabase
         .from("profiles")
-        .select("name, title, about, avatar_url, cover_url")
+        .select(
+          "name, title, about, avatar_url, cover_url, username_slug, is_public, organization, location"
+        )
         .eq("id", user.id)
         .maybeSingle();
-      if (baseProfileRes.data) {
-        if (baseProfileRes.data.name?.trim()) name = baseProfileRes.data.name.trim();
-        if (baseProfileRes.data.title?.trim()) title = baseProfileRes.data.title.trim();
-        if (baseProfileRes.data.about?.trim()) about = baseProfileRes.data.about.trim();
-        if (baseProfileRes.data.avatar_url?.trim()) avatarUrl = baseProfileRes.data.avatar_url.trim();
-        if (baseProfileRes.data.cover_url?.trim()) coverUrl = baseProfileRes.data.cover_url.trim();
+
+      if (!stage2ProfileRes.error && stage2ProfileRes.data) {
+        if (stage2ProfileRes.data.name?.trim()) name = stage2ProfileRes.data.name.trim();
+        if (stage2ProfileRes.data.title?.trim()) title = stage2ProfileRes.data.title.trim();
+        if (stage2ProfileRes.data.about?.trim()) about = stage2ProfileRes.data.about.trim();
+        if (stage2ProfileRes.data.avatar_url?.trim()) avatarUrl = stage2ProfileRes.data.avatar_url.trim();
+        if (stage2ProfileRes.data.cover_url?.trim()) coverUrl = stage2ProfileRes.data.cover_url.trim();
+        if (stage2ProfileRes.data.username_slug?.trim()) usernameSlug = stage2ProfileRes.data.username_slug.trim();
+        if (typeof stage2ProfileRes.data.is_public === "boolean") isPublic = stage2ProfileRes.data.is_public;
+        if (stage2ProfileRes.data.organization?.trim()) organization = stage2ProfileRes.data.organization.trim();
+        if (stage2ProfileRes.data.location?.trim()) location = stage2ProfileRes.data.location.trim();
+      } else {
+        profileExtensionsReady = false;
+        const baseProfileRes = await supabase
+          .from("profiles")
+          .select("name, title, about, avatar_url, cover_url")
+          .eq("id", user.id)
+          .maybeSingle();
+        if (baseProfileRes.data) {
+          if (baseProfileRes.data.name?.trim()) name = baseProfileRes.data.name.trim();
+          if (baseProfileRes.data.title?.trim()) title = baseProfileRes.data.title.trim();
+          if (baseProfileRes.data.about?.trim()) about = baseProfileRes.data.about.trim();
+          if (baseProfileRes.data.avatar_url?.trim()) avatarUrl = baseProfileRes.data.avatar_url.trim();
+          if (baseProfileRes.data.cover_url?.trim()) coverUrl = baseProfileRes.data.cover_url.trim();
+        }
       }
     } else if (extProfileRes.data) {
       if (extProfileRes.data.name?.trim()) name = extProfileRes.data.name.trim();
@@ -248,6 +299,9 @@ export async function getFullUserProfile(): Promise<UserProfileBundle> {
       if (typeof extProfileRes.data.is_public === "boolean") isPublic = extProfileRes.data.is_public;
       if (extProfileRes.data.organization?.trim()) organization = extProfileRes.data.organization.trim();
       if (extProfileRes.data.location?.trim()) location = extProfileRes.data.location.trim();
+      visibilityConfig = normalizeCardVisibilityConfig(
+        extProfileRes.data.visibility_config
+      );
     }
 
     if (companyRes.data) {
@@ -408,6 +462,37 @@ export async function getFullUserProfile(): Promise<UserProfileBundle> {
     skills = parseJsonSkills(wsCard?.skills);
     portfolioLinks = parseJsonPortfolioLinks(wsCard?.portfolio_links);
     coverLetter = wsCard?.cover_letter?.trim() || "";
+    visibilityConfig = normalizeCardVisibilityConfig(wsCard?.visibility_config);
+  }
+
+  // Load published recommendations scoped strictly to the active workspace
+  if (isPublicSupabaseConfigured()) {
+    const supabase = await createClient();
+    const recQuery = supabase
+      .from("recommendations")
+      .select(
+        "id, recommender_name, recommender_position, relationship, rating, content, published_at"
+      )
+      .eq("status", "published_on_profile")
+      .order("published_at", { ascending: false })
+      .limit(12);
+
+    const recRes = !activeWorkspace.isPersonal
+      ? await recQuery.eq("workspace_id", activeWorkspace.id)
+      : await recQuery.eq("owner_user_id", user.id).is("workspace_id", null);
+
+    if (!recRes.error && recRes.data) {
+      recommendations = recRes.data.map((row) => ({
+        id: row.id,
+        recommenderName: row.recommender_name,
+        recommenderPosition: row.recommender_position ?? "",
+        recommenderCompany: "",
+        relationship: row.relationship ?? "",
+        rating: row.rating,
+        content: row.content,
+        publishedAt: row.published_at,
+      }));
+    }
   }
 
   const completionInput = {
@@ -444,6 +529,9 @@ export async function getFullUserProfile(): Promise<UserProfileBundle> {
       avatarUrl,
       coverUrl,
       vcardTheme,
+      visibilityConfig,
+      isVerified,
+      recommendations,
       contact: {
         email: contactEmail,
         countryCode,
@@ -474,6 +562,7 @@ export async function getFullUserProfile(): Promise<UserProfileBundle> {
     nextIncompleteProfileLabel: nextIncompleteTarget.label,
     onboardingCompleted:
       Boolean(meta.onboarding_completed) || Boolean(name && title),
+    isPlatformAdmin,
     notifications,
     schemaReady: {
       profileExtensions: profileExtensionsReady,

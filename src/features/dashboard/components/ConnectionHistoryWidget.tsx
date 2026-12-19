@@ -45,11 +45,18 @@ import {
   type FollowUpDeliveryStatus,
 } from "@/features/leads/leads.types";
 
+import type {
+  DashboardLinkedNoteSummary,
+  DashboardScheduledReminderSummary,
+} from "../dashboard.types";
+
 type ConnectionTab = "history" | "status" | "follow-up";
 
 type ConnectionHistoryWidgetProps = {
   initialConnections: ConnectionRecord[];
   tablesReady: boolean;
+  linkedNotes?: DashboardLinkedNoteSummary[];
+  scheduledReminders?: DashboardScheduledReminderSummary[];
   focusedConnectionId?: string | null;
   focusedExternalConnection?: ConnectionRecord | null;
   onClearFocus?: () => void;
@@ -236,6 +243,8 @@ function hasSubmittedDetails(conn: ConnectionRecord): boolean {
 export function ConnectionHistoryWidget({
   initialConnections,
   tablesReady,
+  linkedNotes = [],
+  scheduledReminders = [],
   focusedConnectionId = null,
   focusedExternalConnection = null,
   onClearFocus,
@@ -334,8 +343,19 @@ export function ConnectionHistoryWidget({
       const key = toDateKey(conn.meetingAt || conn.createdAt, mounted);
       if (key) set.add(key);
     }
+    for (const rem of scheduledReminders) {
+      const key = toDateKey(rem.dueAt, mounted);
+      if (key) set.add(key);
+    }
     return set;
-  }, [connections, mounted]);
+  }, [connections, scheduledReminders, mounted]);
+
+  const remindersForSelectedDate = useMemo(() => {
+    if (showAllDates) return scheduledReminders.slice(0, 6);
+    return scheduledReminders.filter(
+      (rem) => toDateKey(rem.dueAt, mounted) === selectedDateKey
+    );
+  }, [scheduledReminders, showAllDates, selectedDateKey, mounted]);
 
   const filteredConnections = useMemo(() => {
     const dateScoped = showAllDates
@@ -674,6 +694,40 @@ export function ConnectionHistoryWidget({
                       </dl>
                     </div>
                   ) : null}
+
+                  {(() => {
+                    const connNotes = linkedNotes.filter(
+                      (n) => n.connectionId === conn.id
+                    );
+                    if (connNotes.length === 0) return null;
+                    return (
+                      <div className="mt-2 rounded-lg border border-indigo-100 bg-indigo-50/50 p-2.5">
+                        <div className="mb-1 flex items-center justify-between">
+                          <p className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
+                            Linked Smart Notes ({connNotes.length})
+                          </p>
+                          <Link
+                            href="/dashboard/notes"
+                            className="text-[10px] font-medium text-[#335CFF] hover:underline"
+                          >
+                            View
+                          </Link>
+                        </div>
+                        <ul className="space-y-1">
+                          {connNotes.slice(0, 2).map((note) => (
+                            <li key={note.id} className="text-[11px] text-gray-800">
+                              <span className="font-medium">{note.title}</span>
+                              {note.summary ? (
+                                <p className="line-clamp-2 text-[10px] text-gray-500">
+                                  {note.summary}
+                                </p>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })()}
                 </div>
               ) : (
                 <p className="text-[11px] text-gray-500">
@@ -876,7 +930,45 @@ export function ConnectionHistoryWidget({
         </div>
       ) : null}
 
-      {filteredConnections.length === 0 ? (
+      {remindersForSelectedDate.length > 0 ? (
+        <div
+          data-testid="scheduled-date-reminders"
+          className="mt-3 space-y-1.5 rounded-xl border border-blue-100 bg-blue-50/50 p-3"
+        >
+          <div className="flex items-center justify-between">
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#335CFF]">
+              <BellRing className="size-3.5" />
+              <span>
+                Scheduled Reminders ({remindersForSelectedDate.length})
+              </span>
+            </p>
+            <Link
+              href="/dashboard/reminders"
+              className="text-[10px] font-medium text-[#335CFF] hover:underline"
+            >
+              Manage
+            </Link>
+          </div>
+          <ul className="space-y-1">
+            {remindersForSelectedDate.map((rem) => (
+              <li
+                key={rem.id}
+                className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-[11px] text-gray-800 shadow-2xs"
+              >
+                <span className="truncate font-medium">{rem.title}</span>
+                <span
+                  suppressHydrationWarning
+                  className="shrink-0 text-[10px] text-gray-500"
+                >
+                  {formatTimeLabel(rem.dueAt, mounted)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {filteredConnections.length === 0 && remindersForSelectedDate.length === 0 ? (
         <EmptyState
           compact
           className="mt-4 flex-1 py-10"
@@ -907,14 +999,14 @@ export function ConnectionHistoryWidget({
             )
           }
         />
-      ) : (
+      ) : filteredConnections.length > 0 ? (
         <div
           data-testid="connection-history-list"
           className="mt-3 space-y-2.5"
         >
           {filteredConnections.map((conn) => renderConnectionCard(conn))}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }

@@ -11,6 +11,7 @@ import {
   type ConnectionRecord,
   type ConnectionSource,
   type ConnectionStatus,
+  type FollowUpAttachment,
   type FollowUpConfig,
   type FollowUpDeliveryStatus,
   type FollowUpPlatform,
@@ -44,6 +45,26 @@ function parseStringArray(raw: unknown): string[] {
   return raw
     .map((item) => (typeof item === "string" ? item.trim() : ""))
     .filter(Boolean);
+}
+
+function parseFollowUpAttachments(raw: unknown): FollowUpAttachment[] {
+  if (!Array.isArray(raw)) return [];
+  const list: FollowUpAttachment[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const name = typeof rec.name === "string" ? rec.name.trim() : "";
+    const path = typeof rec.path === "string" ? rec.path.trim() : "";
+    const size = typeof rec.size === "number" && rec.size >= 0 ? rec.size : 0;
+    const mimeType =
+      typeof rec.mimeType === "string" && rec.mimeType.trim()
+        ? rec.mimeType.trim()
+        : undefined;
+    if (name && path) {
+      list.push({ name, path, size, mimeType });
+    }
+  }
+  return list;
 }
 
 const UUID_REGEX =
@@ -200,31 +221,91 @@ export async function getLeadsWorkspaceBundle(): Promise<LeadsWorkspaceBundle> {
 
   const defaultCapture = createDefaultLeadCaptureConfig(profile.card.name);
   const defaultFollowUp = createDefaultFollowUpConfig(profile.card.name);
+  const scopedWorkspaceId = profile.activeWorkspace.isPersonal
+    ? null
+    : profile.activeWorkspace.id;
 
-  const [captureRes, followUpRes, jobsRes, connectionsCountRes] =
-    await Promise.all([
-      supabase
+  const captureQuery = scopedWorkspaceId
+    ? supabase
+        .from("lead_capture_configs")
+        .select("*")
+        .eq("workspace_id", scopedWorkspaceId)
+        .maybeSingle()
+    : supabase
         .from("lead_capture_configs")
         .select("*")
         .eq("user_id", profile.userId)
-        .maybeSingle(),
-      supabase
+        .is("workspace_id", null)
+        .maybeSingle();
+
+  const followUpQuery = scopedWorkspaceId
+    ? supabase
+        .from("follow_up_configs")
+        .select("*")
+        .eq("workspace_id", scopedWorkspaceId)
+        .maybeSingle()
+    : supabase
         .from("follow_up_configs")
         .select("*")
         .eq("user_id", profile.userId)
-        .maybeSingle(),
-      supabase
-        .from("scheduled_jobs")
-        .select("id, job_type, connection_id, scheduled_for, status, last_error, payload")
-        .eq("user_id", profile.userId)
-        .in("job_type", ["follow_up_email", "follow_up_message"])
-        .order("scheduled_for", { ascending: false })
-        .limit(12),
-      supabase
-        .from("connections")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", profile.userId),
-    ]);
+        .is("workspace_id", null)
+        .maybeSingle();
+
+  const jobsBase = supabase
+    .from("scheduled_jobs")
+    .select("id, job_type, connection_id, scheduled_for, status, last_error, payload")
+    .in("job_type", ["follow_up_email", "follow_up_message"]);
+  const jobsQuery = (
+    scopedWorkspaceId
+      ? jobsBase.eq("workspace_id", scopedWorkspaceId)
+      : jobsBase.eq("user_id", profile.userId).is("workspace_id", null)
+  )
+    .order("scheduled_for", { ascending: false })
+    .limit(12);
+
+  const countBase = supabase
+    .from("connections")
+    .select("id", { count: "exact", head: true });
+  const countQuery = scopedWorkspaceId
+    ? countBase.eq("workspace_id", scopedWorkspaceId)
+    : countBase.eq("user_id", profile.userId).is("workspace_id", null);
+
+  let [captureRes, followUpRes, jobsRes, connectionsCountRes] =
+    await Promise.all([captureQuery, followUpQuery, jobsQuery, countQuery]);
+
+  // Graceful fallback if workspace_id migration has not been pushed yet
+  if (
+    captureRes.error?.code === "42703" ||
+    followUpRes.error?.code === "42703" ||
+    jobsRes.error?.code === "42703"
+  ) {
+    if (!scopedWorkspaceId) {
+      [captureRes, followUpRes, jobsRes, connectionsCountRes] =
+        await Promise.all([
+          supabase
+            .from("lead_capture_configs")
+            .select("*")
+            .eq("user_id", profile.userId)
+            .maybeSingle(),
+          supabase
+            .from("follow_up_configs")
+            .select("*")
+            .eq("user_id", profile.userId)
+            .maybeSingle(),
+          supabase
+            .from("scheduled_jobs")
+            .select("id, job_type, connection_id, scheduled_for, status, last_error, payload")
+            .eq("user_id", profile.userId)
+            .in("job_type", ["follow_up_email", "follow_up_message"])
+            .order("scheduled_for", { ascending: false })
+            .limit(12),
+          supabase
+            .from("connections")
+            .select("id", { count: "exact", head: true })
+            .eq("user_id", profile.userId),
+        ]);
+    }
+  }
 
   const tablesReady =
     !isMissingTableError(captureRes.error) &&
@@ -268,6 +349,7 @@ export async function getLeadsWorkspaceBundle(): Promise<LeadsWorkspaceBundle> {
       emailBody: followUpRow.email_body || defaultFollowUp.emailBody,
       emailDelayMinutes: followUpRow.email_delay_minutes ?? 0,
       emailExtraFields: parseStringArray(followUpRow.email_extra_fields),
+      emailAttachments: parseFollowUpAttachments(followUpRow.email_attachments),
     }
     : defaultFollowUp;
 

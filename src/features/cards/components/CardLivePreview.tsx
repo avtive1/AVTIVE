@@ -2,14 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  BadgeCheck,
   Download,
   ExternalLink,
+  Flag,
   Globe,
   Lock,
   Mail,
   MapPin,
+  Maximize2,
   Phone,
   Share2,
+  Star,
+  X,
 } from "lucide-react";
 import {
   normalizeHttpUrl,
@@ -17,6 +22,10 @@ import {
   normalizeSocialUrl,
   SUPPORTED_SOCIAL_PLATFORMS,
 } from "@/features/profile/profile.schemas";
+import {
+  normalizeCardVisibilityConfig,
+  type CardSectionKey,
+} from "@/features/profile/visibility";
 import { QrCodePreviewCanvas } from "@/features/sharing/components/QrCodePreviewCanvas";
 import {
   generateVCardString,
@@ -77,8 +86,25 @@ export function CardLivePreview({
   onExchangeContact,
 }: CardLivePreviewProps) {
   const [exchangeNotice, setExchangeNotice] = useState(false);
+  const [enlargedOpen, setEnlargedOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState("impersonation");
+  const [reportDetails, setReportDetails] = useState("");
+  const [reportEmail, setReportEmail] = useState("");
+  const [reportStatus, setReportStatus] = useState<{
+    kind: "idle" | "submitting" | "sent" | "error";
+    message?: string;
+  }>({ kind: "idle" });
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const subtitle = [card.title, card.organization]
+
+  const visibility = normalizeCardVisibilityConfig(card.visibilityConfig);
+  const visibleTitle = visibility.fields.title ? card.title : "";
+  const visibleOrganization = visibility.fields.organization
+    ? card.organization
+    : "";
+  const visibleLocation = visibility.fields.location ? card.location : "";
+
+  const subtitle = [visibleTitle, visibleOrganization]
     .filter(Boolean)
     .join(" at ");
 
@@ -86,6 +112,7 @@ export function CardLivePreview({
   const isSkyline = card.vcardTheme === "standard-skyline";
   const isGold = card.vcardTheme === "premium-gold";
   const showExchangeButton = mode === "sidebar" || Boolean(onExchangeContact);
+  const publishedRecommendations = card.recommendations ?? [];
 
   useEffect(() => {
     return () => {
@@ -123,26 +150,345 @@ export function CardLivePreview({
     }, 3500);
   };
 
-  const allEmails = [
-    ...(card.contact.email
-      ? [{ id: "primary-email", label: "Primary", value: card.contact.email }]
-      : []),
-    ...card.contact.additionalEmails,
-  ];
-
-  const allPhones = [
-    ...(card.contact.phone
-      ? [
-        {
-          id: "primary-phone",
-          label: "Primary",
-          countryCode: card.contact.countryCode,
-          value: card.contact.phone,
-        },
+  const allEmails = visibility.fields.email
+    ? [
+        ...(card.contact.email
+          ? [{ id: "primary-email", label: "Primary", value: card.contact.email }]
+          : []),
+        ...card.contact.additionalEmails,
       ]
-      : []),
-    ...card.contact.additionalPhones,
-  ];
+    : [];
+
+  const allPhones = visibility.fields.phone
+    ? [
+        ...(card.contact.phone
+          ? [
+              {
+                id: "primary-phone",
+                label: "Primary",
+                countryCode: card.contact.countryCode,
+                value: card.contact.phone,
+              },
+            ]
+          : []),
+        ...card.contact.additionalPhones,
+      ]
+    : [];
+
+  const visibleWebsite = visibility.fields.website ? card.contact.website : "";
+  const visibleAddress = visibility.fields.address ? card.contact.address : "";
+
+  const handleSubmitReport = async () => {
+    setReportStatus({ kind: "submitting" });
+    try {
+      const res = await fetch("/api/public/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slug: card.usernameSlug,
+          reason: reportReason,
+          details: reportDetails.trim(),
+          reporterEmail: reportEmail.trim() || undefined,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        setReportStatus({
+          kind: "error",
+          message: data.error || "Unable to submit report right now.",
+        });
+        return;
+      }
+      setReportStatus({
+        kind: "sent",
+        message: "Thank you. Your report has been queued for platform moderation.",
+      });
+      setReportDetails("");
+    } catch {
+      setReportStatus({
+        kind: "error",
+        message: "Network error while sending report.",
+      });
+    }
+  };
+
+  const renderSection = (sectionKey: CardSectionKey) => {
+    if (!visibility.sections[sectionKey]) return null;
+
+    switch (sectionKey) {
+      case "about":
+        return card.about ? (
+          <section key="about" className="space-y-1">
+            <h4 className="text-xs font-semibold text-gray-900">About</h4>
+            <p className="text-xs leading-relaxed break-words text-gray-600">
+              {card.about}
+            </p>
+          </section>
+        ) : null;
+
+      case "coverLetter":
+        return card.expertise.coverLetter ? (
+          <section key="coverLetter" className="space-y-1">
+            <h4 className="text-xs font-semibold text-gray-900">Cover Letter</h4>
+            <p className="text-xs leading-relaxed break-words text-gray-600">
+              {card.expertise.coverLetter}
+            </p>
+          </section>
+        ) : null;
+
+      case "social":
+        return card.socialLinks.length > 0 || (isTeal && profileUrl) ? (
+          <section key="social" className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-semibold text-gray-900">Social</h4>
+              {isTeal && card.socialLinks.length > 0 ? (
+                <span className="text-[11px] font-semibold text-[#1B7B65]">
+                  {String(card.socialLinks.length).padStart(2, "0")} Active Links
+                </span>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2">
+                {card.socialLinks.map((link) => {
+                  const meta = getSocialMeta(link.platform);
+                  const safeHref = toSafeExternalHref(link.username, {
+                    socialPlatform: link.platform,
+                  });
+                  if (!safeHref) {
+                    return (
+                      <span
+                        key={link.platform}
+                        title={meta.label}
+                        className="inline-flex size-9 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-[11px] font-bold opacity-70"
+                        style={{ color: meta.badgeColor }}
+                      >
+                        {meta.shortLabel}
+                      </span>
+                    );
+                  }
+                  return (
+                    <a
+                      key={link.platform}
+                      href={safeHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={meta.label}
+                      className="inline-flex size-9 items-center justify-center rounded-xl border border-gray-200 bg-white text-[11px] font-bold shadow-2xs transition-transform hover:-translate-y-0.5"
+                      style={{ color: meta.badgeColor }}
+                    >
+                      {meta.shortLabel}
+                    </a>
+                  );
+                })}
+              </div>
+              {isTeal && profileUrl ? (
+                <div className="shrink-0 rounded-xl border border-gray-100 bg-white p-1.5 shadow-2xs">
+                  <QrCodePreviewCanvas
+                    value={`${profileUrl}?src=qr`}
+                    size={72}
+                    color="#111827"
+                    style="square"
+                  />
+                </div>
+              ) : null}
+            </div>
+          </section>
+        ) : null;
+
+      case "portfolio":
+        return card.expertise.portfolioLinks.length > 0 ? (
+          <section key="portfolio" className="space-y-1.5">
+            <h4 className="text-xs font-semibold text-gray-900">Portfolio</h4>
+            <div className="space-y-1.5">
+              {card.expertise.portfolioLinks.map((item) => {
+                const safeHref = toSafeExternalHref(item.username, {
+                  portfolioPlatform: item.platform,
+                });
+                if (!safeHref) {
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-[#F9FAFB] px-2.5 py-2 text-xs text-gray-500"
+                    >
+                      <span className="truncate font-medium">
+                        {item.username}
+                      </span>
+                    </div>
+                  );
+                }
+                return (
+                  <a
+                    key={item.id}
+                    href={safeHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-[#F9FAFB] px-2.5 py-2 text-xs text-gray-700 hover:border-blue-200 hover:text-[#335CFF]"
+                  >
+                    <span className="truncate font-medium">
+                      {item.username}
+                    </span>
+                    <ExternalLink className="size-3 shrink-0 text-gray-400" />
+                  </a>
+                );
+              })}
+            </div>
+          </section>
+        ) : null;
+
+      case "services":
+        return card.expertise.services.length > 0 ? (
+          <section key="services" className="space-y-1.5">
+            <h4 className="text-xs font-semibold text-gray-900">Services</h4>
+            <div className="space-y-1.5 rounded-xl bg-[#F9FAFB] p-2">
+              {card.expertise.services.map((service) => (
+                <div
+                  key={service}
+                  className="rounded-lg bg-white px-3 py-2 text-center text-xs font-medium text-gray-700 shadow-2xs"
+                >
+                  {service}
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null;
+
+      case "skills":
+        return card.expertise.skills.length > 0 ? (
+          <section key="skills" className="space-y-1.5">
+            <h4 className="text-xs font-semibold text-gray-900">Skills</h4>
+            <div className="flex flex-wrap gap-1.5">
+              {card.expertise.skills.map((skill) => (
+                <span
+                  key={skill.id}
+                  className="rounded-md border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700"
+                >
+                  {skill.name}
+                </span>
+              ))}
+            </div>
+          </section>
+        ) : null;
+
+      case "recommendations":
+        return publishedRecommendations.length > 0 ? (
+          <section key="recommendations" className="space-y-2 border-t border-gray-100 pt-3">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-semibold text-gray-900">
+                Recommendations
+              </h4>
+              <span className="text-[11px] text-gray-400">
+                {publishedRecommendations.length}
+              </span>
+            </div>
+            <div className="space-y-2">
+              {publishedRecommendations.map((rec) => (
+                <div
+                  key={rec.id}
+                  className="rounded-xl border border-gray-100 bg-[#F9FAFB] p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-gray-900">
+                        {rec.recommenderName}
+                      </p>
+                      {(rec.recommenderPosition || rec.recommenderCompany) ? (
+                        <p className="truncate text-[10px] text-gray-500">
+                          {[rec.recommenderPosition, rec.recommenderCompany]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div
+                      className="flex shrink-0 items-center gap-0.5 text-amber-400"
+                      aria-label={`${rec.rating} out of 5 stars`}
+                    >
+                      {Array.from({ length: 5 }).map((_, idx) => (
+                        <Star
+                          key={idx}
+                          className={`size-3 ${idx < rec.rating ? "fill-amber-400 text-amber-400" : "text-gray-200"}`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed break-words text-gray-600">
+                    &ldquo;{rec.content}&rdquo;
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null;
+
+      case "contact":
+        return allEmails.length > 0 ||
+          allPhones.length > 0 ||
+          visibleAddress ||
+          visibleWebsite ? (
+          <section key="contact" className="space-y-2 border-t border-gray-100 pt-3">
+            <h4 className="text-xs font-semibold text-gray-900">Contact Info</h4>
+            <div className="space-y-1.5 text-xs text-gray-600">
+              {allEmails.map((item) => (
+                <a
+                  key={item.id}
+                  href={`mailto:${item.value}`}
+                  className="flex items-center gap-2 hover:text-[#335CFF]"
+                >
+                  <Mail className="size-3.5 shrink-0 text-gray-400" />
+                  <span className="truncate">{item.value}</span>
+                </a>
+              ))}
+              {allPhones.map((item) => (
+                <a
+                  key={item.id}
+                  href={`tel:${item.countryCode}${item.value.replace(/\s+/g, "")}`}
+                  className="flex items-center gap-2 hover:text-[#335CFF]"
+                >
+                  <Phone className="size-3.5 shrink-0 text-gray-400" />
+                  <span className="truncate">
+                    {item.countryCode} {item.value}
+                  </span>
+                </a>
+              ))}
+              {visibleWebsite
+                ? (() => {
+                    const safeWebsiteHref = toSafeExternalHref(visibleWebsite);
+                    if (!safeWebsiteHref) {
+                      return (
+                        <div className="flex items-center gap-2 text-gray-500">
+                          <Globe className="size-3.5 shrink-0 text-gray-400" />
+                          <span className="truncate">{visibleWebsite}</span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <a
+                        href={safeWebsiteHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-2 hover:text-[#335CFF]"
+                      >
+                        <Globe className="size-3.5 shrink-0 text-gray-400" />
+                        <span className="truncate">{visibleWebsite}</span>
+                      </a>
+                    );
+                  })()
+                : null}
+              {visibleAddress ? (
+                <div className="flex min-w-0 items-start gap-2">
+                  <MapPin className="mt-0.5 size-3.5 shrink-0 text-gray-400" />
+                  <span className="break-words">{visibleAddress}</span>
+                </div>
+              ) : null}
+            </div>
+          </section>
+        ) : null;
+    }
+  };
+
+  const renderedSections = visibility.sectionOrder
+    .map((key) => renderSection(key))
+    .filter(Boolean);
 
   return (
     <div
@@ -170,16 +516,25 @@ export function CardLivePreview({
               )}
             </div>
 
-            <h3 className="text-lg font-bold tracking-tight break-words text-gray-900">
-              {card.name || "Your Name"}
+            <h3 className="inline-flex items-center justify-center gap-1.5 text-lg font-bold tracking-tight break-words text-gray-900">
+              <span>{card.name || "Your Name"}</span>
+              {card.isVerified ? (
+                <span
+                  title="Verified Avtive Profile"
+                  className="inline-flex items-center gap-0.5 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#335CFF]"
+                >
+                  <BadgeCheck className="size-3.5 text-[#335CFF]" />
+                  <span>Verified</span>
+                </span>
+              ) : null}
             </h3>
             <p className="mt-0.5 text-xs break-words text-gray-500">
               {subtitle || "Add your title and organization"}
             </p>
-            {card.location ? (
+            {visibleLocation ? (
               <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-gray-400">
                 <MapPin className="size-3" />
-                <span>{card.location}</span>
+                <span>{visibleLocation}</span>
               </p>
             ) : null}
           </div>
@@ -244,20 +599,31 @@ export function CardLivePreview({
             <div className="grid grid-cols-12 items-stretch gap-3 rounded-2xl bg-white p-3 shadow-md sm:p-3.5">
               <div className="col-span-7 flex min-w-0 flex-col justify-between gap-2">
                 <div className="min-w-0">
-                  <h3 className="text-base leading-tight font-bold break-words text-gray-900">
-                    {card.name || "Your Name"}
-                  </h3>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h3 className="text-base leading-tight font-bold break-words text-gray-900">
+                      {card.name || "Your Name"}
+                    </h3>
+                    {card.isVerified ? (
+                      <span
+                        title="Verified Avtive Profile"
+                        className="inline-flex items-center gap-0.5 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#335CFF]"
+                      >
+                        <BadgeCheck className="size-3 text-[#335CFF]" />
+                        <span>Verified</span>
+                      </span>
+                    ) : null}
+                  </div>
                   <p className="mt-1 text-[11px] leading-snug break-words text-gray-500">
                     {subtitle || "Add your title"}
                   </p>
-                  {card.location ? (
+                  {visibleLocation ? (
                     <p className="mt-1 text-[10px] break-words text-gray-400">
-                      {card.location}
+                      {visibleLocation}
                     </p>
                   ) : null}
                 </div>
 
-                {card.organization ? (
+                {visibleOrganization ? (
                   <div className="flex min-w-0 items-center gap-1.5 pt-1">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -266,7 +632,7 @@ export function CardLivePreview({
                       className="h-3 w-auto shrink-0"
                     />
                     <span className="truncate text-[10px] font-medium text-gray-600">
-                      {card.organization}
+                      {visibleOrganization}
                     </span>
                   </div>
                 ) : null}
@@ -323,245 +689,289 @@ export function CardLivePreview({
           </div>
         ) : null}
 
-        {/* About */}
-        {card.about ? (
-          <section className="space-y-1">
-            <h4 className="text-xs font-semibold text-gray-900">About</h4>
-            <p className="text-xs leading-relaxed break-words text-gray-600">{card.about}</p>
-          </section>
-        ) : null}
-
-        {/* Cover Letter */}
-        {card.expertise.coverLetter ? (
-          <section className="space-y-1">
-            <h4 className="text-xs font-semibold text-gray-900">
-              Cover Letter
-            </h4>
-            <p className="text-xs leading-relaxed break-words text-gray-600">
-              {card.expertise.coverLetter}
-            </p>
-          </section>
-        ) : null}
-
-        {/* Social Links (+ Inline QR Code for Teal Modern per PDF Page 57) */}
-        {card.socialLinks.length > 0 || (isTeal && profileUrl) ? (
-          <section className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h4 className="text-xs font-semibold text-gray-900">Social</h4>
-              {isTeal && card.socialLinks.length > 0 ? (
-                <span className="text-[11px] font-semibold text-[#1B7B65]">
-                  {String(card.socialLinks.length).padStart(2, "0")} Active Links
-                </span>
-              ) : null}
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap gap-2">
-                {card.socialLinks.map((link) => {
-                  const meta = getSocialMeta(link.platform);
-                  const safeHref = toSafeExternalHref(link.username, {
-                    socialPlatform: link.platform,
-                  });
-                  if (!safeHref) {
-                    return (
-                      <span
-                        key={link.platform}
-                        title={meta.label}
-                        className="inline-flex size-9 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-[11px] font-bold opacity-70"
-                        style={{ color: meta.badgeColor }}
-                      >
-                        {meta.shortLabel}
-                      </span>
-                    );
-                  }
-                  return (
-                    <a
-                      key={link.platform}
-                      href={safeHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={meta.label}
-                      className="inline-flex size-9 items-center justify-center rounded-xl border border-gray-200 bg-white text-[11px] font-bold shadow-2xs transition-transform hover:-translate-y-0.5"
-                      style={{ color: meta.badgeColor }}
-                    >
-                      {meta.shortLabel}
-                    </a>
-                  );
-                })}
-              </div>
-              {isTeal && profileUrl ? (
-                <div className="shrink-0 rounded-xl border border-gray-100 bg-white p-1.5 shadow-2xs">
-                  <QrCodePreviewCanvas
-                    value={`${profileUrl}?src=qr`}
-                    size={72}
-                    color="#111827"
-                    style="square"
-                  />
-                </div>
-              ) : null}
-            </div>
-          </section>
-        ) : null}
-
-        {/* Portfolio Links */}
-        {card.expertise.portfolioLinks.length > 0 ? (
-          <section className="space-y-1.5">
-            <h4 className="text-xs font-semibold text-gray-900">Portfolio</h4>
-            <div className="space-y-1.5">
-              {card.expertise.portfolioLinks.map((item) => {
-                const safeHref = toSafeExternalHref(item.username, {
-                  portfolioPlatform: item.platform,
-                });
-                if (!safeHref) {
-                  return (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-[#F9FAFB] px-2.5 py-2 text-xs text-gray-500"
-                    >
-                      <span className="truncate font-medium">
-                        {item.username}
-                      </span>
-                    </div>
-                  );
-                }
-                return (
-                  <a
-                    key={item.id}
-                    href={safeHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-[#F9FAFB] px-2.5 py-2 text-xs text-gray-700 hover:border-blue-200 hover:text-[#335CFF]"
-                  >
-                    <span className="truncate font-medium">
-                      {item.username}
-                    </span>
-                    <ExternalLink className="size-3 shrink-0 text-gray-400" />
-                  </a>
-                );
-              })}
-            </div>
-          </section>
-        ) : null}
-
-        {/* Services */}
-        {card.expertise.services.length > 0 ? (
-          <section className="space-y-1.5">
-            <h4 className="text-xs font-semibold text-gray-900">Services</h4>
-            <div className="space-y-1.5 rounded-xl bg-[#F9FAFB] p-2">
-              {card.expertise.services.map((service) => (
-                <div
-                  key={service}
-                  className="rounded-lg bg-white px-3 py-2 text-center text-xs font-medium text-gray-700 shadow-2xs"
-                >
-                  {service}
-                </div>
-              ))}
-            </div>
-          </section>
-        ) : null}
-
-        {/* Skills */}
-        {card.expertise.skills.length > 0 ? (
-          <section className="space-y-1.5">
-            <h4 className="text-xs font-semibold text-gray-900">Skills</h4>
-            <div className="flex flex-wrap gap-1.5">
-              {card.expertise.skills.map((skill) => (
-                <span
-                  key={skill.id}
-                  className="rounded-md border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700"
-                >
-                  {skill.name}
-                </span>
-              ))}
-            </div>
-          </section>
-        ) : null}
-
-        {/* Contact Info */}
-        {allEmails.length > 0 ||
-          allPhones.length > 0 ||
-          card.contact.address ||
-          card.contact.website ? (
-          <section className="space-y-2 border-t border-gray-100 pt-3">
-            <h4 className="text-xs font-semibold text-gray-900">
-              Contact Info
-            </h4>
-            <div className="space-y-1.5 text-xs text-gray-600">
-              {allEmails.map((item) => (
-                <a
-                  key={item.id}
-                  href={`mailto:${item.value}`}
-                  className="flex items-center gap-2 hover:text-[#335CFF]"
-                >
-                  <Mail className="size-3.5 shrink-0 text-gray-400" />
-                  <span className="truncate">{item.value}</span>
-                </a>
-              ))}
-              {allPhones.map((item) => (
-                <a
-                  key={item.id}
-                  href={`tel:${item.countryCode}${item.value.replace(/\s+/g, "")}`}
-                  className="flex items-center gap-2 hover:text-[#335CFF]"
-                >
-                  <Phone className="size-3.5 shrink-0 text-gray-400" />
-                  <span className="truncate">
-                    {item.countryCode} {item.value}
-                  </span>
-                </a>
-              ))}
-              {card.contact.website
-                ? (() => {
-                    const safeWebsiteHref = toSafeExternalHref(
-                      card.contact.website
-                    );
-                    if (!safeWebsiteHref) {
-                      return (
-                        <div className="flex items-center gap-2 text-gray-500">
-                          <Globe className="size-3.5 shrink-0 text-gray-400" />
-                          <span className="truncate">
-                            {card.contact.website}
-                          </span>
-                        </div>
-                      );
-                    }
-                    return (
-                      <a
-                        href={safeWebsiteHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-2 hover:text-[#335CFF]"
-                      >
-                        <Globe className="size-3.5 shrink-0 text-gray-400" />
-                        <span className="truncate">{card.contact.website}</span>
-                      </a>
-                    );
-                  })()
-                : null}
-              {card.contact.address ? (
-                <div className="flex min-w-0 items-start gap-2">
-                  <MapPin className="mt-0.5 size-3.5 shrink-0 text-gray-400" />
-                  <span className="break-words">{card.contact.address}</span>
-                </div>
-              ) : null}
-            </div>
-          </section>
-        ) : null}
-
-        {!card.about &&
-          !card.expertise.coverLetter &&
-          card.socialLinks.length === 0 &&
-          card.expertise.skills.length === 0 &&
-          card.expertise.services.length === 0 &&
-          card.expertise.portfolioLinks.length === 0 &&
-          allEmails.length === 0 &&
-          allPhones.length === 0 &&
-          !card.contact.address &&
-          !card.contact.website ? (
+        {/* Ordered & Visibility-Filtered Body Sections */}
+        {renderedSections.length > 0 ? (
+          renderedSections
+        ) : (
           <p className="rounded-lg border border-dashed border-gray-200 bg-gray-50 px-3 py-4 text-center text-xs text-gray-500">
             Add your bio, contact info, social links, or skills to see them
             appear live here.
           </p>
-        ) : null}
+        )}
+
+        {/* Larger Card Modal Trigger (PRO.13) + Public Report Action (ADM.03) */}
+        <div className="flex items-center justify-between gap-2 border-t border-gray-100 pt-3">
+          <button
+            type="button"
+            onClick={() => setEnlargedOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
+          >
+            <Maximize2 className="size-3 text-gray-500" />
+            <span>View Card</span>
+          </button>
+
+          {mode === "public" ? (
+            <button
+              type="button"
+              onClick={() => {
+                setReportStatus({ kind: "idle" });
+                setReportOpen(true);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-gray-400 hover:bg-gray-50 hover:text-gray-600"
+            >
+              <Flag className="size-3" />
+              <span>Report</span>
+            </button>
+          ) : null}
+        </div>
       </div>
+
+      {/* Larger Business Card Modal (PRO.13) */}
+      {enlargedOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Digital Business Card"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => setEnlargedOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div
+              className={`relative p-6 text-white ${
+                isTeal
+                  ? "bg-linear-to-br from-[#2B8A75] to-[#1B5E4F]"
+                  : isSkyline
+                    ? "bg-linear-to-br from-slate-700 to-sky-800"
+                    : isGold
+                      ? "bg-linear-to-br from-[#B5893D] to-[#6E4E19]"
+                      : "bg-linear-to-br from-[#111827] to-[#1E293B]"
+              }`}
+            >
+              <button
+                type="button"
+                aria-label="Close card view"
+                onClick={() => setEnlargedOpen(false)}
+                className="absolute top-4 right-4 inline-flex size-8 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+              >
+                <X className="size-4" />
+              </button>
+
+              <div className="flex items-center gap-4">
+                {card.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={card.avatarUrl}
+                    alt={card.name}
+                    className="size-20 rounded-2xl border-2 border-white/40 object-cover shadow-md"
+                  />
+                ) : (
+                  <div className="flex size-20 items-center justify-center rounded-2xl border-2 border-white/40 bg-white/15 text-2xl font-bold text-white">
+                    {getInitials(card.name)}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1 pr-6">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h3 className="text-xl font-bold text-white">
+                      {card.name || "Your Name"}
+                    </h3>
+                    {card.isVerified ? (
+                      <BadgeCheck
+                        className="size-5 text-sky-300"
+                        aria-label="Verified profile"
+                      />
+                    ) : null}
+                  </div>
+                  {subtitle ? (
+                    <p className="mt-1 text-sm text-white/85">{subtitle}</p>
+                  ) : null}
+                  {visibleLocation ? (
+                    <p className="mt-1 inline-flex items-center gap-1 text-xs text-white/70">
+                      <MapPin className="size-3.5" />
+                      <span>{visibleLocation}</span>
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 p-6 sm:grid-cols-12 sm:items-center">
+              <div className="space-y-2 text-xs text-gray-700 sm:col-span-7">
+                {allEmails[0] ? (
+                  <p className="flex items-center gap-2">
+                    <Mail className="size-3.5 shrink-0 text-[#335CFF]" />
+                    <span className="truncate">{allEmails[0].value}</span>
+                  </p>
+                ) : null}
+                {allPhones[0] ? (
+                  <p className="flex items-center gap-2">
+                    <Phone className="size-3.5 shrink-0 text-[#335CFF]" />
+                    <span className="truncate">
+                      {allPhones[0].countryCode} {allPhones[0].value}
+                    </span>
+                  </p>
+                ) : null}
+                {visibleWebsite ? (
+                  <p className="flex items-center gap-2">
+                    <Globe className="size-3.5 shrink-0 text-[#335CFF]" />
+                    <span className="truncate">{visibleWebsite}</span>
+                  </p>
+                ) : null}
+                {visibleAddress ? (
+                  <p className="flex items-start gap-2">
+                    <MapPin className="mt-0.5 size-3.5 shrink-0 text-[#335CFF]" />
+                    <span>{visibleAddress}</span>
+                  </p>
+                ) : null}
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={handleSaveContact}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#335CFF] px-3.5 text-xs font-semibold text-white hover:bg-[#294EE0]"
+                  >
+                    <Download className="size-3.5" />
+                    <span>Download Contact (.vcf)</span>
+                  </button>
+                </div>
+              </div>
+              {profileUrl ? (
+                <div className="flex flex-col items-center rounded-2xl border border-gray-100 bg-[#F9FAFB] p-3 sm:col-span-5">
+                  <QrCodePreviewCanvas
+                    value={`${profileUrl}?src=qr`}
+                    size={120}
+                    color="#111827"
+                    style="rounded"
+                  />
+                  <span className="mt-1.5 text-[10px] font-medium text-gray-500">
+                    Scan to connect
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Report Public Profile Modal (ADM.03) */}
+      {reportOpen && mode === "public" ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Report Profile"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setReportOpen(false)}
+        >
+          <div
+            className="w-full max-w-md space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-gray-900">
+                Report Public Profile
+              </h3>
+              <button
+                type="button"
+                onClick={() => setReportOpen(false)}
+                className="text-gray-400 hover:text-gray-700"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <p className="text-xs text-gray-500">
+              Let Avtive platform moderators know if this public card violates
+              safety, impersonation, or spam guidelines.
+            </p>
+            <div className="space-y-3">
+              <div>
+                <label
+                  htmlFor="report-reason"
+                  className="text-xs font-medium text-gray-700"
+                >
+                  Reason
+                </label>
+                <select
+                  id="report-reason"
+                  value={reportReason}
+                  onChange={(event) => setReportReason(event.target.value)}
+                  className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-xs text-gray-800"
+                >
+                  <option value="impersonation">Impersonation or fake identity</option>
+                  <option value="spam">Spam or misleading links</option>
+                  <option value="harassment">Harassment or abusive content</option>
+                  <option value="inappropriate">Inappropriate content</option>
+                  <option value="other">Other violation</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="report-details"
+                  className="text-xs font-medium text-gray-700"
+                >
+                  Details (optional)
+                </label>
+                <textarea
+                  id="report-details"
+                  rows={3}
+                  maxLength={500}
+                  value={reportDetails}
+                  onChange={(event) => setReportDetails(event.target.value)}
+                  placeholder="Describe the issue..."
+                  className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-800"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="report-email"
+                  className="text-xs font-medium text-gray-700"
+                >
+                  Your Email (optional)
+                </label>
+                <input
+                  id="report-email"
+                  type="email"
+                  value={reportEmail}
+                  onChange={(event) => setReportEmail(event.target.value)}
+                  placeholder="name@example.com"
+                  className="mt-1 h-9 w-full rounded-lg border border-gray-200 px-3 text-xs text-gray-800"
+                />
+              </div>
+            </div>
+
+            {reportStatus.message ? (
+              <p
+                role="status"
+                className={`rounded-lg border px-3 py-2 text-xs ${
+                  reportStatus.kind === "sent"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-red-200 bg-red-50 text-red-700"
+                }`}
+              >
+                {reportStatus.message}
+              </p>
+            ) : null}
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReportOpen(false)}
+                className="h-9 rounded-lg border border-gray-200 px-3 text-xs font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={reportStatus.kind === "submitting" || reportStatus.kind === "sent"}
+                onClick={() => void handleSubmitReport()}
+                className="h-9 rounded-lg bg-red-600 px-3.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {reportStatus.kind === "submitting" ? "Submitting..." : "Submit Report"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

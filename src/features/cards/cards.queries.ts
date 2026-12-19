@@ -9,11 +9,13 @@ import {
   createDefaultLeadCaptureConfig,
   parseLeadCaptureFields,
 } from "@/features/leads/leads.types";
+import { normalizeCardVisibilityConfig } from "@/features/profile/visibility";
 import {
   normalizeVCardTheme,
   type AdditionalEmailEntry,
   type AdditionalPhoneEntry,
   type CardPreviewData,
+  type PublicRecommendationItem,
 } from "./cards.types";
 
 type RawPublicCardJson = {
@@ -26,6 +28,9 @@ type RawPublicCardJson = {
   avatar_url?: string | null;
   cover_url?: string | null;
   vcard_theme?: string | null;
+  visibility_config?: unknown;
+  is_verified?: boolean | null;
+  recommendations?: unknown;
   contact?: {
     email?: string | null;
     country_code?: string | null;
@@ -173,6 +178,55 @@ function parseAdditionalPhones(raw: unknown): AdditionalPhoneEntry[] {
   return items;
 }
 
+function parsePublicRecommendations(raw: unknown): PublicRecommendationItem[] {
+  if (!Array.isArray(raw)) return [];
+  const list: PublicRecommendationItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const rec = entry as Record<string, unknown>;
+    const id = typeof rec.id === "string" ? rec.id.trim() : "";
+    const content = typeof rec.content === "string" ? rec.content.trim() : "";
+    const recommenderName =
+      typeof rec.recommender_name === "string"
+        ? rec.recommender_name.trim()
+        : typeof rec.recommenderName === "string"
+          ? rec.recommenderName.trim()
+          : "";
+    const rating =
+      typeof rec.rating === "number" && rec.rating >= 1 && rec.rating <= 5
+        ? Math.round(rec.rating)
+        : 5;
+    if (!id || !content || !recommenderName) continue;
+    list.push({
+      id,
+      recommenderName,
+      recommenderPosition:
+        typeof rec.recommender_position === "string"
+          ? rec.recommender_position.trim()
+          : typeof rec.recommenderPosition === "string"
+            ? rec.recommenderPosition.trim()
+            : "",
+      recommenderCompany:
+        typeof rec.recommender_company === "string"
+          ? rec.recommender_company.trim()
+          : typeof rec.recommenderCompany === "string"
+            ? rec.recommenderCompany.trim()
+            : "",
+      relationship:
+        typeof rec.relationship === "string" ? rec.relationship.trim() : "",
+      rating,
+      content,
+      publishedAt:
+        typeof rec.published_at === "string"
+          ? rec.published_at
+          : typeof rec.publishedAt === "string"
+            ? rec.publishedAt
+            : null,
+    });
+  }
+  return list;
+}
+
 /**
  * Fetches whitelisted public digital card fields via column-scoped Postgres RPC `get_public_card`.
  * Never exposes private user tables to anonymous callers.
@@ -219,6 +273,9 @@ export async function getPublicCardBySlug(
       avatarUrl: payload.avatar_url?.trim() || null,
       coverUrl: payload.cover_url?.trim() || null,
       vcardTheme: normalizeVCardTheme(payload.vcard_theme),
+      visibilityConfig: normalizeCardVisibilityConfig(payload.visibility_config),
+      isVerified: Boolean(payload.is_verified),
+      recommendations: parsePublicRecommendations(payload.recommendations),
       contact: {
         email: payload.contact?.email?.trim() || "",
         countryCode: payload.contact?.country_code?.trim() || "+1",

@@ -108,6 +108,13 @@ export function parseEmailList(raw: string): string[] {
     .filter(Boolean);
 }
 
+export const followUpAttachmentSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+  path: z.string().trim().min(1).max(300),
+  size: z.number().int().min(1).max(10_485_760),
+  mimeType: z.string().trim().max(120).optional(),
+});
+
 export const followUpEmailSchema = z
   .object({
     emailEnabled: z.boolean(),
@@ -132,6 +139,7 @@ export const followUpEmailSchema = z
       .max(200, "Follow-up email message must be 200 characters or fewer."),
     emailDelayMinutes: z.number().int().min(0).max(43200),
     emailExtraFields: z.array(z.string().trim().min(1).max(40)).max(10).default([]),
+    emailAttachments: z.array(followUpAttachmentSchema).max(5).optional().default([]),
   })
   .superRefine((val, ctx) => {
     if (val.emailCc.trim()) {

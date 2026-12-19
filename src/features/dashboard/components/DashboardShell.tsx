@@ -77,6 +77,7 @@ export function DashboardShell({ overview }: DashboardShellProps) {
         workspaces={overview.workspaces}
         avatarUrl={overview.avatarUrl}
         activeNav="dashboard"
+        isPlatformAdmin={overview.isPlatformAdmin}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
@@ -123,6 +124,8 @@ export function DashboardShell({ overview }: DashboardShellProps) {
               <ConnectionHistoryWidget
                 initialConnections={connections}
                 tablesReady={tablesReady}
+                linkedNotes={overview.linkedNotes}
+                scheduledReminders={overview.scheduledReminders}
                 focusedConnectionId={focusedConnectionId}
                 focusedExternalConnection={focusedExternalConnection}
                 onClearFocus={handleClearFocus}

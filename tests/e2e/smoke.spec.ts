@@ -93,14 +93,33 @@ test.describe("Public & Authentication Smoke Flows", () => {
       "/dashboard",
       "/profile",
       "/settings",
+      "/settings/notifications",
       "/sharing/qr-code",
       "/leads/capture",
+      "/contacts",
+      "/workspaces",
+      "/recommendations",
+      "/verification",
+      "/exports",
+      "/support",
+      "/account",
+      "/admin",
     ];
 
     for (const target of protectedPaths) {
       await page.goto(target);
       await expect(page).toHaveURL(/\/login/);
     }
+  });
+
+  test("invalid public recommendation token renders a graceful unavailable state without 500", async ({
+    page,
+  }) => {
+    const response = await page.goto("/r/invalid-recommendation-token-qa-check");
+    expect(response?.status()).toBe(200);
+    await expect(
+      page.getByRole("heading", { name: /Recommendation Link Unavailable/i })
+    ).toBeVisible();
   });
 
   test("unknown public digital card returns HTTP 404 cleanly", async ({

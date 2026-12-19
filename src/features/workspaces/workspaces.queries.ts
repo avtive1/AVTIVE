@@ -1,14 +1,23 @@
 import { createHash } from "node:crypto";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import {
+  normalizeWorkspaceRole,
+  sanitizeModulePermissions,
+} from "./permissions";
 import { deriveUniqueWorkspaceSlug } from "./workspaces.schemas";
 import type {
   WorkspaceInvitationRecord,
   WorkspaceInvitationStatus,
   WorkspaceInvitePreview,
+  WorkspaceLifecycleStatus,
   WorkspaceMemberRecord,
+  WorkspaceModulePermissions,
+  WorkspacePermissionAction,
   WorkspaceRole,
   WorkspaceSummary,
+  WorkspaceType,
+  WorkspaceViewerShareRecord,
 } from "./workspaces.types";
 
 export const PERSONAL_FALLBACK_WORKSPACE_ID = "personal-default";
@@ -32,6 +41,27 @@ function isMissingWorkspacesSchemaError(
   );
 }
 
+function normalizeWorkspaceType(
+  raw: unknown,
+  isPersonal: boolean
+): WorkspaceType {
+  if (isPersonal) return "personal";
+  const val = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (val === "business" || val === "team" || val === "freelance") return val;
+  return "business";
+}
+
+function normalizeLifecycleStatus(
+  raw: unknown,
+  archivedAt: string | null
+): WorkspaceLifecycleStatus {
+  const val = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (val === "deactivated" || val === "pending_deletion" || val === "active") {
+    return val;
+  }
+  return archivedAt ? "deactivated" : "active";
+}
+
 function buildSyntheticPersonalWorkspace(
   userId: string,
   defaultName: string
@@ -40,11 +70,18 @@ function buildSyntheticPersonalWorkspace(
     id: PERSONAL_FALLBACK_WORKSPACE_ID,
     name: defaultName,
     slug: deriveUniqueWorkspaceSlug(defaultName, userId),
+    workspaceType: "personal",
     description: "Your primary personal Avtive workspace",
     iconUrl: null,
     isPersonal: true,
+    status: "active",
+    deactivatedAt: null,
+    deletionRequestedAt: null,
+    scheduledPurgeAt: null,
     archivedAt: null,
     role: "owner",
+    departmentName: null,
+    modulePermissions: {},
     ownerUserId: userId,
     createdAt: new Date(0).toISOString(),
   };
@@ -52,14 +89,16 @@ function buildSyntheticPersonalWorkspace(
 
 /**
  * Loads all active workspaces accessible to the authenticated user and resolves the
- * active workspace from `user_settings.active_workspace_id` with membership verification.
+ * active workspace from `user_settings.active_workspace_id` with membership & active-status checks.
  */
 export async function getUserWorkspacesState(
   userId: string,
   defaultWorkspaceName: string
 ): Promise<{
   workspaces: WorkspaceSummary[];
+  inactiveOwnedWorkspaces: WorkspaceSummary[];
   activeWorkspace: WorkspaceSummary;
+  ownedWorkspaceCount: number;
   tablesReady: boolean;
 }> {
   const syntheticPersonal = buildSyntheticPersonalWorkspace(
@@ -70,7 +109,9 @@ export async function getUserWorkspacesState(
   if (!isPublicSupabaseConfigured()) {
     return {
       workspaces: [syntheticPersonal],
+      inactiveOwnedWorkspaces: [],
       activeWorkspace: syntheticPersonal,
+      ownedWorkspaceCount: 1,
       tablesReady: false,
     };
   }
@@ -80,7 +121,7 @@ export async function getUserWorkspacesState(
   const [membershipsRes, settingsRes] = await Promise.all([
     supabase
       .from("workspace_members")
-      .select("workspace_id, role")
+      .select("workspace_id, role, department_name, module_permissions")
       .eq("user_id", userId),
     supabase
       .from("user_settings")
@@ -89,40 +130,120 @@ export async function getUserWorkspacesState(
       .maybeSingle(),
   ]);
 
-  if (isMissingWorkspacesSchemaError(membershipsRes.error)) {
-    return {
-      workspaces: [syntheticPersonal],
-      activeWorkspace: syntheticPersonal,
-      tablesReady: false,
-    };
+  let membershipRows: Array<{
+    workspace_id: string;
+    role: string;
+    department_name?: string | null;
+    module_permissions?: unknown;
+  }> = (membershipsRes.data ?? []) as Array<{
+    workspace_id: string;
+    role: string;
+    department_name?: string | null;
+    module_permissions?: unknown;
+  }>;
+
+  if (membershipsRes.error) {
+    // Fallback if V1 columns have not been applied remotely yet
+    if (
+      membershipsRes.error.code === "42703" ||
+      membershipsRes.error.message?.includes("department_name") ||
+      membershipsRes.error.message?.includes("module_permissions")
+    ) {
+      const legacyMem = await supabase
+        .from("workspace_members")
+        .select("workspace_id, role")
+        .eq("user_id", userId);
+      if (isMissingWorkspacesSchemaError(legacyMem.error)) {
+        return {
+          workspaces: [syntheticPersonal],
+          inactiveOwnedWorkspaces: [],
+          activeWorkspace: syntheticPersonal,
+          ownedWorkspaceCount: 1,
+          tablesReady: false,
+        };
+      }
+      membershipRows = (legacyMem.data ?? []).map((r) => ({
+        workspace_id: r.workspace_id,
+        role: r.role,
+        department_name: null,
+        module_permissions: {},
+      }));
+    } else if (isMissingWorkspacesSchemaError(membershipsRes.error)) {
+      return {
+        workspaces: [syntheticPersonal],
+        inactiveOwnedWorkspaces: [],
+        activeWorkspace: syntheticPersonal,
+        ownedWorkspaceCount: 1,
+        tablesReady: false,
+      };
+    }
   }
 
-  const roleByWorkspaceId = new Map<string, WorkspaceRole>();
-  for (const row of membershipsRes.data ?? []) {
-    const role: WorkspaceRole =
-      row.role === "owner" || row.role === "admin" ? row.role : "member";
-    roleByWorkspaceId.set(row.workspace_id, role);
+  const membershipByWs = new Map<
+    string,
+    {
+      role: WorkspaceRole;
+      departmentName: string | null;
+      modulePermissions: WorkspaceModulePermissions;
+    }
+  >();
+  for (const row of membershipRows) {
+    const role = normalizeWorkspaceRole(row.role);
+    membershipByWs.set(row.workspace_id, {
+      role,
+      departmentName:
+        typeof row.department_name === "string" && row.department_name.trim()
+          ? row.department_name.trim()
+          : null,
+      modulePermissions: sanitizeModulePermissions(role, row.module_permissions),
+    });
   }
 
-  const { data: initialWorkspaceRows, error: wsError } = await supabase
+  let { data: initialWorkspaceRows, error: wsError } = await supabase
     .from("workspaces")
     .select(
-      "id, owner_user_id, name, slug, description, icon_url, is_personal, archived_at, created_at"
+      "id, owner_user_id, name, slug, workspace_type, description, icon_url, is_personal, status, deactivated_at, deletion_requested_at, scheduled_purge_at, archived_at, created_at"
     )
-    .is("archived_at", null)
     .order("is_personal", { ascending: false })
     .order("created_at", { ascending: true });
-  let workspaceRows = initialWorkspaceRows;
+
+  if (
+    wsError &&
+    (wsError.code === "42703" ||
+      wsError.message?.includes("workspace_type") ||
+      wsError.message?.includes("status"))
+  ) {
+    const legacyWs = await supabase
+      .from("workspaces")
+      .select(
+        "id, owner_user_id, name, slug, description, icon_url, is_personal, archived_at, created_at"
+      )
+      .order("is_personal", { ascending: false })
+      .order("created_at", { ascending: true });
+    wsError = legacyWs.error;
+    initialWorkspaceRows = (legacyWs.data ?? []).map((row) => ({
+      ...row,
+      workspace_type: row.is_personal ? "personal" : "business",
+      status: row.archived_at ? "deactivated" : "active",
+      deactivated_at: row.archived_at,
+      deletion_requested_at: null,
+      scheduled_purge_at: null,
+    }));
+  }
 
   if (isMissingWorkspacesSchemaError(wsError)) {
     return {
       workspaces: [syntheticPersonal],
+      inactiveOwnedWorkspaces: [],
       activeWorkspace: syntheticPersonal,
+      ownedWorkspaceCount: 1,
       tablesReady: false,
     };
   }
 
-  const hasPersonal = (workspaceRows ?? []).some(
+  let workspaceRows = initialWorkspaceRows ?? [];
+
+  const hasPersonal = workspaceRows.some(
     (w) => w.owner_user_id === userId && w.is_personal
   );
 
@@ -138,11 +259,13 @@ export async function getUserWorkspacesState(
         owner_user_id: userId,
         name: defaultWorkspaceName,
         slug: personalSlug,
+        workspace_type: "personal",
         description: "Primary personal workspace",
         is_personal: true,
+        status: "active",
       })
       .select(
-        "id, owner_user_id, name, slug, description, icon_url, is_personal, archived_at, created_at"
+        "id, owner_user_id, name, slug, workspace_type, description, icon_url, is_personal, status, deactivated_at, deletion_requested_at, scheduled_purge_at, archived_at, created_at"
       )
       .maybeSingle();
 
@@ -155,32 +278,66 @@ export async function getUserWorkspacesState(
         },
         { onConflict: "workspace_id,user_id" }
       );
-      roleByWorkspaceId.set(createdWs.id, "owner");
-      workspaceRows = [createdWs, ...(workspaceRows ?? [])];
+      membershipByWs.set(createdWs.id, {
+        role: "owner",
+        departmentName: null,
+        modulePermissions: {},
+      });
+      workspaceRows = [createdWs, ...workspaceRows];
     }
   }
 
-  const workspaces: WorkspaceSummary[] = (workspaceRows ?? [])
-    .filter((row) => roleByWorkspaceId.has(row.id) || row.owner_user_id === userId)
-    .map((row) => ({
-      id: row.id,
-      name: row.name,
-      slug: row.slug,
-      description: row.description,
-      iconUrl: row.icon_url,
-      isPersonal: row.is_personal,
-      archivedAt: row.archived_at,
-      role:
-        roleByWorkspaceId.get(row.id) ??
-        (row.owner_user_id === userId ? "owner" : "member"),
-      ownerUserId: row.owner_user_id,
-      createdAt: row.created_at,
-    }));
+  const mappedAll: WorkspaceSummary[] = workspaceRows
+    .filter((row) => membershipByWs.has(row.id) || row.owner_user_id === userId)
+    .map((row) => {
+      const mem = membershipByWs.get(row.id);
+      const role: WorkspaceRole =
+        mem?.role ?? (row.owner_user_id === userId ? "owner" : "member");
+      const status = normalizeLifecycleStatus(row.status, row.archived_at);
+      return {
+        id: row.id,
+        name: row.name,
+        slug: row.slug,
+        workspaceType: normalizeWorkspaceType(
+          row.workspace_type,
+          row.is_personal
+        ),
+        description: row.description,
+        iconUrl: row.icon_url,
+        isPersonal: row.is_personal,
+        status,
+        deactivatedAt: row.deactivated_at ?? null,
+        deletionRequestedAt: row.deletion_requested_at ?? null,
+        scheduledPurgeAt: row.scheduled_purge_at ?? null,
+        archivedAt: row.archived_at,
+        role,
+        departmentName: mem?.departmentName ?? null,
+        modulePermissions: mem?.modulePermissions ?? {},
+        ownerUserId: row.owner_user_id,
+        createdAt: row.created_at,
+      };
+    });
 
-  if (workspaces.length === 0) {
+  const ownedWorkspaceCount = mappedAll.filter(
+    (w) => w.ownerUserId === userId
+  ).length;
+
+  const activeList = mappedAll.filter(
+    (w) => w.status === "active" && !w.archivedAt
+  );
+  const inactiveOwnedWorkspaces = mappedAll.filter(
+    (w) =>
+      w.ownerUserId === userId &&
+      !w.isPersonal &&
+      (w.status === "deactivated" || w.status === "pending_deletion" || Boolean(w.archivedAt))
+  );
+
+  if (activeList.length === 0) {
     return {
       workspaces: [syntheticPersonal],
+      inactiveOwnedWorkspaces,
       activeWorkspace: syntheticPersonal,
+      ownedWorkspaceCount: Math.max(1, ownedWorkspaceCount),
       tablesReady: true,
     };
   }
@@ -191,30 +348,42 @@ export async function getUserWorkspacesState(
       : null;
 
   const activeWorkspace =
-    workspaces.find((w) => w.id === preferredId) ??
-    workspaces.find((w) => w.isPersonal && w.ownerUserId === userId) ??
-    workspaces[0];
+    activeList.find((w) => w.id === preferredId) ??
+    activeList.find((w) => w.isPersonal && w.ownerUserId === userId) ??
+    activeList[0];
 
   return {
-    workspaces,
+    workspaces: activeList,
+    inactiveOwnedWorkspaces,
     activeWorkspace,
+    ownedWorkspaceCount,
     tablesReady: true,
   };
 }
 
 /**
- * Lightweight helper for Server Actions & Queries to determine whether the caller
- * is operating inside an isolated additional workspace (`workspaceId !== null`)
- * or their default personal workspace (`workspaceId === null`), safely degrading
- * to personal mode when migrations are not yet applied or in mocked unit tests.
+ * Lightweight server helper resolving the authenticated caller's active workspace,
+ * role, department, module permission overrides, and (for Viewers) explicit shares.
  */
 export async function resolveActiveWorkspaceContext(userId: string): Promise<{
   workspaceId: string | null;
   role: WorkspaceRole;
   isPersonal: boolean;
+  departmentName: string | null;
+  modulePermissions: WorkspaceModulePermissions;
+  viewerShares: WorkspaceViewerShareRecord[];
 }> {
+  const defaultPersonal = {
+    workspaceId: null,
+    role: "owner" as WorkspaceRole,
+    isPersonal: true,
+    departmentName: null,
+    modulePermissions: {} as WorkspaceModulePermissions,
+    viewerShares: [] as WorkspaceViewerShareRecord[],
+  };
+
   if (!isPublicSupabaseConfigured()) {
-    return { workspaceId: null, role: "owner", isPersonal: true };
+    return defaultPersonal;
   }
 
   try {
@@ -231,45 +400,130 @@ export async function resolveActiveWorkspaceContext(userId: string): Promise<{
         : null;
 
     if (!activeId) {
-      return { workspaceId: null, role: "owner", isPersonal: true };
+      return defaultPersonal;
     }
 
     const [{ data: ws, error: wsErr }, { data: membership, error: memErr }] =
       await Promise.all([
         supabase
           .from("workspaces")
-          .select("id, is_personal, archived_at")
+          .select("id, is_personal, status, archived_at")
           .eq("id", activeId)
           .maybeSingle(),
         supabase
           .from("workspace_members")
-          .select("role")
+          .select("role, department_name, module_permissions")
           .eq("workspace_id", activeId)
           .eq("user_id", userId)
           .maybeSingle(),
       ]);
 
-    if (wsErr || memErr || !ws || ws.archived_at || !membership?.role) {
-      return { workspaceId: null, role: "owner", isPersonal: true };
+    // Fallback when V1 columns aren't yet migrated
+    let effectiveWs = ws as {
+      id: string;
+      is_personal: boolean;
+      status?: string | null;
+      archived_at: string | null;
+    } | null;
+    let effectiveMem = membership as {
+      role: string;
+      department_name?: string | null;
+      module_permissions?: unknown;
+    } | null;
+
+    if (wsErr && (wsErr.code === "42703" || wsErr.message?.includes("status"))) {
+      const legacy = await supabase
+        .from("workspaces")
+        .select("id, is_personal, archived_at")
+        .eq("id", activeId)
+        .maybeSingle();
+      effectiveWs = legacy.data
+        ? { ...legacy.data, status: legacy.data.archived_at ? "deactivated" : "active" }
+        : null;
     }
 
-    const role: WorkspaceRole =
-      membership.role === "owner" || membership.role === "admin"
-        ? membership.role
-        : "member";
-
-    if (ws.is_personal) {
-      return { workspaceId: null, role, isPersonal: true };
+    if (
+      memErr &&
+      (memErr.code === "42703" ||
+        memErr.message?.includes("department_name") ||
+        memErr.message?.includes("module_permissions"))
+    ) {
+      const legacy = await supabase
+        .from("workspace_members")
+        .select("role")
+        .eq("workspace_id", activeId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      effectiveMem = legacy.data
+        ? { role: legacy.data.role, department_name: null, module_permissions: {} }
+        : null;
     }
 
-    return { workspaceId: ws.id, role, isPersonal: false };
+    if (
+      !effectiveWs ||
+      effectiveWs.archived_at ||
+      (effectiveWs.status && effectiveWs.status !== "active") ||
+      !effectiveMem?.role
+    ) {
+      return defaultPersonal;
+    }
+
+    const role = normalizeWorkspaceRole(effectiveMem.role);
+    if (effectiveWs.is_personal) {
+      return { ...defaultPersonal, role };
+    }
+
+    let viewerShares: WorkspaceViewerShareRecord[] = [];
+    if (role === "viewer") {
+      const { data: shareRows } = await supabase
+        .from("workspace_viewer_shares")
+        .select(
+          "id, workspace_id, viewer_user_id, shared_by_user_id, module_key, record_id, allowed_actions, notify_on_revoke, revoked_at, created_at"
+        )
+        .eq("workspace_id", effectiveWs.id)
+        .eq("viewer_user_id", userId)
+        .is("revoked_at", null);
+
+      viewerShares = (shareRows ?? []).map((row) => ({
+        id: row.id,
+        workspaceId: row.workspace_id,
+        viewerUserId: row.viewer_user_id,
+        sharedByUserId: row.shared_by_user_id,
+        moduleKey: row.module_key as WorkspaceViewerShareRecord["moduleKey"],
+        recordId: row.record_id,
+        allowedActions: Array.isArray(row.allowed_actions)
+          ? (row.allowed_actions.filter(
+              (a): a is WorkspacePermissionAction => typeof a === "string"
+            ) as WorkspacePermissionAction[])
+          : ["view"],
+        notifyOnRevoke: row.notify_on_revoke,
+        revokedAt: row.revoked_at,
+        createdAt: row.created_at,
+      }));
+    }
+
+    return {
+      workspaceId: effectiveWs.id,
+      role,
+      isPersonal: false,
+      departmentName:
+        typeof effectiveMem.department_name === "string" &&
+        effectiveMem.department_name.trim()
+          ? effectiveMem.department_name.trim()
+          : null,
+      modulePermissions: sanitizeModulePermissions(
+        role,
+        effectiveMem.module_permissions
+      ),
+      viewerShares,
+    };
   } catch {
-    return { workspaceId: null, role: "owner", isPersonal: true };
+    return defaultPersonal;
   }
 }
 
 /**
- * Loads members and pending/recent invitations for a workspace where the caller is a member.
+ * Loads members, pending/recent invitations, and Viewer shares for a workspace.
  */
 export async function getWorkspaceCollaborationData(
   workspaceId: string,
@@ -277,17 +531,18 @@ export async function getWorkspaceCollaborationData(
 ): Promise<{
   members: WorkspaceMemberRecord[];
   invitations: WorkspaceInvitationRecord[];
+  viewerShares: WorkspaceViewerShareRecord[];
 }> {
   if (
     !isPublicSupabaseConfigured() ||
     workspaceId === PERSONAL_FALLBACK_WORKSPACE_ID
   ) {
-    return { members: [], invitations: [] };
+    return { members: [], invitations: [], viewerShares: [] };
   }
 
   const supabase = await createClient();
 
-  const [membersRes, invitesRes] = await Promise.all([
+  const [membersRes, invitesRes, sharesRes] = await Promise.all([
     supabase.rpc("get_workspace_member_directory", {
       p_workspace_id: workspaceId,
     }),
@@ -295,23 +550,60 @@ export async function getWorkspaceCollaborationData(
       ? supabase
           .from("workspace_invitations")
           .select(
-            "id, workspace_id, email, role, status, expires_at, responded_at, created_at"
+            "id, workspace_id, email, role, department_name, grant_prior_data_access, status, expires_at, responded_at, created_at"
           )
           .eq("workspace_id", workspaceId)
           .order("created_at", { ascending: false })
           .limit(50)
       : Promise.resolve({ data: [], error: null }),
+    canViewInvites
+      ? supabase
+          .from("workspace_viewer_shares")
+          .select(
+            "id, workspace_id, viewer_user_id, shared_by_user_id, module_key, record_id, allowed_actions, notify_on_revoke, revoked_at, created_at"
+          )
+          .eq("workspace_id", workspaceId)
+          .is("revoked_at", null)
+          .order("created_at", { ascending: false })
+          .limit(50)
+      : Promise.resolve({ data: [], error: null }),
   ]);
+
+  let inviteRows = invitesRes.data ?? [];
+  if (
+    canViewInvites &&
+    invitesRes.error &&
+    (invitesRes.error.code === "42703" ||
+      invitesRes.error.message?.includes("department_name"))
+  ) {
+    const legacy = await supabase
+      .from("workspace_invitations")
+      .select(
+        "id, workspace_id, email, role, status, expires_at, responded_at, created_at"
+      )
+      .eq("workspace_id", workspaceId)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    inviteRows = (legacy.data ?? []).map((row) => ({
+      ...row,
+      department_name: null,
+      grant_prior_data_access: false,
+    }));
+  }
 
   const rawMembers = Array.isArray(membersRes.data) ? membersRes.data : [];
   const members: WorkspaceMemberRecord[] = rawMembers.map((item) => {
     const rec = (item ?? {}) as Record<string, unknown>;
-    const role: WorkspaceRole =
-      rec.role === "owner" || rec.role === "admin" ? rec.role : "member";
+    const role = normalizeWorkspaceRole(rec.role);
     return {
       id: String(rec.id ?? ""),
       userId: String(rec.user_id ?? ""),
       role,
+      departmentName:
+        typeof rec.department_name === "string" ? rec.department_name : null,
+      modulePermissions: sanitizeModulePermissions(role, rec.module_permissions),
+      dataAccessSince:
+        typeof rec.data_access_since === "string" ? rec.data_access_since : null,
       joinedAt: String(rec.joined_at ?? ""),
       name: String(rec.name ?? "Avtive Member"),
       title: typeof rec.title === "string" ? rec.title : null,
@@ -319,20 +611,44 @@ export async function getWorkspaceCollaborationData(
     };
   });
 
-  const invitations: WorkspaceInvitationRecord[] = (invitesRes.data ?? []).map(
-    (row) => ({
+  const invitations: WorkspaceInvitationRecord[] = inviteRows.map((row) => {
+    const normalized = normalizeWorkspaceRole(row.role);
+    const inviteRole: Exclude<WorkspaceRole, "owner"> =
+      normalized === "owner" ? "member" : normalized;
+    return {
       id: row.id,
       workspaceId: row.workspace_id,
       email: row.email,
-      role: row.role === "admin" ? "admin" : "member",
+      role: inviteRole,
+      departmentName: row.department_name ?? null,
+      grantPriorDataAccess: Boolean(row.grant_prior_data_access),
       status: row.status as WorkspaceInvitationStatus,
       expiresAt: row.expires_at,
       respondedAt: row.responded_at,
       createdAt: row.created_at,
-    })
-  );
+    };
+  });
 
-  return { members, invitations };
+  const viewerShares: WorkspaceViewerShareRecord[] = (
+    sharesRes.error ? [] : sharesRes.data ?? []
+  ).map((row) => ({
+    id: row.id,
+    workspaceId: row.workspace_id,
+    viewerUserId: row.viewer_user_id,
+    sharedByUserId: row.shared_by_user_id,
+    moduleKey: row.module_key as WorkspaceViewerShareRecord["moduleKey"],
+    recordId: row.record_id,
+    allowedActions: Array.isArray(row.allowed_actions)
+      ? (row.allowed_actions.filter(
+          (a): a is WorkspacePermissionAction => typeof a === "string"
+        ) as WorkspacePermissionAction[])
+      : ["view"],
+    notifyOnRevoke: row.notify_on_revoke,
+    revokedAt: row.revoked_at,
+    createdAt: row.created_at,
+  }));
+
+  return { members, invitations, viewerShares };
 }
 
 /**
@@ -352,9 +668,12 @@ export async function getWorkspaceInvitePreviewByToken(
 
   const supabase = await createClient();
   const tokenHash = hashWorkspaceInviteToken(clean);
-  const { data, error } = await supabase.rpc("get_workspace_invitation_preview", {
-    p_token_hash: tokenHash,
-  });
+  const { data, error } = await supabase.rpc(
+    "get_workspace_invitation_preview",
+    {
+      p_token_hash: tokenHash,
+    }
+  );
 
   if (error || !data || typeof data !== "object" || Array.isArray(data)) {
     return { status: "not_found" };
@@ -364,6 +683,9 @@ export async function getWorkspaceInvitePreviewByToken(
   const status = String(rec.status ?? "not_found");
 
   if (status === "pending") {
+    const normalized = normalizeWorkspaceRole(rec.role);
+    const inviteRole: Exclude<WorkspaceRole, "owner"> =
+      normalized === "owner" ? "member" : normalized;
     return {
       status: "pending",
       workspaceId: String(rec.workspace_id ?? ""),
@@ -376,7 +698,7 @@ export async function getWorkspaceInvitePreviewByToken(
         typeof rec.workspace_icon_url === "string"
           ? rec.workspace_icon_url
           : null,
-      role: rec.role === "admin" ? "admin" : "member",
+      role: inviteRole,
       expiresAt: String(rec.expires_at ?? ""),
       emailMatches: Boolean(rec.email_matches),
     };
@@ -384,9 +706,14 @@ export async function getWorkspaceInvitePreviewByToken(
 
   return {
     status: (
-      ["not_found", "unauthorized", "expired", "accepted", "rejected", "revoked"].includes(
-        status
-      )
+      [
+        "not_found",
+        "unauthorized",
+        "expired",
+        "accepted",
+        "rejected",
+        "revoked",
+      ].includes(status)
         ? status
         : "not_found"
     ) as Exclude<WorkspaceInvitePreview["status"], "pending">,

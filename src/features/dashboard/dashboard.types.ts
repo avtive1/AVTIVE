@@ -7,6 +7,23 @@ import type { ConnectionRecord } from "@/features/leads/leads.types";
 import type { WorkspaceSummary } from "@/features/workspaces/workspaces.types";
 import type { NotificationRecord } from "./integrations.types";
 
+export type DashboardLinkedNoteSummary = {
+  id: string;
+  connectionId: string | null;
+  title: string;
+  meetingDate: string;
+  summary: string;
+};
+
+export type DashboardScheduledReminderSummary = {
+  id: string;
+  connectionId: string | null;
+  title: string;
+  dueAt: string;
+  status: string;
+  reminderType: string;
+};
+
 export type DashboardOverview = {
   userId: string;
   email: string;
@@ -26,6 +43,7 @@ export type DashboardOverview = {
   vcardTheme: VCardThemeId;
   entitledTier: SubscriptionTier;
   onboardingCompleted: boolean;
+  isPlatformAdmin?: boolean;
   profileCompletionPercent: number;
   nextIncompleteProfileHref: string;
   nextIncompleteProfileLabel: string;
@@ -37,6 +55,8 @@ export type DashboardOverview = {
   connections: ConnectionRecord[];
   connectionsTableReady: boolean;
   notifications: NotificationRecord[];
+  linkedNotes?: DashboardLinkedNoteSummary[];
+  scheduledReminders?: DashboardScheduledReminderSummary[];
 };
 
 export type DashboardPeriod = "daily" | "weekly" | "monthly";

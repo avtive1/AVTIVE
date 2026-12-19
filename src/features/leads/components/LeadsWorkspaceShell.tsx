@@ -67,6 +67,7 @@ export function LeadsWorkspaceShell({
         workspaces={profile.workspaces}
         avatarUrl={profile.card.avatarUrl}
         activeNav="my-card"
+        isPlatformAdmin={profile.isPlatformAdmin}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />

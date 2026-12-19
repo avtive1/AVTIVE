@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { BellRing, CalendarClock, Clock, Trash2 } from "lucide-react";
+import { BellRing, CalendarClock, CheckCircle2, Clock, Sparkles, Trash2 } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -11,6 +11,7 @@ import type { ConnectionRecord } from "@/features/leads/leads.types";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import {
   cancelReminderAction,
+  completeReminderAction,
   createPersonalReminderAction,
   savePendingReminderPreferencesAction,
 } from "../integrations.actions";
@@ -50,6 +51,10 @@ const REMINDER_STATUS_BADGE: Record<
   failed: {
     label: "Failed",
     className: "bg-red-50 text-red-700 border-red-200",
+  },
+  completed: {
+    label: "Completed",
+    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
   },
 };
 
@@ -209,6 +214,32 @@ export function AutoReminderWorkspace({
         setPersonalFeedback({
           type: "error",
           text: "Could not cancel reminder. Please try again.",
+        });
+      }
+    });
+  };
+
+  const handleCompleteReminder = (reminderId: string) => {
+    setPersonalFeedback(null);
+    startTransition(async () => {
+      try {
+        const result = await completeReminderAction(reminderId);
+        if (result.ok) {
+          setReminders((prev) =>
+            prev.map((r) =>
+              r.id === reminderId
+                ? { ...r, status: "completed", completedAt: new Date().toISOString() }
+                : r
+            )
+          );
+          setPersonalFeedback({ type: "success", text: result.message });
+        } else {
+          setPersonalFeedback({ type: "error", text: result.message });
+        }
+      } catch {
+        setPersonalFeedback({
+          type: "error",
+          text: "Could not complete reminder. Please try again.",
         });
       }
     });
@@ -531,20 +562,46 @@ export function AutoReminderWorkspace({
                             {rem.title}
                           </p>
                         ) : null}
-                        <p className="mt-1 text-[11px] text-gray-500">
-                          {formatDateTime(rem.remindAt, mounted)} ·{" "}
-                          {rem.reminderType === "personal"
-                            ? "Personal reminder"
-                            : "Pending connection"}
+                        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500">
+                          <span>{formatDateTime(rem.remindAt, mounted)}</span>
+                          <span>·</span>
+                          {rem.reminderType === "ai_commitment" ? (
+                            <span className="inline-flex items-center gap-1 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
+                              <Sparkles className="size-2.5" />
+                              <span>
+                                AI Commitment
+                                {rem.commitmentCategory
+                                  ? ` (${rem.commitmentCategory.replace(/_/g, " ")})`
+                                  : ""}
+                              </span>
+                            </span>
+                          ) : (
+                            <span>
+                              {rem.reminderType === "personal"
+                                ? "Personal reminder"
+                                : "Pending connection"}
+                            </span>
+                          )}
                         </p>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-1.5">
                         <span
                           className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
                         >
                           {badge.label}
                         </span>
+                        {rem.status === "scheduled" || rem.status === "sent" ? (
+                          <button
+                            type="button"
+                            aria-label={`Mark reminder for ${rem.personName} completed`}
+                            disabled={isPending}
+                            onClick={() => handleCompleteReminder(rem.id)}
+                            className="inline-flex size-7 items-center justify-center rounded-md text-gray-400 hover:bg-emerald-50 hover:text-emerald-600"
+                          >
+                            <CheckCircle2 className="size-3.5" />
+                          </button>
+                        ) : null}
                         {rem.status === "scheduled" ? (
                           <button
                             type="button"
