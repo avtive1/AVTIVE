@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import {
+    AlertCircle,
     ArrowDown,
     ArrowUp,
     Contact,
@@ -18,16 +19,19 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import { saveLeadCaptureConfigAction } from "../leads.actions";
-import type {
-    LeadCaptureConfig,
-    LeadCaptureField,
-    LeadCaptureFieldType,
+import {
+    getRequiredLeadFieldsForFollowUp,
+    type FollowUpConfig,
+    type LeadCaptureConfig,
+    type LeadCaptureField,
+    type LeadCaptureFieldType,
 } from "../leads.types";
 import { LeadsWorkspaceShell } from "./LeadsWorkspaceShell";
 
 type LeadCaptureSectionProps = {
     profile: UserProfileBundle;
     initialConfig: LeadCaptureConfig;
+    followUp?: FollowUpConfig;
     tablesReady: boolean;
 };
 
@@ -53,6 +57,7 @@ function createSlugKey(label: string, existingKeys: Set<string>): string {
 export function LeadCaptureSection({
     profile,
     initialConfig,
+    followUp,
     tablesReady,
 }: LeadCaptureSectionProps) {
     const [saved, setSaved] = useState(initialConfig);
@@ -210,6 +215,58 @@ export function LeadCaptureSection({
 
     const enabledFields = fields.filter((field) => field.enabled);
 
+    // Channel-dependent required fields from active workspace Follow-Up configuration
+    const channelRequirements = followUp
+        ? getRequiredLeadFieldsForFollowUp(followUp)
+        : [];
+    const missingChannelFields = channelRequirements.filter((req) => {
+        const match = fields.find(
+            (field) =>
+                field.key === req.key ||
+                (req.type === "email" && field.type === "email") ||
+                (req.type === "phone" && field.type === "phone")
+        );
+        return !match || !match.enabled || !match.required;
+    });
+
+    const handleSyncChannelRequirements = () => {
+        setFields((prev) => {
+            const next = [...prev];
+            for (const req of channelRequirements) {
+                const idx = next.findIndex(
+                    (field) =>
+                        field.key === req.key ||
+                        (req.type === "email" && field.type === "email") ||
+                        (req.type === "phone" && field.type === "phone")
+                );
+                if (idx >= 0) {
+                    next[idx] = { ...next[idx], enabled: true, required: true };
+                } else if (next.length < 12) {
+                    next.push({
+                        id: req.key,
+                        key: req.key,
+                        label: req.label,
+                        type: req.type,
+                        placeholder:
+                            req.type === "email"
+                                ? "name@example.com"
+                                : req.type === "phone"
+                                    ? "(555) 000-0000"
+                                    : "https://linkedin.com/in/username",
+                        enabled: true,
+                        required: true,
+                        order: next.length,
+                    });
+                }
+            }
+            return next.map((item, idx) => ({ ...item, order: idx }));
+        });
+        setFeedback({
+            type: "success",
+            text: "Enabled and required the fields needed for your active follow-up channels. Click Update to save.",
+        });
+    };
+
     const previewSlot = (
         <div
             data-testid="lead-capture-live-preview"
@@ -295,6 +352,33 @@ export function LeadCaptureSection({
                         </p>
                     </div>
                 </div>
+
+                {missingChannelFields.length > 0 ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/90 p-3.5 text-xs text-amber-900">
+                        <div className="flex items-start gap-2">
+                            <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                            <div className="space-y-1.5">
+                                <p className="font-semibold">
+                                    Active follow-up channels need required capture fields
+                                </p>
+                                <ul className="list-disc space-y-0.5 pl-4 text-amber-800">
+                                    {missingChannelFields.map((req) => (
+                                        <li key={req.key}>
+                                            <strong>{req.label}</strong>: {req.reason}
+                                        </li>
+                                    ))}
+                                </ul>
+                                <button
+                                    type="button"
+                                    onClick={handleSyncChannelRequirements}
+                                    className="mt-1 inline-flex h-7 items-center rounded-md border border-amber-300 bg-white px-2.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                                >
+                                    Enable &amp; Require Missing Fields
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                ) : null}
 
                 <div className="space-y-1.5">
                     <label

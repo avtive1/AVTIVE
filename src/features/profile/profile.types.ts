@@ -38,6 +38,7 @@ export type UserProfileBundle = {
   nextIncompleteProfileHref: string;
   nextIncompleteProfileLabel: string;
   onboardingCompleted: boolean;
+  isPlatformAdmin?: boolean;
   notifications?: NotificationRecord[];
   schemaReady: {
     profileExtensions: boolean;

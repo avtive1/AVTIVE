@@ -448,4 +448,133 @@ describe("Versioned SQL migrations & RLS policies", () => {
     expect(realtimeSql).not.toMatch(/truncate\s+/i);
     expect(realtimeSql).not.toMatch(/disable row level security/i);
   });
+
+  it("defines V1 multi-workspace RBAC, 3-workspace atomic limit, lifecycle, viewer shares, and workspace-scoped lead/follow-up configs", () => {
+    const v1WsSql = fs
+      .readFileSync(
+        path.join(
+          ROOT,
+          "supabase",
+          "migrations",
+          "20261219123705_v1_workspaces_rbac_lifecycle_and_scoping.sql"
+        ),
+        "utf8"
+      )
+      .replace(/\r\n/g, "\n");
+
+    // 4 workspace types, lifecycle columns, 5 predefined roles
+    expect(v1WsSql).toContain("'personal', 'business', 'team', 'freelance'");
+    expect(v1WsSql).toContain("'active', 'deactivated', 'pending_deletion'");
+    expect(v1WsSql).toContain("'owner', 'admin', 'manager', 'member', 'viewer'");
+
+    // Atomic 3-workspace limit using advisory lock + trigger
+    expect(v1WsSql).toContain("pg_advisory_xact_lock");
+    expect(v1WsSql).toContain("create or replace function public.create_workspace_enforced(");
+    expect(v1WsSql).toContain("trg_enforce_workspace_limit");
+
+    // Owner-only transfer & lifecycle RPCs with transaction-local GUC guards
+    expect(v1WsSql).toContain("avtive.allow_owner_transfer");
+    expect(v1WsSql).toContain("avtive.allow_lifecycle_change");
+    expect(v1WsSql).toContain("create or replace function public.transfer_workspace_ownership(");
+    expect(v1WsSql).toContain("create or replace function public.set_workspace_lifecycle_state(");
+
+    // Removed member tracking & Viewer sharing tables with strict RLS
+    for (const table of ["workspace_removed_members", "workspace_viewer_shares"]) {
+      expect(v1WsSql).toContain(`create table if not exists public.${table}`);
+      expect(v1WsSql).toContain(`alter table public.${table} enable row level security;`);
+      expect(v1WsSql).toContain(`revoke all on public.${table} from public, anon;`);
+    }
+
+    // Workspace-scoped partial unique indexes for lead_capture_configs & follow_up_configs
+    expect(v1WsSql).toContain("idx_lead_capture_configs_personal_user");
+    expect(v1WsSql).toContain("idx_lead_capture_configs_workspace");
+    expect(v1WsSql).toContain("idx_follow_up_configs_personal_user");
+    expect(v1WsSql).toContain("idx_follow_up_configs_workspace");
+
+    // Private follow-up-attachments bucket
+    expect(v1WsSql).toContain("'follow-up-attachments'");
+
+    // Non-destructive forward-only migration
+    expect(v1WsSql).not.toMatch(/drop\s+table/i);
+    expect(v1WsSql).not.toMatch(/truncate\s+/i);
+    expect(v1WsSql).not.toMatch(/disable row level security/i);
+  });
+
+  it("defines V1 contacts, AI notetaker recordings, recommendations, identity verification, exports, and read-only platform_admins with strict RLS", () => {
+    const v1CoreSql = fs
+      .readFileSync(
+        path.join(
+          ROOT,
+          "supabase",
+          "migrations",
+          "20261219123711_v1_contacts_notetaker_recommendations_verification_admin.sql"
+        ),
+        "utf8"
+      )
+      .replace(/\r\n/g, "\n");
+
+    const newTables = [
+      "contacts",
+      "contact_tags",
+      "contact_tag_assignments",
+      "meeting_recordings",
+      "ai_action_items",
+      "recommendation_requests",
+      "recommendations",
+      "identity_verifications",
+      "notification_preferences",
+      "export_requests",
+      "platform_admins",
+      "account_suspensions",
+      "profile_reports",
+      "platform_admin_actions",
+      "account_lifecycle_requests",
+    ];
+
+    for (const table of newTables) {
+      expect(v1CoreSql).toContain(`create table if not exists public.${table}`);
+      expect(v1CoreSql).toContain(`alter table public.${table} enable row level security;`);
+    }
+
+    // Platform admins table must be strictly read-only to authenticated users (zero client writes)
+    expect(v1CoreSql).toContain(
+      "revoke all on public.platform_admins from public, anon, authenticated;"
+    );
+    expect(v1CoreSql).toContain(
+      "grant select on public.platform_admins to authenticated;"
+    );
+    expect(v1CoreSql).not.toMatch(
+      /grant\s+(?:insert|update|delete).*on public\.platform_admins to authenticated/i
+    );
+
+    // Public RPCs remain strictly service_role-only
+    expect(v1CoreSql).toContain(
+      "revoke all on function public.submit_public_lead("
+    );
+    expect(v1CoreSql).toContain(
+      "revoke all on function public.submit_public_recommendation("
+    );
+    expect(v1CoreSql).toContain(
+      "grant execute on function public.submit_public_recommendation("
+    );
+    expect(v1CoreSql).not.toMatch(
+      /grant execute on function public\.submit_public_lead[^;]*to\s+(?:anon|authenticated)/i
+    );
+    expect(v1CoreSql).not.toMatch(
+      /grant execute on function public\.submit_public_recommendation[^;]*to\s+(?:anon|authenticated)/i
+    );
+
+    // Private buckets (public = false)
+    for (const bucket of ["meeting-recordings", "identity-documents", "data-exports"]) {
+      expect(v1CoreSql).toContain(`'${bucket}'`);
+    }
+
+    // Consent enforcement check constraint on meeting_recordings
+    expect(v1CoreSql).toContain("check (consent_confirmed = true)");
+
+    // Non-destructive forward-only migration
+    expect(v1CoreSql).not.toMatch(/drop\s+table/i);
+    expect(v1CoreSql).not.toMatch(/truncate\s+/i);
+    expect(v1CoreSql).not.toMatch(/disable row level security/i);
+  });
 });

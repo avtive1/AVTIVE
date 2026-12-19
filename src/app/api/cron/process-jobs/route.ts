@@ -137,12 +137,35 @@ async function handleCronDispatch(request: NextRequest) {
     { title: string; profileUrl: string }
   >();
 
-  async function resolveOwnerTemplateContext(userId: string): Promise<{
+  async function resolveOwnerTemplateContext(
+    userId: string,
+    workspaceId: string | null
+  ): Promise<{
     title: string;
     profileUrl: string;
   }> {
-    const cached = ownerProfileCache.get(userId);
+    const cacheKey = `${userId}:${workspaceId ?? "personal"}`;
+    const cached = ownerProfileCache.get(cacheKey);
     if (cached) return cached;
+
+    if (workspaceId) {
+      const { data: wsCard } = await admin
+        .from("workspace_cards")
+        .select("title, username_slug")
+        .eq("workspace_id", workspaceId)
+        .maybeSingle();
+
+      const slug =
+        typeof wsCard?.username_slug === "string"
+          ? wsCard.username_slug.trim()
+          : "";
+      const resolved = {
+        title: typeof wsCard?.title === "string" ? wsCard.title.trim() : "",
+        profileUrl: slug ? `${siteUrl}/p/${encodeURIComponent(slug)}` : "",
+      };
+      ownerProfileCache.set(cacheKey, resolved);
+      return resolved;
+    }
 
     const { data: profileRow } = await admin
       .from("profiles")
@@ -159,7 +182,7 @@ async function handleCronDispatch(request: NextRequest) {
         typeof profileRow?.title === "string" ? profileRow.title.trim() : "",
       profileUrl: slug ? `${siteUrl}/p/${encodeURIComponent(slug)}` : "",
     };
-    ownerProfileCache.set(userId, resolved);
+    ownerProfileCache.set(cacheKey, resolved);
     return resolved;
   }
 
@@ -284,7 +307,10 @@ async function handleCronDispatch(request: NextRequest) {
       }
 
       if (job.job_type === "follow_up_email") {
-        const ownerCtx = await resolveOwnerTemplateContext(job.user_id);
+        const ownerCtx = await resolveOwnerTemplateContext(
+          job.user_id,
+          job.workspace_id ?? null
+        );
         const ownerName =
           typeof payload.owner_name === "string" ? payload.owner_name : "Avtive Member";
         const leadName =
@@ -380,7 +406,10 @@ async function handleCronDispatch(request: NextRequest) {
       }
 
       if (job.job_type === "follow_up_message") {
-        const ownerCtx = await resolveOwnerTemplateContext(job.user_id);
+        const ownerCtx = await resolveOwnerTemplateContext(
+          job.user_id,
+          job.workspace_id ?? null
+        );
         const ownerName =
           typeof payload.owner_name === "string" ? payload.owner_name : "Avtive Member";
         const leadName =
@@ -465,7 +494,8 @@ async function handleCronDispatch(request: NextRequest) {
 
       if (
         job.job_type === "personal_reminder" ||
-        job.job_type === "pending_connection_reminder"
+        job.job_type === "pending_connection_reminder" ||
+        job.job_type === "commitment_reminder"
       ) {
         const personName =
           typeof payload.person_name === "string" ? payload.person_name : "Contact";
@@ -473,23 +503,34 @@ async function handleCronDispatch(request: NextRequest) {
           typeof payload.title === "string" && payload.title.trim()
             ? payload.title.trim()
             : "";
+        const targetUserId =
+          typeof payload.assigned_to_user_id === "string" &&
+          payload.assigned_to_user_id.trim()
+            ? payload.assigned_to_user_id.trim()
+            : job.user_id;
         const title =
-          job.job_type === "personal_reminder"
-            ? customTitle
-              ? customTitle.toLowerCase().includes(personName.toLowerCase())
-                ? customTitle
-                : `${customTitle} (${personName})`
-              : `Meeting reminder: ${personName}`
-            : `Pending connection reminder: ${personName}`;
+          job.job_type === "commitment_reminder"
+            ? customTitle || `Commitment reminder: ${personName}`
+            : job.job_type === "personal_reminder"
+              ? customTitle
+                ? customTitle.toLowerCase().includes(personName.toLowerCase())
+                  ? customTitle
+                  : `${customTitle} (${personName})`
+                : `Meeting reminder: ${personName}`
+              : `Pending connection reminder: ${personName}`;
         const body =
-          job.job_type === "personal_reminder"
+          job.job_type === "commitment_reminder"
             ? customTitle
-              ? `Scheduled reminder: ${customTitle} with ${personName}.`
-              : `Scheduled reminder for your meeting with ${personName}.`
-            : `Your connection with ${personName} is still pending. Open Connection History to follow up.`;
+              ? `AI Commitment due: ${customTitle} (${personName}).`
+              : `You have a scheduled commitment with ${personName}.`
+            : job.job_type === "personal_reminder"
+              ? customTitle
+                ? `Scheduled reminder: ${customTitle} with ${personName}.`
+                : `Scheduled reminder for your meeting with ${personName}.`
+              : `Your connection with ${personName} is still pending. Open Connection History to follow up.`;
 
         const { error: notifError } = await admin.from("notifications").insert({
-          user_id: job.user_id,
+          user_id: targetUserId,
           type: job.job_type,
           title,
           body,
@@ -521,6 +562,42 @@ async function handleCronDispatch(request: NextRequest) {
           throw new Error(jobUpdateErr.message);
         }
 
+        summary.sent += 1;
+        continue;
+      }
+
+      if (job.job_type === "workspace_purge") {
+        const targetWsId =
+          job.workspace_id ||
+          (typeof payload.workspace_id === "string" ? payload.workspace_id : null);
+
+        if (targetWsId) {
+          const { data: wsRow } = await admin
+            .from("workspaces")
+            .select("id, is_personal, status, scheduled_purge_at")
+            .eq("id", targetWsId)
+            .maybeSingle();
+
+          if (
+            wsRow &&
+            !wsRow.is_personal &&
+            wsRow.status === "pending_deletion" &&
+            wsRow.scheduled_purge_at &&
+            Date.parse(wsRow.scheduled_purge_at) <= Date.now()
+          ) {
+            // Deletes only the workspace and its workspace-scoped rows; NEVER touches users' personal accounts
+            await admin.from("workspaces").delete().eq("id", wsRow.id);
+          }
+        }
+
+        await admin
+          .from("scheduled_jobs")
+          .update({
+            status: "sent",
+            last_error: null,
+            processed_at: processedAt,
+          })
+          .eq("id", job.id);
         summary.sent += 1;
       }
     } catch (error) {

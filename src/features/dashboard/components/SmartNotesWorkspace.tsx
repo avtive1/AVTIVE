@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import {
+  BellRing,
   CheckCircle2,
   FileText,
   FileUp,
@@ -9,15 +10,21 @@ import {
   Link2,
   Loader2,
   Mic,
+  Pause,
   Pencil,
+  Play,
   RefreshCw,
   Save,
+  ShieldCheck,
   Sparkles,
+  Square,
   Trash2,
 } from "lucide-react";
 import type { ConnectionRecord } from "@/features/leads/leads.types";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import type {
+  AiMeetingCommitment,
+  AiMentionedPerson,
   AiProviderStatus,
   StructuredMeetingNotes,
 } from "@/lib/providers/ai";
@@ -27,11 +34,13 @@ import type {
   OtterProviderStatus,
 } from "@/lib/providers/otter";
 import {
+  confirmAiCommitmentsAction,
   deleteMeetingNoteAction,
   saveMeetingNoteAction,
 } from "../integrations.actions";
 import type {
   MeetingNoteRecord,
+  MeetingRecordingRecord,
   NotificationRecord,
 } from "../integrations.types";
 import { DashboardToolShell } from "./DashboardToolShell";
@@ -39,11 +48,18 @@ import { DashboardToolShell } from "./DashboardToolShell";
 type SmartNotesWorkspaceProps = {
   profile: UserProfileBundle;
   initialNotes: MeetingNoteRecord[];
+  initialRecordings?: MeetingRecordingRecord[];
   connections: ConnectionRecord[];
   aiStatus: AiProviderStatus;
   otterStatus: OtterProviderStatus;
   tablesReady: boolean;
   notifications: NotificationRecord[];
+};
+
+type EditableCommitment = AiMeetingCommitment & {
+  id: string;
+  selected: boolean;
+  dueDate: string;
 };
 
 const EMPTY_STRUCTURED: StructuredMeetingNotes = {
@@ -80,6 +96,7 @@ function todayDateInput(): string {
 export function SmartNotesWorkspace({
   profile,
   initialNotes,
+  initialRecordings = [],
   connections,
   aiStatus,
   otterStatus,
@@ -89,7 +106,34 @@ export function SmartNotesWorkspace({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const otterFileInputRef = useRef<HTMLInputElement | null>(null);
   const [notes, setNotes] = useState<MeetingNoteRecord[]>(initialNotes);
+  const [recordings, setRecordings] =
+    useState<MeetingRecordingRecord[]>(initialRecordings);
   const [editingId, setEditingId] = useState<string | null>(null);
+
+  // In-App AI Notetaker Recorder state (mandatory participant consent before recording)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [consentConfirmed, setConsentConfirmed] = useState(false);
+  const [recordingStatus, setRecordingStatus] = useState<
+    "idle" | "recording" | "paused" | "uploading"
+  >("idle");
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [recorderFeedback, setRecorderFeedback] = useState<{
+    type: "success" | "error" | "info";
+    text: string;
+  } | null>(null);
+
+  // Expanded AI outputs (people, opportunities, follow-up suggestions, commitments)
+  const [people, setPeople] = useState<AiMentionedPerson[]>([]);
+  const [opportunitiesText, setOpportunitiesText] = useState("");
+  const [followUpSuggestionsText, setFollowUpSuggestionsText] = useState("");
+  const [commitments, setCommitments] = useState<EditableCommitment[]>([]);
+  const [commitmentFeedback, setCommitmentFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   // Otter.ai panel state
   const [otterRecordingUrl, setOtterRecordingUrl] = useState("");
@@ -148,7 +192,243 @@ export function SmartNotesWorkspace({
     setActionItemsText("");
     setDecisionsText("");
     setFollowUpsText("");
+    setPeople([]);
+    setOpportunitiesText("");
+    setFollowUpSuggestionsText("");
+    setCommitments([]);
+    setCommitmentFeedback(null);
     setProviderUsed("manual");
+  };
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
+
+  const formatTimer = (sec: number) => {
+    const mins = Math.floor(sec / 60);
+    const rem = sec % 60;
+    return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  };
+
+  const handleStartRecording = async () => {
+    setRecorderFeedback(null);
+    if (!consentConfirmed) {
+      setRecorderFeedback({
+        type: "error",
+        text: "Confirm that all meeting participants have consented before starting recording.",
+      });
+      return;
+    }
+    if (
+      typeof window === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setRecorderFeedback({
+        type: "error",
+        text: "Your browser does not support in-app audio recording. You can still upload or paste transcripts below.",
+      });
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+      const preferredMime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : "";
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.start(1000);
+      setRecordingSeconds(0);
+      setRecordingStatus("recording");
+      timerRef.current = setInterval(() => {
+        setRecordingSeconds((prev) => prev + 1);
+      }, 1000);
+    } catch {
+      setRecorderFeedback({
+        type: "error",
+        text: "Microphone permission was denied or no microphone was detected. Allow microphone access and retry.",
+      });
+    }
+  };
+
+  const handlePauseOrResumeRecording = () => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder) return;
+    if (recordingStatus === "recording" && recorder.state === "recording") {
+      recorder.pause();
+      if (timerRef.current) clearInterval(timerRef.current);
+      setRecordingStatus("paused");
+    } else if (recordingStatus === "paused" && recorder.state === "paused") {
+      recorder.resume();
+      timerRef.current = setInterval(() => {
+        setRecordingSeconds((prev) => prev + 1);
+      }, 1000);
+      setRecordingStatus("recording");
+    }
+  };
+
+  const handleStopAndUploadRecording = () => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder) return;
+    if (timerRef.current) clearInterval(timerRef.current);
+    const capturedSeconds = recordingSeconds;
+    setRecordingStatus("uploading");
+
+    recorder.onstop = async () => {
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+      }
+      const mime = recorder.mimeType || "audio/webm";
+      const blob = new Blob(audioChunksRef.current, { type: mime });
+      audioChunksRef.current = [];
+
+      if (blob.size === 0) {
+        setRecordingStatus("idle");
+        setRecorderFeedback({
+          type: "error",
+          text: "No audio data was captured. Please try recording again.",
+        });
+        return;
+      }
+
+      try {
+        const formData = new FormData();
+        formData.append(
+          "file",
+          new File([blob], `meeting-${Date.now()}.webm`, { type: mime })
+        );
+        formData.append("consentConfirmed", "true");
+        formData.append("durationSeconds", String(capturedSeconds));
+        if (connectionId) formData.append("connectionId", connectionId);
+
+        const res = await fetch("/api/dashboard/smart-notes/recordings", {
+          method: "POST",
+          body: formData,
+        });
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          error?: string;
+          recording?: MeetingRecordingRecord;
+          transcript?: string | null;
+          transcriptionNotice?: string | null;
+        } | null;
+
+        if (!res.ok || !data?.ok || !data.recording) {
+          setRecorderFeedback({
+            type: "error",
+            text: data?.error || "Failed to store meeting recording.",
+          });
+          return;
+        }
+
+        const storedRec: MeetingRecordingRecord = {
+          ...data.recording,
+          transcript: data.transcript ?? null,
+        };
+        setRecordings((prev) => [storedRec, ...prev]);
+
+        if (data.transcript) {
+          setRawInput((prev) =>
+            prev.trim()
+              ? `${prev.trim()}\n\n${data.transcript}`.slice(0, 15000)
+              : data.transcript!.slice(0, 15000)
+          );
+          if (!title.trim()) {
+            setTitle(`Recorded Meeting (${todayDateInput()})`);
+          }
+          setRecorderFeedback({
+            type: "success",
+            text: "Recording saved privately (90-day retention) and transcribed into your notes below. Click Generate Structured Notes with AI to extract summary and commitments.",
+          });
+        } else {
+          setRecorderFeedback({
+            type: "info",
+            text:
+              data.transcriptionNotice ||
+              "Recording stored privately (90-day retention). Automatic transcription requires a configured AI provider.",
+          });
+        }
+      } catch {
+        setRecorderFeedback({
+          type: "error",
+          text: "Network error uploading recording.",
+        });
+      } finally {
+        setRecordingStatus("idle");
+        setRecordingSeconds(0);
+      }
+    };
+
+    try {
+      recorder.stop();
+    } catch {
+      setRecordingStatus("idle");
+    }
+  };
+
+  const handleDeleteRecording = async (recordingId: string) => {
+    setRecorderFeedback(null);
+    const res = await fetch(
+      `/api/dashboard/smart-notes/recordings?id=${encodeURIComponent(recordingId)}`,
+      { method: "DELETE" }
+    );
+    if (res.ok) {
+      setRecordings((prev) => prev.filter((r) => r.id !== recordingId));
+      setRecorderFeedback({
+        type: "success",
+        text: "Private recording permanently deleted.",
+      });
+    } else {
+      setRecorderFeedback({
+        type: "error",
+        text: "Unable to delete recording right now.",
+      });
+    }
+  };
+
+  const handleConfirmCommitments = () => {
+    const selected = commitments.filter((c) => c.selected && c.description.trim());
+    if (selected.length === 0) return;
+    setCommitmentFeedback(null);
+    const linkedConn = connections.find((c) => c.id === connectionId);
+    startTransition(async () => {
+      const res = await confirmAiCommitmentsAction({
+        meetingNoteId: editingId,
+        connectionId: connectionId || null,
+        personName: linkedConn?.contactName || title.trim() || "Meeting Follow-Up",
+        commitments: selected.map((c) => ({
+          description: c.description.trim(),
+          category: c.category,
+          responsibleParty: c.responsibleParty,
+          responsibleLabel: c.responsibleLabel,
+          dueAt: new Date(`${c.dueDate}T09:00:00`).toISOString(),
+        })),
+      });
+      setCommitmentFeedback({
+        type: res.ok ? "success" : "error",
+        text: res.message,
+      });
+    });
   };
 
   const handleUploadTextFile = async (file: File | null, isOtterExport = false) => {
@@ -382,6 +662,23 @@ export function SmartNotesWorkspace({
       setActionItemsText(arrayToLines(data.notes.actionItems));
       setDecisionsText(arrayToLines(data.notes.decisions));
       setFollowUpsText(arrayToLines(data.notes.followUpQuestions));
+      setPeople(data.notes.people ?? []);
+      setOpportunitiesText(arrayToLines(data.notes.opportunities ?? []));
+      setFollowUpSuggestionsText(
+        arrayToLines(data.notes.followUpSuggestions ?? [])
+      );
+      setCommitments(
+        (data.notes.commitments ?? []).map((item, idx) => {
+          const days = item.suggestedDueDays ?? 2;
+          const due = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+          return {
+            ...item,
+            id: `commit-${Date.now()}-${idx}`,
+            selected: item.responsibleParty !== "unassigned",
+            dueDate: due.toISOString().slice(0, 10),
+          };
+        })
+      );
       setProviderUsed(data.provider || "ai");
       setFeedback({
         type: "success",
@@ -407,6 +704,9 @@ export function SmartNotesWorkspace({
       actionItems: linesToArray(actionItemsText),
       decisions: linesToArray(decisionsText),
       followUpQuestions: linesToArray(followUpsText),
+      people,
+      opportunities: linesToArray(opportunitiesText),
+      followUpSuggestions: linesToArray(followUpSuggestionsText),
     };
 
     const effectiveDate = meetingDate || todayDateInput();
@@ -471,6 +771,11 @@ export function SmartNotesWorkspace({
     setActionItemsText(arrayToLines(s.actionItems));
     setDecisionsText(arrayToLines(s.decisions));
     setFollowUpsText(arrayToLines(s.followUpQuestions));
+    setPeople(s.people ?? []);
+    setOpportunitiesText(arrayToLines(s.opportunities ?? []));
+    setFollowUpSuggestionsText(arrayToLines(s.followUpSuggestions ?? []));
+    setCommitments([]);
+    setCommitmentFeedback(null);
     setProviderUsed(note.providerUsed ?? "manual");
     setFeedback(null);
   };
@@ -530,6 +835,178 @@ export function SmartNotesWorkspace({
           </p>
         </div>
       ) : null}
+
+      {/* In-App AI Notetaker Recorder with Mandatory Participant Consent (NOTE.01–NOTE.06) */}
+      <section className="mb-6 rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-3">
+            <span
+              className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${
+                recordingStatus === "recording"
+                  ? "bg-red-100 text-red-600"
+                  : "bg-indigo-50 text-[#335CFF]"
+              }`}
+            >
+              <Mic className="size-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold text-gray-900">
+                  In-App AI Notetaker Recorder
+                </h3>
+                {recordingStatus === "recording" ? (
+                  <span
+                    role="status"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-[11px] font-semibold text-red-700"
+                  >
+                    <span className="size-2 animate-pulse rounded-full bg-red-600" />
+                    <span>Recording {formatTimer(recordingSeconds)}</span>
+                  </span>
+                ) : recordingStatus === "paused" ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                    <span>Paused ({formatTimer(recordingSeconds)})</span>
+                  </span>
+                ) : recordingStatus === "uploading" ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#335CFF]">
+                    <Loader2 className="size-3 animate-spin" />
+                    <span>Saving &amp; Transcribing...</span>
+                  </span>
+                ) : null}
+              </div>
+              <p className="mt-0.5 text-xs text-gray-500">
+                Record directly inside Avtive with explicit participant consent.
+                Recordings stay private to your workspace with 90-day retention
+                and are never exposed via public URLs.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 space-y-3 border-t border-gray-100 pt-3.5">
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-950">
+            <input
+              type="checkbox"
+              checked={consentConfirmed}
+              disabled={recordingStatus !== "idle"}
+              onChange={(e) => setConsentConfirmed(e.target.checked)}
+              className="mt-0.5 size-4 shrink-0 rounded border-amber-400 text-[#335CFF]"
+            />
+            <span>
+              <strong className="inline-flex items-center gap-1">
+                <ShieldCheck className="size-3.5 text-amber-700" />
+                Participant Consent Required:
+              </strong>{" "}
+              I confirm that every person in this conversation has been informed
+              and explicitly consented to audio recording and transcription.
+            </span>
+          </label>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {recordingStatus === "idle" ? (
+              <button
+                type="button"
+                disabled={!consentConfirmed}
+                onClick={() => void handleStartRecording()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#335CFF] px-3.5 text-xs font-semibold text-white hover:bg-[#294EE0] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Mic className="size-3.5" />
+                <span>Start Recording</span>
+              </button>
+            ) : recordingStatus === "recording" || recordingStatus === "paused" ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handlePauseOrResumeRecording}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  {recordingStatus === "recording" ? (
+                    <>
+                      <Pause className="size-3.5" />
+                      <span>Pause</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="size-3.5" />
+                      <span>Resume</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStopAndUploadRecording}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-red-600 px-3.5 text-xs font-semibold text-white hover:bg-red-700"
+                >
+                  <Square className="size-3.5" />
+                  <span>Stop &amp; Transcribe</span>
+                </button>
+              </>
+            ) : null}
+          </div>
+
+          {recorderFeedback ? (
+            <p
+              role="status"
+              className={`rounded-lg border px-3 py-2 text-xs ${
+                recorderFeedback.type === "success"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : recorderFeedback.type === "error"
+                    ? "border-red-200 bg-red-50 text-red-700"
+                    : "border-blue-200 bg-blue-50 text-blue-900"
+              }`}
+            >
+              {recorderFeedback.text}
+            </p>
+          ) : null}
+
+          {recordings.length > 0 ? (
+            <div className="space-y-1.5 pt-1">
+              <p className="text-[11px] font-semibold text-gray-600">
+                Private Recordings ({recordings.length})
+              </p>
+              <div className="space-y-1.5">
+                {recordings.slice(0, 5).map((rec) => (
+                  <div
+                    key={rec.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-100 bg-[#F9FAFB] px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-gray-800">
+                        {new Date(rec.createdAt).toLocaleString()} ·{" "}
+                        {rec.durationSeconds != null
+                          ? formatTimer(rec.durationSeconds)
+                          : `${Math.max(1, Math.round(rec.fileSizeBytes / 1024))} KB`}
+                      </p>
+                      <p className="text-[11px] text-gray-500">
+                        Status: {rec.status} · Retention expires{" "}
+                        {new Date(rec.retentionExpiresAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {rec.transcript ? (
+                        <button
+                          type="button"
+                          onClick={() => setRawInput(rec.transcript!.slice(0, 15000))}
+                          className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-medium text-[#335CFF] hover:bg-blue-100"
+                        >
+                          Load Transcript
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        aria-label="Delete recording"
+                        onClick={() => void handleDeleteRecording(rec.id)}
+                        className="inline-flex size-7 items-center justify-center rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </section>
 
       {/* Otter.ai Meeting Transcription Integration Panel (Phase 9) */}
       <section className="mb-6 rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-5">
@@ -921,6 +1398,178 @@ export function SmartNotesWorkspace({
                   />
                 </div>
               </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="note-opportunities"
+                    className="text-[11px] font-medium text-gray-600"
+                  >
+                    Opportunities Identified (one per line)
+                  </label>
+                  <textarea
+                    id="note-opportunities"
+                    rows={2}
+                    value={opportunitiesText}
+                    onChange={(e) => setOpportunitiesText(e.target.value)}
+                    placeholder="Partnership, referral, or project opportunities"
+                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-800 focus:border-[#335CFF] focus:outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="note-followup-suggestions"
+                    className="text-[11px] font-medium text-gray-600"
+                  >
+                    AI Follow-Up Suggestions (one per line)
+                  </label>
+                  <textarea
+                    id="note-followup-suggestions"
+                    rows={2}
+                    value={followUpSuggestionsText}
+                    onChange={(e) => setFollowUpSuggestionsText(e.target.value)}
+                    placeholder="Suggested next outreach steps"
+                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-800 focus:border-[#335CFF] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {people.length > 0 ? (
+                <div className="space-y-1">
+                  <p className="text-[11px] font-medium text-gray-600">
+                    Mentioned People ({people.length})
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {people.map((person, idx) => (
+                      <span
+                        key={`${person.name}-${idx}`}
+                        className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2.5 py-0.5 text-[11px] text-gray-700"
+                      >
+                        <strong className="font-semibold">{person.name}</strong>
+                        {person.role ? (
+                          <span className="text-gray-400">· {person.role}</span>
+                        ) : null}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {commitments.length > 0 ? (
+                <div className="space-y-2.5 rounded-xl border border-blue-100 bg-white p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-900">
+                      <BellRing className="size-3.5 text-[#335CFF]" />
+                      <span>
+                        Detected Commitments ({commitments.length}) — Confirm to
+                        Schedule Reminders
+                      </span>
+                    </p>
+                  </div>
+                  <p className="text-[11px] text-gray-500">
+                    Commitments assigned to <strong>Me</strong> schedule your
+                    reminder automatically. Counterparty items are assigned only
+                    when the linked contact is a confirmed Avtive user.
+                  </p>
+                  <div className="space-y-2">
+                    {commitments.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex flex-col gap-2 rounded-lg border border-gray-100 bg-[#F9FAFB] p-2.5 text-xs sm:flex-row sm:items-center"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={item.selected}
+                          onChange={(e) =>
+                            setCommitments((prev) =>
+                              prev.map((c) =>
+                                c.id === item.id
+                                  ? { ...c, selected: e.target.checked }
+                                  : c
+                              )
+                            )
+                          }
+                          className="size-4 rounded border-gray-300 text-[#335CFF]"
+                        />
+                        <input
+                          type="text"
+                          value={item.description}
+                          onChange={(e) =>
+                            setCommitments((prev) =>
+                              prev.map((c) =>
+                                c.id === item.id
+                                  ? { ...c, description: e.target.value }
+                                  : c
+                              )
+                            )
+                          }
+                          className="h-8 min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2 text-xs text-gray-800"
+                        />
+                        <select
+                          aria-label="Responsible party"
+                          value={item.responsibleParty}
+                          onChange={(e) =>
+                            setCommitments((prev) =>
+                              prev.map((c) =>
+                                c.id === item.id
+                                  ? {
+                                      ...c,
+                                      responsibleParty: e.target
+                                        .value as AiMeetingCommitment["responsibleParty"],
+                                    }
+                                  : c
+                              )
+                            )
+                          }
+                          className="h-8 rounded-md border border-gray-200 bg-white px-2 text-[11px] text-gray-700"
+                        >
+                          <option value="self">Responsible: Me</option>
+                          <option value="counterparty">
+                            Responsible: Counterparty
+                          </option>
+                          <option value="unassigned">Unassigned</option>
+                        </select>
+                        <input
+                          type="date"
+                          aria-label="Commitment due date"
+                          value={item.dueDate}
+                          onChange={(e) =>
+                            setCommitments((prev) =>
+                              prev.map((c) =>
+                                c.id === item.id
+                                  ? { ...c, dueDate: e.target.value }
+                                  : c
+                              )
+                            )
+                          }
+                          className="h-8 rounded-md border border-gray-200 bg-white px-2 text-[11px] text-gray-700"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  {commitmentFeedback ? (
+                    <p
+                      role="status"
+                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                        commitmentFeedback.type === "success"
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                          : "border-red-200 bg-red-50 text-red-700"
+                      }`}
+                    >
+                      {commitmentFeedback.text}
+                    </p>
+                  ) : null}
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={handleConfirmCommitments}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#335CFF] px-3 text-xs font-semibold text-white hover:bg-[#294EE0] disabled:opacity-50"
+                  >
+                    <BellRing className="size-3.5" />
+                    <span>Confirm &amp; Schedule Commitment Reminders</span>
+                  </button>
+                </div>
+              ) : null}
             </div>
 
             {feedback ? (

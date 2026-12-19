@@ -1,14 +1,58 @@
-export type WorkspaceRole = "owner" | "admin" | "member";
+export type WorkspaceRole =
+  | "owner"
+  | "admin"
+  | "manager"
+  | "member"
+  | "viewer";
+
+export type WorkspaceType = "personal" | "business" | "team" | "freelance";
+
+export type WorkspaceLifecycleStatus =
+  | "active"
+  | "deactivated"
+  | "pending_deletion";
+
+export type WorkspaceModuleKey =
+  | "digital_cards"
+  | "contacts"
+  | "smart_notes"
+  | "ai_assistant"
+  | "workspace_members"
+  | "follow_ups"
+  | "workspace_settings";
+
+export type WorkspacePermissionAction =
+  | "view"
+  | "create"
+  | "edit"
+  | "delete"
+  | "share"
+  | "export"
+  | "invite"
+  | "remove"
+  | "assign_roles"
+  | "use_ai";
+
+export type WorkspaceModulePermissions = Partial<
+  Record<WorkspaceModuleKey, WorkspacePermissionAction[]>
+>;
 
 export type WorkspaceSummary = {
   id: string;
   name: string;
   slug: string;
+  workspaceType?: WorkspaceType;
   description: string | null;
   iconUrl: string | null;
   isPersonal: boolean;
+  status?: WorkspaceLifecycleStatus;
+  deactivatedAt?: string | null;
+  deletionRequestedAt?: string | null;
+  scheduledPurgeAt?: string | null;
   archivedAt: string | null;
   role: WorkspaceRole;
+  departmentName?: string | null;
+  modulePermissions?: WorkspaceModulePermissions;
   ownerUserId: string;
   createdAt: string;
 };
@@ -17,10 +61,29 @@ export type WorkspaceMemberRecord = {
   id: string;
   userId: string;
   role: WorkspaceRole;
+  departmentName?: string | null;
+  modulePermissions?: WorkspaceModulePermissions;
+  dataAccessSince?: string | null;
   joinedAt: string;
   name: string;
   title: string | null;
   avatarUrl: string | null;
+};
+
+export type WorkspaceViewerShareRecord = {
+  id: string;
+  workspaceId: string;
+  viewerUserId: string;
+  sharedByUserId: string;
+  moduleKey: Exclude<
+    WorkspaceModuleKey,
+    "workspace_members" | "workspace_settings"
+  >;
+  recordId: string | null;
+  allowedActions: WorkspacePermissionAction[];
+  notifyOnRevoke: boolean;
+  revokedAt: string | null;
+  createdAt: string;
 };
 
 export type WorkspaceInvitationStatus =
@@ -34,7 +97,9 @@ export type WorkspaceInvitationRecord = {
   id: string;
   workspaceId: string;
   email: string;
-  role: "admin" | "member";
+  role: Exclude<WorkspaceRole, "owner">;
+  departmentName?: string | null;
+  grantPriorDataAccess?: boolean;
   status: WorkspaceInvitationStatus;
   expiresAt: string;
   respondedAt: string | null;
@@ -48,7 +113,7 @@ export type WorkspaceInvitePreview =
       workspaceName: string;
       workspaceDescription: string | null;
       workspaceIconUrl: string | null;
-      role: "admin" | "member";
+      role: Exclude<WorkspaceRole, "owner">;
       expiresAt: string;
       emailMatches: boolean;
     }

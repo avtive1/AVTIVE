@@ -1,18 +1,31 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   Check,
   Copy,
+  Eye,
   ExternalLink,
   QrCode,
   Share2,
   Smartphone,
   Wifi,
 } from "lucide-react";
+import { CardLivePreview } from "@/features/cards/components/CardLivePreview";
+import { saveCardVisibilityAction } from "@/features/profile/profile.actions";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
+import {
+  ALL_CARD_FIELDS,
+  ALL_CARD_SECTIONS,
+  normalizeCardVisibilityConfig,
+  type CardFieldVisibilityKey,
+  type CardSectionKey,
+  type CardVisibilityConfig,
+} from "@/features/profile/visibility";
 import { QrCodePreviewCanvas } from "@/features/sharing/components/QrCodePreviewCanvas";
 import type { NotificationRecord } from "../integrations.types";
 import { DashboardToolShell } from "./DashboardToolShell";
@@ -64,6 +77,66 @@ export function EffortlessSharingWorkspace({
     | { kind: "error"; message: string }
   >({ kind: "idle" });
   const [copiedKey, setCopiedKey] = useState<"nfc" | "link" | null>(null);
+  const initialVisibility = normalizeCardVisibilityConfig(
+    profile.card.visibilityConfig
+  );
+  const [savedVisibility, setSavedVisibility] =
+    useState<CardVisibilityConfig>(initialVisibility);
+  const [draftVisibility, setDraftVisibility] =
+    useState<CardVisibilityConfig>(initialVisibility);
+  const [visibilityFeedback, setVisibilityFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [savingVisibility, startSaveVisibility] = useTransition();
+
+  const hasUnsavedVisibility =
+    JSON.stringify(draftVisibility) !== JSON.stringify(savedVisibility);
+
+  const toggleField = (key: CardFieldVisibilityKey) => {
+    setDraftVisibility((prev) => ({
+      ...prev,
+      fields: { ...prev.fields, [key]: !prev.fields[key] },
+    }));
+  };
+
+  const toggleSection = (key: CardSectionKey) => {
+    setDraftVisibility((prev) => ({
+      ...prev,
+      sections: { ...prev.sections, [key]: !prev.sections[key] },
+    }));
+  };
+
+  const moveSection = (index: number, direction: -1 | 1) => {
+    setDraftVisibility((prev) => {
+      const target = index + direction;
+      if (target < 0 || target >= prev.sectionOrder.length) return prev;
+      const nextOrder = [...prev.sectionOrder];
+      const [moved] = nextOrder.splice(index, 1);
+      nextOrder.splice(target, 0, moved);
+      return { ...prev, sectionOrder: nextOrder };
+    });
+  };
+
+  const handleSaveVisibility = () => {
+    setVisibilityFeedback(null);
+    startSaveVisibility(async () => {
+      const result = await saveCardVisibilityAction(draftVisibility);
+      if (result.ok) {
+        const next = result.data?.visibilityConfig ?? draftVisibility;
+        setSavedVisibility(next);
+        setDraftVisibility(next);
+        setVisibilityFeedback({ type: "success", text: result.message });
+      } else {
+        setVisibilityFeedback({ type: "error", text: result.formError });
+      }
+    });
+  };
+
+  const handleCancelVisibility = () => {
+    setDraftVisibility(savedVisibility);
+    setVisibilityFeedback(null);
+  };
 
   const nfcTargetUrl = `${publicProfileUrl}?src=nfc`;
   const shareLinkUrl = `${publicProfileUrl}?src=link`;
@@ -316,6 +389,152 @@ export function EffortlessSharingWorkspace({
           </Link>
         </aside>
       </div>
+
+      {/* Public Profile Field Visibility & Section Ordering (PRO.03–PRO.05) */}
+      <section className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="space-y-5 rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs sm:p-6 lg:col-span-7">
+          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-gray-100 pb-4">
+            <div className="flex items-start gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#335CFF]">
+                <Eye className="size-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-gray-900">
+                  Public Card Visibility &amp; Section Order
+                </h3>
+                <p className="mt-0.5 text-xs leading-relaxed text-gray-500">
+                  Choose which fields and sections appear on your shared public
+                  profile and arrange their order. Preview changes live before
+                  saving.
+                </p>
+              </div>
+            </div>
+            {hasUnsavedVisibility ? (
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+                Unsaved preview
+              </span>
+            ) : null}
+          </div>
+
+          <div>
+            <h4 className="mb-2.5 text-xs font-semibold text-gray-800">
+              Field Visibility
+            </h4>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {ALL_CARD_FIELDS.map((item) => (
+                <label
+                  key={item.key}
+                  className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-gray-200 bg-[#F9FAFB] px-3 py-2 text-xs font-medium text-gray-700 hover:bg-white"
+                >
+                  <span>{item.label}</span>
+                  <input
+                    type="checkbox"
+                    checked={draftVisibility.fields[item.key]}
+                    onChange={() => toggleField(item.key)}
+                    className="size-4 rounded border-gray-300 text-[#335CFF]"
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <h4 className="mb-2.5 text-xs font-semibold text-gray-800">
+              Section Visibility &amp; Display Order
+            </h4>
+            <div className="space-y-1.5">
+              {draftVisibility.sectionOrder.map((sectionKey, index) => {
+                const meta = ALL_CARD_SECTIONS.find((s) => s.key === sectionKey);
+                if (!meta) return null;
+                return (
+                  <div
+                    key={sectionKey}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs"
+                  >
+                    <label className="flex cursor-pointer items-center gap-2.5 font-medium text-gray-800">
+                      <input
+                        type="checkbox"
+                        checked={draftVisibility.sections[sectionKey]}
+                        onChange={() => toggleSection(sectionKey)}
+                        className="size-4 rounded border-gray-300 text-[#335CFF]"
+                      />
+                      <span>{meta.label}</span>
+                    </label>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={`Move ${meta.label} up`}
+                        disabled={index === 0}
+                        onClick={() => moveSection(index, -1)}
+                        className="inline-flex size-7 items-center justify-center rounded-md border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30"
+                      >
+                        <ArrowUp className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Move ${meta.label} down`}
+                        disabled={index === draftVisibility.sectionOrder.length - 1}
+                        onClick={() => moveSection(index, 1)}
+                        className="inline-flex size-7 items-center justify-center rounded-md border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30"
+                      >
+                        <ArrowDown className="size-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {visibilityFeedback ? (
+            <p
+              role="status"
+              className={`rounded-lg border px-3 py-2 text-xs ${
+                visibilityFeedback.type === "success"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : "border-red-200 bg-red-50 text-red-700"
+              }`}
+            >
+              {visibilityFeedback.text}
+            </p>
+          ) : null}
+
+          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-gray-100 pt-4">
+            <button
+              type="button"
+              disabled={!hasUnsavedVisibility || savingVisibility}
+              onClick={handleCancelVisibility}
+              className="inline-flex h-9 items-center rounded-lg border border-gray-200 bg-white px-4 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!hasUnsavedVisibility || savingVisibility}
+              onClick={handleSaveVisibility}
+              className="inline-flex h-9 items-center rounded-lg bg-[#335CFF] px-4 text-xs font-semibold text-white hover:bg-[#294EE0] disabled:opacity-50"
+            >
+              {savingVisibility ? "Saving..." : "Save Visibility & Order"}
+            </button>
+          </div>
+        </div>
+
+        <aside className="space-y-3 lg:col-span-5">
+          <div className="flex items-center justify-between px-1">
+            <p className="text-xs font-semibold text-gray-700">
+              Live Unsaved Preview
+            </p>
+            <span className="text-[11px] text-gray-400">
+              {hasUnsavedVisibility ? "Previewing draft" : "Matches published card"}
+            </span>
+          </div>
+          <CardLivePreview
+            card={{ ...profile.card, visibilityConfig: draftVisibility }}
+            mode="sidebar"
+            profileUrl={publicProfileUrl}
+          />
+        </aside>
+      </section>
     </DashboardToolShell>
   );
 }

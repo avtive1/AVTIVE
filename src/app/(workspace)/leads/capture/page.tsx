@@ -10,6 +10,7 @@ export default async function LeadCapturePage() {
     <LeadCaptureSection
       profile={bundle.profile}
       initialConfig={bundle.leadCapture}
+      followUp={bundle.followUp}
       tablesReady={bundle.tablesReady}
     />
   );

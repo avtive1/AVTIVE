@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { resolveCommitmentAssignment } from "@/features/reminders/commitment-assignment";
+import { hasModulePermission } from "@/features/workspaces/permissions";
 import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
@@ -208,12 +210,35 @@ export async function saveScannedConnectionAction(
     };
   }
 
+  // Sync scanned business card into Contact Management as a captured contact (non-fatal if table not yet migrated)
+  try {
+    await supabase.from("contacts").insert({
+      user_id: user.id,
+      workspace_id: wsCtx.workspaceId,
+      connection_id: inserted.id,
+      relationship_type: "captured_contact",
+      full_name: data.name,
+      title: data.title || null,
+      company: data.company || null,
+      email: normalizedEmail || null,
+      phone: normalizedPhone || (data.phone?.trim() || null),
+      website: normalizedWebsite || null,
+      handle: normalizedHandle || (data.handle?.trim() || null),
+      location: data.location || null,
+      notes: data.notes || null,
+      source: "card_scan",
+    });
+  } catch {
+    // Non-fatal if contacts table is pending migration
+  }
+
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/scanner");
+  revalidatePath("/contacts");
   return {
     ok: true,
     id: inserted.id,
-    message: `${data.name} saved to your connections (source: Card scan).`,
+    message: `${data.name} saved to your connections & contacts (source: Card scan).`,
   };
 }
 
@@ -229,6 +254,18 @@ const meetingNoteSchema = z.object({
     actionItems: z.array(z.string().trim().max(400)).max(20),
     decisions: z.array(z.string().trim().max(400)).max(20),
     followUpQuestions: z.array(z.string().trim().max(400)).max(20),
+    people: z
+      .array(
+        z.object({
+          name: z.string().trim().min(1).max(120),
+          role: z.string().trim().max(120).optional(),
+          contact: z.string().trim().max(160).optional(),
+        })
+      )
+      .max(20)
+      .optional(),
+    opportunities: z.array(z.string().trim().max(400)).max(20).optional(),
+    followUpSuggestions: z.array(z.string().trim().max(400)).max(20).optional(),
   }),
   providerUsed: z.string().trim().max(40).optional().nullable(),
 });
@@ -259,6 +296,22 @@ export async function saveMeetingNoteAction(
   }
 
   const d = parsed.data;
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (
+    wsCtx.workspaceId &&
+    !hasModulePermission({
+      role: wsCtx.role,
+      module: "smart_notes",
+      action: d.id ? "edit" : "create",
+      moduleOverrides: wsCtx.modulePermissions,
+    })
+  ) {
+    return {
+      ok: false,
+      message: "You do not have permission to save Smart Notes in this workspace.",
+    };
+  }
+
   const isoDate = Number.isNaN(Date.parse(d.meetingDate))
     ? new Date().toISOString()
     : new Date(d.meetingDate).toISOString();
@@ -272,6 +325,9 @@ export async function saveMeetingNoteAction(
         connection_id: d.connectionId ?? null,
         raw_input: d.rawInput,
         structured_notes: d.structuredNotes as unknown as Json,
+        ai_people: (d.structuredNotes.people ?? []) as unknown as Json,
+        ai_opportunities: (d.structuredNotes.opportunities ?? []) as unknown as Json,
+        ai_follow_up_suggestions: (d.structuredNotes.followUpSuggestions ?? []) as unknown as Json,
         provider_used: d.providerUsed ?? "manual",
       })
       .eq("id", d.id)
@@ -282,10 +338,10 @@ export async function saveMeetingNoteAction(
     }
 
     revalidatePath("/dashboard/notes");
+    revalidatePath("/dashboard");
     return { ok: true, id: d.id, message: "Meeting notes updated." };
   }
 
-  const wsCtx = await resolveActiveWorkspaceContext(user.id);
   const { data: inserted, error } = await supabase
     .from("meeting_notes")
     .insert({
@@ -296,6 +352,9 @@ export async function saveMeetingNoteAction(
       connection_id: d.connectionId ?? null,
       raw_input: d.rawInput,
       structured_notes: d.structuredNotes as unknown as Json,
+      ai_people: (d.structuredNotes.people ?? []) as unknown as Json,
+      ai_opportunities: (d.structuredNotes.opportunities ?? []) as unknown as Json,
+      ai_follow_up_suggestions: (d.structuredNotes.followUpSuggestions ?? []) as unknown as Json,
       provider_used: d.providerUsed ?? "manual",
     })
     .select("id")
@@ -329,6 +388,22 @@ export async function deleteMeetingNoteAction(
   } = await supabase.auth.getUser();
   if (!user) {
     return { ok: false, message: "Your session has expired. Please sign in again." };
+  }
+
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (
+    wsCtx.workspaceId &&
+    !hasModulePermission({
+      role: wsCtx.role,
+      module: "smart_notes",
+      action: "delete",
+      moduleOverrides: wsCtx.modulePermissions,
+    })
+  ) {
+    return {
+      ok: false,
+      message: "You do not have permission to delete Smart Notes in this workspace.",
+    };
   }
 
   const { error } = await supabase
@@ -485,6 +560,240 @@ export async function cancelReminderAction(
 
   revalidatePath("/dashboard/reminders");
   return { ok: true, message: "Reminder cancelled." };
+}
+
+/**
+ * Marks a reminder (and any linked AI commitment) as completed.
+ */
+export async function completeReminderAction(
+  reminderId: string
+): Promise<IntegrationActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+  if (!z.string().uuid().safeParse(reminderId).success) {
+    return { ok: false, message: "Invalid reminder ID." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { ok: false, message: "Your session has expired. Please sign in again." };
+  }
+
+  const now = new Date().toISOString();
+  const { error } = await supabase
+    .from("reminders")
+    .update({ status: "completed", completed_at: now })
+    .eq("id", reminderId)
+    .or(`user_id.eq.${user.id},assigned_to_user_id.eq.${user.id}`);
+
+  if (error) {
+    return { ok: false, message: missingTableNotice(error) ?? error.message };
+  }
+
+  await supabase
+    .from("scheduled_jobs")
+    .update({ status: "cancelled", processed_at: now })
+    .eq("reminder_id", reminderId)
+    .eq("status", "pending");
+
+  await supabase
+    .from("ai_action_items")
+    .update({ status: "completed", updated_at: now })
+    .eq("reminder_id", reminderId);
+
+  revalidatePath("/dashboard/reminders");
+  revalidatePath("/dashboard");
+  return { ok: true, message: "Reminder marked as completed." };
+}
+
+const confirmCommitmentsSchema = z.object({
+  meetingNoteId: z.string().uuid().optional().nullable(),
+  connectionId: z.string().uuid().optional().nullable(),
+  personName: z.string().trim().min(1).max(120),
+  commitments: z
+    .array(
+      z.object({
+        description: z.string().trim().min(1).max(400),
+        category: z
+          .enum([
+            "send_file",
+            "schedule_follow_up",
+            "make_introduction",
+            "share_proposal",
+            "general",
+          ])
+          .default("general"),
+        responsibleParty: z.enum(["self", "counterparty", "unassigned"]),
+        responsibleLabel: z.string().trim().max(120).optional(),
+        dueAt: z.string().trim().min(1),
+      })
+    )
+    .min(1)
+    .max(15),
+});
+
+/**
+ * Confirms AI-extracted meeting commitments, persists `ai_action_items`, and schedules
+ * automatic `ai_commitment` reminders strictly following Blueprint responsibility rules (REM.01–REM.06).
+ */
+export async function confirmAiCommitmentsAction(
+  input: z.infer<typeof confirmCommitmentsSchema>
+): Promise<IntegrationActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+
+  const parsed = confirmCommitmentsSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message:
+        parsed.error.issues[0]?.message ?? "Please review the commitments.",
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { ok: false, message: "Your session has expired. Please sign in again." };
+  }
+
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  const d = parsed.data;
+
+  // Check if the linked connection corresponds to a confirmed Avtive user
+  let counterpartyUserId: string | null = null;
+  let linkedContactId: string | null = null;
+  if (d.connectionId) {
+    const { data: contactRow } = await supabase
+      .from("contacts")
+      .select("id, matched_avtive_user_id, relationship_type")
+      .eq("connection_id", d.connectionId)
+      .maybeSingle();
+    if (contactRow) {
+      linkedContactId = contactRow.id;
+      if (
+        contactRow.relationship_type === "confirmed_avtive_connection" &&
+        contactRow.matched_avtive_user_id
+      ) {
+        counterpartyUserId = contactRow.matched_avtive_user_id;
+      }
+    }
+  }
+
+  let remindersCreated = 0;
+  let trackedOnly = 0;
+
+  for (const item of d.commitments) {
+    const parsedDue = Date.parse(item.dueAt);
+    const dueIso = Number.isNaN(parsedDue)
+      ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+      : new Date(parsedDue).toISOString();
+
+    const assignment = resolveCommitmentAssignment({
+      ownerUserId: user.id,
+      counterpartyUserId,
+      responsibleParty: item.responsibleParty,
+    });
+
+    let reminderId: string | null = null;
+
+    if (assignment.shouldCreateReminder && assignment.assignedToUserId) {
+      const { data: rem, error: remErr } = await supabase
+        .from("reminders")
+        .insert({
+          user_id: user.id,
+          workspace_id: wsCtx.workspaceId,
+          reminder_type: "ai_commitment",
+          connection_id: d.connectionId ?? null,
+          source_note_id: d.meetingNoteId ?? null,
+          contact_id: linkedContactId,
+          assigned_to_user_id: assignment.assignedToUserId,
+          commitment_category: item.category,
+          person_name: d.personName,
+          title: item.description.slice(0, 160),
+          remind_at: dueIso,
+          status: "scheduled",
+        })
+        .select("id")
+        .single();
+
+      if (remErr) {
+        return {
+          ok: false,
+          message: missingTableNotice(remErr) ?? remErr.message,
+        };
+      }
+
+      if (rem) {
+        reminderId = rem.id;
+        remindersCreated += 1;
+        await supabase.from("scheduled_jobs").insert({
+          user_id: assignment.assignedToUserId,
+          workspace_id: wsCtx.workspaceId,
+          job_type: "commitment_reminder",
+          connection_id: d.connectionId ?? null,
+          reminder_id: rem.id,
+          idempotency_key: `commitment-rem:${rem.id}`,
+          scheduled_for: dueIso,
+          status: "pending",
+          payload: {
+            person_name: d.personName,
+            title: item.description.slice(0, 160),
+            commitment_category: item.category,
+            reminder_id: rem.id,
+          },
+        });
+      }
+    } else {
+      trackedOnly += 1;
+    }
+
+    const { error: actionErr } = await supabase.from("ai_action_items").insert({
+      user_id: user.id,
+      workspace_id: wsCtx.workspaceId,
+      meeting_note_id: d.meetingNoteId ?? null,
+      connection_id: d.connectionId ?? null,
+      contact_id: linkedContactId,
+      description: item.description,
+      category: item.category,
+      responsible_party: item.responsibleParty,
+      responsible_label: item.responsibleLabel || null,
+      assigned_to_user_id: assignment.assignedToUserId,
+      due_at: dueIso,
+      status: "open",
+      reminder_id: reminderId,
+    });
+
+    if (actionErr) {
+      return {
+        ok: false,
+        message: missingTableNotice(actionErr) ?? actionErr.message,
+      };
+    }
+  }
+
+  revalidatePath("/dashboard/notes");
+  revalidatePath("/dashboard/reminders");
+  revalidatePath("/dashboard");
+
+  return {
+    ok: true,
+    message:
+      remindersCreated > 0
+        ? `Scheduled ${remindersCreated} commitment reminder(s)${
+            trackedOnly > 0
+              ? ` and tracked ${trackedOnly} non-assigned counterparty commitment(s)`
+              : ""
+          }.`
+        : `Saved ${trackedOnly} tracked commitment(s). Counterparty items for non-Avtive contacts are never misassigned as your reminders.`,
+  };
 }
 
 const pendingReminderSettingsSchema = z.object({

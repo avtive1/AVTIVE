@@ -6,13 +6,48 @@ export type AiProviderStatus = {
   model: string | null;
 };
 
+export type AiMentionedPerson = {
+  name: string;
+  role?: string;
+  contact?: string;
+};
+
+export type AiMeetingCommitment = {
+  description: string;
+  category:
+    | "send_file"
+    | "schedule_follow_up"
+    | "make_introduction"
+    | "share_proposal"
+    | "general";
+  responsibleParty: "self" | "counterparty" | "unassigned";
+  responsibleLabel?: string;
+  suggestedDueDays?: number;
+};
+
 export type StructuredMeetingNotes = {
   summary: string;
   keyPoints: string[];
   actionItems: string[];
   decisions: string[];
   followUpQuestions: string[];
+  people?: AiMentionedPerson[];
+  opportunities?: string[];
+  commitments?: AiMeetingCommitment[];
+  followUpSuggestions?: string[];
 };
+
+export type AiTranscriptionResult =
+  | {
+      ok: true;
+      provider: AiProviderName;
+      transcript: string;
+    }
+  | {
+      ok: false;
+      unconfigured: boolean;
+      error: string;
+    };
 
 export type AiNotesResult =
   | {
@@ -49,8 +84,10 @@ export type AiAssistantUserContext = {
   publicSlug: string;
   entitledTier: string;
   totalConnections: number;
+  totalContacts?: number;
   pendingConnectionsCount: number;
   upcomingRemindersCount: number;
+  openCommitmentsCount?: number;
   savedNotesCount: number;
   recentConnections: {
     name: string;
@@ -295,8 +332,81 @@ function toStringList(raw: unknown): string[] {
     .slice(0, 12);
 }
 
+function toPeopleList(raw: unknown): AiMentionedPerson[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AiMentionedPerson[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const name = typeof rec.name === "string" ? rec.name.trim() : "";
+    if (!name) continue;
+    out.push({
+      name: name.slice(0, 120),
+      role: typeof rec.role === "string" && rec.role.trim() ? rec.role.trim().slice(0, 120) : undefined,
+      contact:
+        typeof rec.contact === "string" && rec.contact.trim()
+          ? rec.contact.trim().slice(0, 160)
+          : undefined,
+    });
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
+function toCommitmentsList(raw: unknown): AiMeetingCommitment[] {
+  if (!Array.isArray(raw)) return [];
+  const validCategories = new Set([
+    "send_file",
+    "schedule_follow_up",
+    "make_introduction",
+    "share_proposal",
+    "general",
+  ]);
+  const out: AiMeetingCommitment[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const description =
+      typeof rec.description === "string" ? rec.description.trim() : "";
+    if (!description) continue;
+    const rawCat = typeof rec.category === "string" ? rec.category.trim().toLowerCase() : "general";
+    const category = (
+      validCategories.has(rawCat) ? rawCat : "general"
+    ) as AiMeetingCommitment["category"];
+    const rawParty =
+      typeof rec.responsibleParty === "string"
+        ? rec.responsibleParty.trim().toLowerCase()
+        : "unassigned";
+    const responsibleParty: AiMeetingCommitment["responsibleParty"] =
+      rawParty === "self" || rawParty === "counterparty"
+        ? rawParty
+        : "unassigned";
+    const suggestedDueDays =
+      typeof rec.suggestedDueDays === "number" &&
+      Number.isFinite(rec.suggestedDueDays) &&
+      rec.suggestedDueDays >= 0 &&
+      rec.suggestedDueDays <= 90
+        ? Math.round(rec.suggestedDueDays)
+        : undefined;
+    out.push({
+      description: description.slice(0, 400),
+      category,
+      responsibleParty,
+      responsibleLabel:
+        typeof rec.responsibleLabel === "string" && rec.responsibleLabel.trim()
+          ? rec.responsibleLabel.trim().slice(0, 120)
+          : undefined,
+      suggestedDueDays,
+    });
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
 /**
  * Generates structured meeting notes strictly grounded in user-supplied meeting content.
+ * Extracts summary, key points, action items, decisions, follow-up questions, mentioned people,
+ * opportunities, commitments (with responsible party), and follow-up suggestions.
  * Never fabricates meeting facts or silently fakes AI responses when unconfigured.
  */
 export async function generateStructuredMeetingNotes(input: {
@@ -305,11 +415,12 @@ export async function generateStructuredMeetingNotes(input: {
   connectionName?: string | null;
 }): Promise<AiNotesResult> {
   const systemPrompt = [
-    "You are Avtive Smart Notes, a precise meeting summarization assistant.",
+    "You are Avtive Smart Notes, a precise meeting summarization and commitment-detection assistant.",
     "Extract structured notes strictly from the user's supplied meeting transcript or notes.",
     "NEVER invent attendees, dates, commitments, or facts that are not explicitly present in the source text.",
     "If a category has no items in the source text, return an empty array [].",
-    'Return valid JSON matching this exact shape: {"summary": string, "keyPoints": string[], "actionItems": string[], "decisions": string[], "followUpQuestions": string[]}.',
+    'For commitments, classify category as one of "send_file" | "schedule_follow_up" | "make_introduction" | "share_proposal" | "general", and responsibleParty as "self" (the note author / I / we), "counterparty" (the other attendee / client), or "unassigned".',
+    'Return valid JSON matching this exact shape: {"summary": string, "keyPoints": string[], "actionItems": string[], "decisions": string[], "followUpQuestions": string[], "people": [{"name": string, "role"?: string, "contact"?: string}], "opportunities": string[], "commitments": [{"description": string, "category": string, "responsibleParty": "self"|"counterparty"|"unassigned", "responsibleLabel"?: string, "suggestedDueDays"?: number}], "followUpSuggestions": string[]}.',
   ].join(" ");
 
   const userPrompt = [
@@ -360,6 +471,10 @@ export async function generateStructuredMeetingNotes(input: {
         actionItems: toStringList(parsed.actionItems),
         decisions: toStringList(parsed.decisions),
         followUpQuestions: toStringList(parsed.followUpQuestions),
+        people: toPeopleList(parsed.people),
+        opportunities: toStringList(parsed.opportunities),
+        commitments: toCommitmentsList(parsed.commitments),
+        followUpSuggestions: toStringList(parsed.followUpSuggestions),
       },
     };
   } catch {
@@ -369,6 +484,181 @@ export async function generateStructuredMeetingNotes(input: {
       error: "AI response could not be parsed as structured JSON.",
     };
   }
+}
+
+/**
+ * Transcribes a recorded meeting audio clip using the configured server AI provider
+ * (Gemini multimodal audio input or OpenAI Whisper). Never fabricates transcripts
+ * when no provider key is configured.
+ */
+export async function transcribeMeetingAudio(input: {
+  buffer: Buffer;
+  mimeType: string;
+  fileName: string;
+}): Promise<AiTranscriptionResult> {
+  const status = getAiProviderStatus();
+  if (!status.configured || !status.provider || !status.model) {
+    return {
+      ok: false,
+      unconfigured: true,
+      error:
+        "No AI transcription provider is configured on the server. Add GEMINI_API_KEY or OPENAI_API_KEY to transcribe audio automatically.",
+    };
+  }
+
+  try {
+    if (status.provider === "gemini") {
+      const apiKey = process.env.GEMINI_API_KEY!.trim();
+      const base64Audio = input.buffer.toString("base64");
+      const candidateModels = Array.from(
+        new Set([status.model, "gemini-2.5-flash", "gemini-flash-latest"])
+      );
+      let lastError = "Gemini audio transcription failed.";
+
+      for (const modelName of candidateModels) {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            modelName
+          )}:generateContent`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": apiKey,
+            },
+            body: JSON.stringify({
+              contents: [
+                {
+                  role: "user",
+                  parts: [
+                    {
+                      text: "Transcribe this meeting recording accurately word-for-word. Include speaker labels only if clearly distinguishable. Do not invent or summarize content that is not spoken. Return plain transcript text only.",
+                    },
+                    {
+                      inlineData: {
+                        mimeType: input.mimeType || "audio/webm",
+                        data: base64Audio,
+                      },
+                    },
+                  ],
+                },
+              ],
+              generationConfig: { temperature: 0.1 },
+            }),
+          }
+        );
+
+        const data = (await res.json().catch(() => null)) as {
+          candidates?: {
+            content?: { parts?: { text?: string; thought?: boolean }[] };
+          }[];
+          error?: { message?: string };
+        } | null;
+
+        const transcript =
+          data?.candidates?.[0]?.content?.parts
+            ?.filter((p) => !p.thought && typeof p.text === "string")
+            .map((p) => p.text ?? "")
+            .join("")
+            .trim() ?? "";
+
+        if (res.ok && transcript) {
+          return { ok: true, provider: "gemini", transcript };
+        }
+
+        lastError =
+          data?.error?.message ||
+          `Gemini audio transcription (${modelName}) responded with HTTP ${res.status}.`;
+        if (res.status !== 503 && res.status !== 404) {
+          break;
+        }
+      }
+
+      return { ok: false, unconfigured: false, error: lastError };
+    }
+
+    // OpenAI Whisper API
+    const apiKey = process.env.OPENAI_API_KEY!.trim();
+    const formData = new FormData();
+    const blob = new Blob([new Uint8Array(input.buffer)], {
+      type: input.mimeType || "audio/webm",
+    });
+    formData.append("file", blob, input.fileName || "meeting.webm");
+    formData.append("model", "whisper-1");
+
+    const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}` },
+      body: formData,
+    });
+    const data = (await res.json().catch(() => null)) as {
+      text?: string;
+      error?: { message?: string };
+    } | null;
+
+    if (!res.ok || !data?.text?.trim()) {
+      return {
+        ok: false,
+        unconfigured: false,
+        error:
+          data?.error?.message ||
+          `OpenAI Whisper responded with HTTP ${res.status}.`,
+      };
+    }
+
+    return { ok: true, provider: "openai", transcript: data.text.trim() };
+  } catch (error) {
+    return {
+      ok: false,
+      unconfigured: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Network error while transcribing audio.",
+    };
+  }
+}
+
+/**
+ * Dedicated Customer Support Assistant strictly isolated from user contacts,
+ * meeting notes, recordings, and workspace data (SUP.01–SUP.03).
+ */
+export async function generateSupportAssistantReply(input: {
+  message: string;
+  history: AiChatMessage[];
+}): Promise<AiAssistantResult> {
+  const systemPrompt = [
+    "You are Avtive Customer Support — a helpful, concise product and account support assistant for the Avtive web application.",
+    "STRICT ISOLATION RULE: You do NOT have access to any user's private contacts, connections, Smart Notes, recordings, lead forms, or workspace records. Never claim to view or edit a user's private account data.",
+    "Help users understand how to use Avtive V1 features:",
+    "- Digital Business Card & Profile (/profile, /settings, /dashboard/nfc): editing profile info, card themes, public field visibility & section ordering, QR codes, NFC writing, and View Card.",
+    "- Workspaces (/workspaces): up to 3 workspaces per account (Personal, Business/Company, Team/Department, Freelance), 5 predefined roles (Owner, Admin, Manager, Member, Viewer), invitations, ownership transfer, deactivation, and 30-day deletion recovery.",
+    "- Contacts & Lead Capture (/contacts, /leads/capture, /leads/follow-up, /leads/follow-up-email): workspace-scoped lead forms, automated follow-ups, tags, categories, and business card scanning.",
+    "- Smart Notes & AI Notetaker (/dashboard/notes, /dashboard/reminders): explicit participant consent before recording, private 90-day audio retention, AI commitment reminders, and Otter.ai transcript imports.",
+    "- Recommendations (/recommendations): asking business contacts for rated recommendations and reviewing/approving them before publishing.",
+    "- Identity Verification (/verification): submitting ID/selfie/address proof for platform review to earn the Verified Badge.",
+    "- Data Export (/exports): exporting Contacts, Connection History, Smart Notes, and Transcripts in CSV, PDF, or ZIP.",
+    "- Account & Security (/account, /settings/notifications): changing password, managing in-app & email notification preferences, deactivating or requesting account deletion.",
+    "- Escalation: For billing, account recovery, verification appeals, or urgent bugs, direct the user to Customer Care at support@avtive.app (Mon–Fri, 9:00 AM–6:00 PM UTC).",
+  ].join("\n");
+
+  const trimmedHistory = input.history.slice(-10);
+  const result = await callConfiguredAiText({
+    systemPrompt,
+    messages: [...trimmedHistory, { role: "user", content: input.message }],
+    jsonMode: false,
+    temperature: 0.3,
+  });
+
+  if (!result.ok) {
+    return result;
+  }
+
+  return {
+    ok: true,
+    provider: result.provider,
+    reply: result.text,
+  };
 }
 
 /**

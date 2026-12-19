@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { hasModulePermission } from "@/features/workspaces/permissions";
+import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { generateStructuredMeetingNotes } from "@/lib/providers/ai";
 import { createClient } from "@/lib/supabase/server";
@@ -39,6 +41,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "Please sign in to generate Smart Notes." },
       { status: 401 }
+    );
+  }
+
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (
+    wsCtx.workspaceId &&
+    !hasModulePermission({
+      role: wsCtx.role,
+      module: "smart_notes",
+      action: "create",
+      moduleOverrides: wsCtx.modulePermissions,
+    })
+  ) {
+    return NextResponse.json(
+      { error: "You do not have permission to generate Smart Notes in this workspace." },
+      { status: 403 }
     );
   }
 

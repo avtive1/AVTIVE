@@ -79,9 +79,8 @@ export function MyCardsWidget({
 
           <span className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-medium text-gray-700">
             <CheckCircle2
-              className={`size-3 ${
-                onboardingCompleted ? "text-[#1FC16B]" : "text-gray-400"
-              }`}
+              className={`size-3 ${onboardingCompleted ? "text-[#1FC16B]" : "text-gray-400"
+                }`}
             />
             <span>{onboardingCompleted ? "Active" : "Draft"}</span>
           </span>
@@ -118,11 +117,10 @@ export function MyCardsWidget({
               role="tab"
               aria-selected={active}
               onClick={() => setPeriod(key)}
-              className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
-                active
-                  ? "bg-white text-gray-900 shadow-2xs"
-                  : "text-gray-500 hover:text-gray-700"
-              }`}
+              className={`rounded-md py-1.5 text-xs font-medium transition-colors ${active
+                ? "bg-white text-gray-900 shadow-2xs"
+                : "text-gray-500 hover:text-gray-700"
+                }`}
             >
               {PERIOD_LABELS[key].tab}
             </button>
@@ -132,42 +130,7 @@ export function MyCardsWidget({
 
       <div className="mt-4 flex items-center justify-between gap-3 border-t border-gray-100 pt-3.5">
         <div className="flex items-center gap-3">
-          <svg
-            width="40"
-            height="40"
-            viewBox="0 0 40 40"
-            aria-hidden="true"
-            className="size-10 shrink-0 -rotate-90"
-          >
-            <circle
-              cx="20"
-              cy="20"
-              r="16"
-              fill="none"
-              stroke="#F3F4F6"
-              strokeWidth="4"
-            />
-            {count > 0 ? (
-              <circle
-                cx="20"
-                cy="20"
-                r="16"
-                fill="none"
-                stroke="#335CFF"
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeDasharray={100.53}
-                strokeDashoffset={
-                  100.53 *
-                  (1 -
-                    Math.min(
-                      1,
-                      count / (period === "daily" ? 5 : period === "weekly" ? 20 : 60)
-                    ))
-                }
-              />
-            ) : null}
-          </svg>
+          <div className="size-10 shrink-0 rounded-full border-4 border-gray-100" />
           <div>
             <p className="text-xs text-gray-500">Connection</p>
             <p className="text-base font-semibold text-gray-900">

@@ -13,14 +13,30 @@ export type MeetingNoteRecord = {
   updatedAt: string;
 };
 
+export type MeetingRecordingRecord = {
+  id: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  durationSeconds: number | null;
+  consentConfirmedAt: string;
+  status: string;
+  retentionExpiresAt: string;
+  transcript: string | null;
+  createdAt: string;
+};
+
 export type ReminderRecord = {
   id: string;
-  reminderType: "personal" | "pending_connection";
+  reminderType: "personal" | "pending_connection" | "ai_commitment";
   connectionId: string | null;
+  sourceNoteId?: string | null;
+  commitmentCategory?: string | null;
+  assignedToUserId?: string | null;
+  completedAt?: string | null;
   personName: string;
   title: string | null;
   remindAt: string;
-  status: "scheduled" | "sent" | "cancelled" | "failed";
+  status: "scheduled" | "sent" | "cancelled" | "failed" | "completed";
   errorMessage: string | null;
   createdAt: string;
 };
@@ -32,7 +48,24 @@ export type NotificationRecord = {
     | "connection_responded"
     | "personal_reminder"
     | "pending_connection_reminder"
-    | "follow_up_status";
+    | "follow_up_status"
+    | "workspace_invite"
+    | "workspace_member_joined"
+    | "workspace_role_changed"
+    | "workspace_member_removed"
+    | "workspace_ownership_transferred"
+    | "workspace_deactivated"
+    | "workspace_reactivated"
+    | "workspace_deletion_requested"
+    | "workspace_restored"
+    | "workspace_viewer_share_updated"
+    | "contact_info_updated"
+    | "ai_commitment_reminder"
+    | "recommendation_received"
+    | "recommendation_status"
+    | "verification_status"
+    | "account_status"
+    | "export_ready";
   title: string;
   body: string;
   connectionId: string | null;

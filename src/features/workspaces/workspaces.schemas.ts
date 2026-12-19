@@ -13,12 +13,16 @@ export function sanitizeWorkspaceSlug(raw: string): string {
     .slice(0, 52);
 }
 
-export function deriveUniqueWorkspaceSlug(name: string, suffixSeed: string): string {
+export function deriveUniqueWorkspaceSlug(
+  name: string,
+  suffixSeed: string
+): string {
   const base = sanitizeWorkspaceSlug(name) || "workspace";
-  const shortSuffix = suffixSeed
-    .replace(/[^a-z0-9]/gi, "")
-    .toLowerCase()
-    .slice(0, 6) || "ws01";
+  const shortSuffix =
+    suffixSeed
+      .replace(/[^a-z0-9]/gi, "")
+      .toLowerCase()
+      .slice(0, 6) || "ws01";
   const combined = `${base.slice(0, 44)}-${shortSuffix}`;
   return combined.length >= 3 ? combined : `ws-${shortSuffix}`;
 }
@@ -31,9 +35,40 @@ export function canManageWorkspaceMembers(role: WorkspaceRole): boolean {
   return role === "owner" || role === "admin";
 }
 
-export function canDeleteWorkspace(role: WorkspaceRole, isPersonal: boolean): boolean {
+export function canDeleteWorkspace(
+  role: WorkspaceRole,
+  isPersonal: boolean
+): boolean {
   return role === "owner" && !isPersonal;
 }
+
+const moduleActionEnum = z.enum([
+  "view",
+  "create",
+  "edit",
+  "delete",
+  "share",
+  "export",
+  "invite",
+  "remove",
+  "assign_roles",
+  "use_ai",
+]);
+
+const modulePermissionsSchema = z
+  .record(
+    z.enum([
+      "digital_cards",
+      "contacts",
+      "smart_notes",
+      "ai_assistant",
+      "workspace_members",
+      "follow_ups",
+      "workspace_settings",
+    ]),
+    z.array(moduleActionEnum).max(10)
+  )
+  .optional();
 
 export const createWorkspaceSchema = z.object({
   name: z
@@ -41,6 +76,10 @@ export const createWorkspaceSchema = z.object({
     .trim()
     .min(2, "Workspace name must be at least 2 characters.")
     .max(80, "Workspace name must be 80 characters or fewer."),
+  workspaceType: z
+    .enum(["business", "team", "freelance"])
+    .optional()
+    .default("business"),
   description: z
     .string()
     .trim()
@@ -57,7 +96,10 @@ export const createWorkspaceSchema = z.object({
     .string()
     .trim()
     .url("Workspace icon must be a valid image URL.")
-    .refine((v) => /^https?:\/\//i.test(v), "Workspace icon must use http or https.")
+    .refine(
+      (v) => /^https?:\/\//i.test(v),
+      "Workspace icon must use http or https."
+    )
     .optional()
     .nullable()
     .or(z.literal("")),
@@ -71,6 +113,9 @@ export const updateWorkspaceSchema = z.object({
     .trim()
     .min(2, "Workspace name must be at least 2 characters.")
     .max(80, "Workspace name must be 80 characters or fewer."),
+  workspaceType: z
+    .enum(["personal", "business", "team", "freelance"])
+    .optional(),
   description: z
     .string()
     .trim()
@@ -81,7 +126,10 @@ export const updateWorkspaceSchema = z.object({
     .string()
     .trim()
     .url("Workspace icon must be a valid image URL.")
-    .refine((v) => /^https?:\/\//i.test(v), "Workspace icon must use http or https.")
+    .refine(
+      (v) => /^https?:\/\//i.test(v),
+      "Workspace icon must use http or https."
+    )
     .optional()
     .nullable()
     .or(z.literal("")),
@@ -95,16 +143,52 @@ export const inviteMemberSchema = z.object({
     .toLowerCase()
     .email("Please enter a valid collaborator email address.")
     .max(254),
-  role: z.enum(["admin", "member"]),
+  role: z.enum(["admin", "manager", "member", "viewer"]),
+  departmentName: z.string().trim().max(80).optional().or(z.literal("")),
+  grantPriorDataAccess: z.boolean().optional().default(false),
+  modulePermissions: modulePermissionsSchema,
 });
 
 export const updateMemberRoleSchema = z.object({
   workspaceId: z.string().uuid("Invalid workspace identifier."),
   memberId: z.string().uuid("Invalid member identifier."),
-  role: z.enum(["admin", "member"]),
+  role: z.enum(["admin", "manager", "member", "viewer"]),
+  departmentName: z.string().trim().max(80).optional().nullable(),
+  modulePermissions: modulePermissionsSchema,
+});
+
+export const transferOwnershipSchema = z.object({
+  workspaceId: z.string().uuid("Invalid workspace identifier."),
+  targetAdminUserId: z.string().uuid("Select an existing Admin."),
+});
+
+export const workspaceLifecycleSchema = z.object({
+  workspaceId: z.string().uuid("Invalid workspace identifier."),
+  action: z.enum(["deactivate", "reactivate", "request_deletion", "restore"]),
+});
+
+export const viewerShareSchema = z.object({
+  workspaceId: z.string().uuid("Invalid workspace identifier."),
+  viewerUserId: z.string().uuid("Select a Viewer member."),
+  moduleKey: z.enum([
+    "digital_cards",
+    "contacts",
+    "smart_notes",
+    "ai_assistant",
+    "follow_ups",
+  ]),
+  recordId: z.string().uuid().optional().nullable(),
+  allowedActions: z
+    .array(z.enum(["view", "create", "edit", "delete", "share", "export", "use_ai"]))
+    .min(1, "Select at least one permission.")
+    .default(["view"]),
+  notifyOnRevoke: z.boolean().optional().default(true),
 });
 
 export type CreateWorkspaceInput = z.infer<typeof createWorkspaceSchema>;
 export type UpdateWorkspaceInput = z.infer<typeof updateWorkspaceSchema>;
 export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
 export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleSchema>;
+export type TransferOwnershipInput = z.infer<typeof transferOwnershipSchema>;
+export type WorkspaceLifecycleInput = z.infer<typeof workspaceLifecycleSchema>;
+export type ViewerShareInput = z.infer<typeof viewerShareSchema>;

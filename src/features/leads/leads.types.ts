@@ -23,6 +23,13 @@ export type LeadCaptureConfig = {
 
 export type FollowUpPlatform = "whatsapp" | "sms" | "linkedin";
 
+export type FollowUpAttachment = {
+  name: string;
+  path: string;
+  size: number;
+  mimeType?: string;
+};
+
 export type FollowUpConfig = {
   messageEnabled: boolean;
   messagePlatform: FollowUpPlatform;
@@ -38,7 +45,54 @@ export type FollowUpConfig = {
   emailBody: string;
   emailDelayMinutes: number;
   emailExtraFields: string[];
+  emailAttachments?: FollowUpAttachment[];
 };
+
+/**
+ * Returns Lead Capture field keys required to fulfill the workspace's active
+ * Follow-up channels (Section 11.2 channel-dependent capture requirements).
+ */
+export function getRequiredLeadFieldsForFollowUp(followUp: {
+  emailEnabled: boolean;
+  messageEnabled: boolean;
+  messagePlatform: FollowUpPlatform;
+}): { key: string; label: string; type: LeadCaptureFieldType; reason: string }[] {
+  const required: {
+    key: string;
+    label: string;
+    type: LeadCaptureFieldType;
+    reason: string;
+  }[] = [];
+
+  if (followUp.emailEnabled) {
+    required.push({
+      key: "email",
+      label: "Email Address",
+      type: "email",
+      reason: "Required for automated Follow-Up Email delivery.",
+    });
+  }
+
+  if (followUp.messageEnabled) {
+    if (followUp.messagePlatform === "whatsapp" || followUp.messagePlatform === "sms") {
+      required.push({
+        key: "phone",
+        label: "Phone Number",
+        type: "phone",
+        reason: `Required for ${followUp.messagePlatform === "whatsapp" ? "WhatsApp" : "SMS"} follow-up messaging.`,
+      });
+    } else if (followUp.messagePlatform === "linkedin") {
+      required.push({
+        key: "linkedin",
+        label: "LinkedIn Profile URL",
+        type: "url",
+        reason: "Required for LinkedIn follow-up messaging.",
+      });
+    }
+  }
+
+  return required;
+}
 
 export type ConnectionSource =
   | "nfc"

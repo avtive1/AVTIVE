@@ -23,6 +23,7 @@ import {
   type LinkedAccountDisplay,
   type LinkedPlatformId,
   type MeetingNoteRecord,
+  type MeetingRecordingRecord,
   type NotificationRecord,
   type ReminderRecord,
 } from "./integrations.types";
@@ -36,7 +37,14 @@ function isMissingTableError(error: { code?: string; message?: string } | null):
   );
 }
 
-function parseStructuredNotes(raw: unknown): StructuredMeetingNotes {
+function parseStructuredNotes(
+  raw: unknown,
+  extras?: {
+    aiPeople?: unknown;
+    aiOpportunities?: unknown;
+    aiFollowUpSuggestions?: unknown;
+  }
+): StructuredMeetingNotes {
   const obj =
     raw && typeof raw === "object" && !Array.isArray(raw)
       ? (raw as Record<string, unknown>)
@@ -45,12 +53,34 @@ function parseStructuredNotes(raw: unknown): StructuredMeetingNotes {
     Array.isArray(val)
       ? val.map((v) => (typeof v === "string" ? v.trim() : "")).filter(Boolean)
       : [];
+  const rawPeople = Array.isArray(extras?.aiPeople)
+    ? extras?.aiPeople
+    : Array.isArray(obj.people)
+      ? obj.people
+      : [];
+  const people = rawPeople
+    .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === "object"))
+    .map((p) => ({
+      name: typeof p.name === "string" ? p.name.trim() : "",
+      role: typeof p.role === "string" && p.role.trim() ? p.role.trim() : undefined,
+      contact:
+        typeof p.contact === "string" && p.contact.trim()
+          ? p.contact.trim()
+          : undefined,
+    }))
+    .filter((p) => p.name);
+
   return {
     summary: typeof obj.summary === "string" ? obj.summary : "",
     keyPoints: list(obj.keyPoints),
     actionItems: list(obj.actionItems),
     decisions: list(obj.decisions),
     followUpQuestions: list(obj.followUpQuestions),
+    people,
+    opportunities: list(extras?.aiOpportunities ?? obj.opportunities),
+    followUpSuggestions: list(
+      extras?.aiFollowUpSuggestions ?? obj.followUpSuggestions
+    ),
   };
 }
 
@@ -88,6 +118,7 @@ export async function getUserNotifications(
 export async function getSmartNotesBundle(): Promise<{
   profile: UserProfileBundle;
   notes: MeetingNoteRecord[];
+  recordings: MeetingRecordingRecord[];
   connections: ConnectionRecord[];
   aiStatus: AiProviderStatus;
   otterStatus: OtterProviderStatus;
@@ -103,7 +134,7 @@ export async function getSmartNotesBundle(): Promise<{
   const baseNotesQuery = supabase
     .from("meeting_notes")
     .select(
-      "id, connection_id, title, meeting_date, raw_input, structured_notes, provider_used, created_at, updated_at"
+      "id, connection_id, title, meeting_date, raw_input, structured_notes, ai_people, ai_opportunities, ai_follow_up_suggestions, provider_used, created_at, updated_at"
     );
 
   const notesPromise = (
@@ -114,19 +145,48 @@ export async function getSmartNotesBundle(): Promise<{
     .order("meeting_date", { ascending: false })
     .limit(50);
 
-  const [notesRes, connectionsBundle, notifications] = await Promise.all([
+  const baseRecsQuery = supabase
+    .from("meeting_recordings")
+    .select(
+      "id, mime_type, file_size_bytes, duration_seconds, consent_confirmed_at, status, retention_expires_at, transcript, created_at"
+    );
+
+  const recsPromise = (
+    scopedWorkspaceId
+      ? baseRecsQuery.eq("workspace_id", scopedWorkspaceId)
+      : baseRecsQuery.eq("user_id", profile.userId).is("workspace_id", null)
+  )
+    .order("created_at", { ascending: false })
+    .limit(20);
+
+  const [notesRes, recsRes, connectionsBundle, notifications] = await Promise.all([
     notesPromise,
+    recsPromise,
     getUserConnectionsAndMetrics(profile.userId, scopedWorkspaceId),
     getUserNotifications(profile.userId),
   ]);
 
-  let notesData = notesRes.data;
+  let notesData: Array<{
+    id: string;
+    connection_id: string | null;
+    title: string;
+    meeting_date: string;
+    raw_input: string;
+    structured_notes: unknown;
+    ai_people?: unknown;
+    ai_opportunities?: unknown;
+    ai_follow_up_suggestions?: unknown;
+    provider_used: string | null;
+    created_at: string;
+    updated_at: string;
+  }> | null = notesRes.data;
   let notesError = notesRes.error;
 
   if (
     notesError &&
     (notesError.code === "42703" ||
-      notesError.message?.includes("workspace_id"))
+      notesError.message?.includes("workspace_id") ||
+      notesError.message?.includes("ai_people"))
   ) {
     if (scopedWorkspaceId) {
       notesData = [];
@@ -158,15 +218,35 @@ export async function getSmartNotesBundle(): Promise<{
     title: row.title,
     meetingDate: row.meeting_date,
     rawInput: row.raw_input,
-    structuredNotes: parseStructuredNotes(row.structured_notes),
+    structuredNotes: parseStructuredNotes(row.structured_notes, {
+      aiPeople: row.ai_people,
+      aiOpportunities: row.ai_opportunities,
+      aiFollowUpSuggestions: row.ai_follow_up_suggestions,
+    }),
     providerUsed: row.provider_used,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }));
 
+  const recordings: MeetingRecordingRecord[] =
+    !recsRes.error && recsRes.data
+      ? recsRes.data.map((row) => ({
+          id: row.id,
+          mimeType: row.mime_type,
+          fileSizeBytes: row.file_size_bytes,
+          durationSeconds: row.duration_seconds,
+          consentConfirmedAt: row.consent_confirmed_at,
+          status: row.status,
+          retentionExpiresAt: row.retention_expires_at,
+          transcript: row.transcript,
+          createdAt: row.created_at,
+        }))
+      : [];
+
   return {
     profile,
     notes,
+    recordings,
     connections: connectionsBundle.connections,
     aiStatus: getAiProviderStatus(),
     otterStatus: getOtterProviderStatus(),
@@ -194,7 +274,7 @@ export async function getAutoReminderBundle(): Promise<{
   const baseRemindersQuery = supabase
     .from("reminders")
     .select(
-      "id, reminder_type, connection_id, person_name, title, remind_at, status, error_message, created_at"
+      "id, reminder_type, connection_id, source_note_id, commitment_category, assigned_to_user_id, completed_at, person_name, title, remind_at, status, error_message, created_at"
     );
 
   const remindersPromise = (
@@ -219,13 +299,28 @@ export async function getAutoReminderBundle(): Promise<{
       getUserNotifications(profile.userId),
     ]);
 
-  let remindersData = remindersRes.data;
+  let remindersData: Array<{
+    id: string;
+    reminder_type: string;
+    connection_id: string | null;
+    source_note_id?: string | null;
+    commitment_category?: string | null;
+    assigned_to_user_id?: string | null;
+    completed_at?: string | null;
+    person_name: string;
+    title: string | null;
+    remind_at: string;
+    status: string;
+    error_message: string | null;
+    created_at: string;
+  }> | null = remindersRes.data;
   let remindersError = remindersRes.error;
 
   if (
     remindersError &&
     (remindersError.code === "42703" ||
-      remindersError.message?.includes("workspace_id"))
+      remindersError.message?.includes("workspace_id") ||
+      remindersError.message?.includes("source_note_id"))
   ) {
     if (scopedWorkspaceId) {
       remindersData = [];
@@ -248,6 +343,10 @@ export async function getAutoReminderBundle(): Promise<{
     id: row.id,
     reminderType: row.reminder_type as ReminderRecord["reminderType"],
     connectionId: row.connection_id,
+    sourceNoteId: row.source_note_id ?? null,
+    commitmentCategory: row.commitment_category ?? null,
+    assignedToUserId: row.assigned_to_user_id ?? null,
+    completedAt: row.completed_at ?? null,
     personName: row.person_name,
     title: row.title,
     remindAt: row.remind_at,
