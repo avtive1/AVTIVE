@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { getActiveAccountSuspension } from "@/features/auth/auth.queries";
 import {
   extractAvtiveSlug,
   normalizeEmail,
@@ -60,6 +61,10 @@ export async function POST(request: NextRequest) {
       { error: "Please sign in to search for registered Avtive profiles." },
       { status: 401 }
     );
+  }
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return NextResponse.json({ error: "Account suspended." }, { status: 403 });
   }
 
   let body: unknown;

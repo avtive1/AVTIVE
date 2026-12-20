@@ -2,7 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getPlatformAdminRecord } from "@/features/auth/auth.queries";
+import {
+  getActiveAccountSuspension,
+  getPlatformAdminRecord,
+  type PlatformAdminRole,
+} from "@/features/auth/auth.queries";
 import { dispatchUserNotification } from "@/features/notifications/notifications.server";
 import { isServerSupabaseAdminConfigured } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -11,9 +15,12 @@ import type { Json } from "@/types/database.types";
 
 type AdminActionResult = { ok: boolean; message: string };
 
-async function assertCallerIsPlatformAdmin(): Promise<{
+async function assertCallerIsPlatformAdmin(
+  allowedRoles: PlatformAdminRole[] = ["super_admin", "moderator", "verifier"]
+): Promise<{
   ok: true;
   adminUserId: string;
+  adminRole: PlatformAdminRole;
 } | {
   ok: false;
   message: string;
@@ -28,14 +35,24 @@ async function assertCallerIsPlatformAdmin(): Promise<{
   if (!user) {
     return { ok: false, message: "Please sign in first." };
   }
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return { ok: false, message: "Account is suspended." };
+  }
   const record = await getPlatformAdminRecord(user.id);
-  if (!record) {
+  if (!record.isAdmin || !record.adminRole) {
     return {
       ok: false,
       message: "Forbidden: Platform Administrator privileges are required.",
     };
   }
-  return { ok: true, adminUserId: user.id };
+  if (!allowedRoles.includes(record.adminRole)) {
+    return {
+      ok: false,
+      message: `Forbidden: This action requires one of these admin roles: ${allowedRoles.join(", ")}.`,
+    };
+  }
+  return { ok: true, adminUserId: user.id, adminRole: record.adminRole };
 }
 
 /**
@@ -46,7 +63,7 @@ export async function setAccountSuspensionAction(input: {
   suspend: boolean;
   reason?: string;
 }): Promise<AdminActionResult> {
-  const auth = await assertCallerIsPlatformAdmin();
+  const auth = await assertCallerIsPlatformAdmin(["super_admin", "moderator"]);
   if (!auth.ok) return auth;
 
   if (!z.string().uuid().safeParse(input.targetUserId).success) {
@@ -125,7 +142,7 @@ export async function reviewIdentityVerificationAction(input: {
   decision: "approved" | "rejected" | "resubmission_required";
   reviewerNotes?: string;
 }): Promise<AdminActionResult> {
-  const auth = await assertCallerIsPlatformAdmin();
+  const auth = await assertCallerIsPlatformAdmin(["super_admin", "verifier"]);
   if (!auth.ok) return auth;
 
   if (!z.string().uuid().safeParse(input.verificationId).success) {
@@ -208,7 +225,7 @@ export async function moderateProfileReportAction(input: {
   moderationAction?: "none" | "hide_public_card" | "suspend_account";
   moderatorNotes?: string;
 }): Promise<AdminActionResult> {
-  const auth = await assertCallerIsPlatformAdmin();
+  const auth = await assertCallerIsPlatformAdmin(["super_admin", "moderator"]);
   if (!auth.ok) return auth;
 
   if (!z.string().uuid().safeParse(input.reportId).success) {

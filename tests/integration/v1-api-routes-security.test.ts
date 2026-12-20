@@ -44,6 +44,7 @@ vi.mock("@/features/workspaces/workspaces.queries", () => ({
 vi.mock("@/features/auth/auth.queries", () => ({
   getPlatformAdminRecord: (...args: unknown[]) =>
     mockGetPlatformAdminRecord(...args),
+  getActiveAccountSuspension: async () => ({ suspended: false, reason: null }),
 }));
 
 vi.mock("@/lib/providers/ai", () => ({
@@ -160,7 +161,10 @@ describe("AVTIVE V1 — API Route Authorization, Consent & Isolation Checks", ()
 
   it("blocks non-admin authenticated users from accessing private verification evidence (403)", async () => {
     mockGetUser.mockResolvedValue({ data: { user: { id: "u-regular" } } });
-    mockGetPlatformAdminRecord.mockResolvedValue(null);
+    mockGetPlatformAdminRecord.mockResolvedValue({
+      isAdmin: false,
+      adminRole: null,
+    });
 
     const req = new NextRequest(
       "http://localhost/api/admin/verification-doc?id=11111111-1111-4111-8111-111111111111&slot=document_front"

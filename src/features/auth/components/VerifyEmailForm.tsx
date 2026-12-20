@@ -1,15 +1,42 @@
 "use client";
 
-import { useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ClipboardEvent,
+  type KeyboardEvent,
+} from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { resendVerificationOtp, verifyEmailOtp } from "../auth.actions";
 import { AuthSplitLayout } from "./AuthSplitLayout";
 
 const CODE_LENGTH = 6;
+const RESEND_COOLDOWN_SECONDS = 60;
+const PENDING_EMAIL_STORAGE_KEY = "avtive_pending_verify_email";
+
+function subscribeNoop() {
+  return () => {};
+}
+
+function readStoredPendingEmail(): string {
+  try {
+    return window.sessionStorage.getItem(PENDING_EMAIL_STORAGE_KEY)?.trim().toLowerCase() ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function getServerStoredEmail(): string {
+  return "";
+}
 
 /**
  * Email verification code screen matching Avtive.pdf Pages 45 and 55.
@@ -18,14 +45,39 @@ const CODE_LENGTH = 6;
 export function VerifyEmailForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const email = searchParams.get("email")?.trim() ?? "";
+  const queryEmail = searchParams.get("email")?.trim().toLowerCase() ?? "";
+  const storedEmail = useSyncExternalStore(
+    subscribeNoop,
+    readStoredPendingEmail,
+    getServerStoredEmail
+  );
 
+  const [manualEmail, setManualEmail] = useState<string | null>(null);
+  const email = manualEmail !== null ? manualEmail : queryEmail || storedEmail;
   const [code, setCode] = useState<string[]>(Array(CODE_LENGTH).fill(""));
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+
+  useEffect(() => {
+    if (!queryEmail) return;
+    try {
+      window.sessionStorage.setItem(PENDING_EMAIL_STORAGE_KEY, queryEmail);
+    } catch {
+      // Ignore sessionStorage restrictions in private browsing.
+    }
+  }, [queryEmail]);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldownSeconds((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownSeconds]);
 
   const supabaseConfigured = isPublicSupabaseConfigured();
   const hasError = Boolean(errorMessage);
@@ -85,19 +137,28 @@ export function VerifyEmailForm() {
     setErrorMessage("");
     setSuccessMessage("");
 
-    if (!email) {
-      setErrorMessage("Email address is missing. Please register first.");
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) {
+      setErrorMessage("Please enter the email address you registered with.");
       return;
     }
 
     setLoading(true);
     try {
-      const result = await verifyEmailOtp({ email, token: code.join("") });
+      const result = await verifyEmailOtp({
+        email: normalizedEmail,
+        token: code.join(""),
+      });
       if (!result.ok) {
         setErrorMessage(result.formError);
         return;
       }
 
+      try {
+        window.sessionStorage.removeItem(PENDING_EMAIL_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors.
+      }
       setSuccessMessage(result.message ?? "Email verified successfully.");
       router.push(result.redirectTo);
       router.refresh();
@@ -109,19 +170,27 @@ export function VerifyEmailForm() {
   const handleResend = async () => {
     setErrorMessage("");
     setSuccessMessage("");
-    setResending(true);
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) {
+      setErrorMessage("Please enter your registered email address first.");
+      return;
+    }
+    if (cooldownSeconds > 0) return;
 
+    setResending(true);
     try {
-      const result = await resendVerificationOtp(email);
+      const result = await resendVerificationOtp(normalizedEmail);
       if (!result.ok) {
         setErrorMessage(result.formError);
         return;
       }
 
       setCode(Array(CODE_LENGTH).fill(""));
+      setCooldownSeconds(RESEND_COOLDOWN_SECONDS);
       inputRefs.current[0]?.focus();
       setSuccessMessage(
-        result.message ?? "A new verification code has been sent to your email."
+        result.message ??
+          "Verification code requested. If this email can receive messages, check your inbox and spam folder."
       );
     } finally {
       setResending(false);
@@ -158,14 +227,35 @@ export function VerifyEmailForm() {
           <p className="text-sm text-gray-500">
             {email ? (
               <>
-                We&apos;ve sent a code to{" "}
-                <span className="font-medium text-gray-900">{email}</span>
+                A 6-digit verification code has been requested for{" "}
+                <span className="font-medium break-all text-gray-900">{email}</span>.
+                Check your inbox and spam folder, and confirm the email spelling.
               </>
             ) : (
-              "Enter the 6-digit verification code sent to your email address."
+              "Enter the email address you registered with and your 6-digit verification code."
             )}
           </p>
         </div>
+
+        {!queryEmail ? (
+          <div className="flex w-full flex-col gap-1.5">
+            <Label htmlFor="verifyEmailInput" className="text-xs font-medium text-gray-700">
+              Registered Email Address
+            </Label>
+            <Input
+              id="verifyEmailInput"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => {
+                setManualEmail(e.target.value);
+                setErrorMessage("");
+              }}
+              placeholder="you@example.com"
+              className="h-10 rounded-lg border-gray-200 bg-white text-sm"
+            />
+          </div>
+        ) : null}
 
         <div className="h-px w-full bg-gray-100" />
 
@@ -226,16 +316,29 @@ export function VerifyEmailForm() {
           {loading ? "Verifying..." : "Submit Code"}
         </Button>
 
-        <div className="text-center text-xs text-gray-500 sm:text-sm">
+        <div className="space-y-2 text-center text-xs text-gray-500 sm:text-sm">
           <p>Experiencing issues receiving the code?</p>
           <button
             type="button"
             onClick={handleResend}
-            disabled={loading || resending}
+            disabled={loading || resending || cooldownSeconds > 0}
             className="mt-1 font-medium text-gray-900 underline underline-offset-4 hover:text-[#335CFF] disabled:opacity-50"
           >
-            {resending ? "Sending..." : "Resend code"}
+            {resending
+              ? "Requesting..."
+              : cooldownSeconds > 0
+                ? `Resend code (${cooldownSeconds}s)`
+                : "Resend code"}
           </button>
+          <p className="text-xs text-gray-500">
+            Mistyped your email?{" "}
+            <Link
+              href="/register"
+              className="font-medium text-[#335CFF] underline underline-offset-4 hover:text-[#294EE0]"
+            >
+              Register with a different address
+            </Link>
+          </p>
         </div>
       </div>
     </AuthSplitLayout>

@@ -37,6 +37,7 @@ describe("Auth schemas and validation", () => {
   it("evaluates password strength checks accurately", () => {
     expect(evaluatePasswordStrength("")).toEqual({
       hasUppercase: false,
+      hasLowercase: false,
       hasNumber: false,
       hasMinLength: false,
       score: 0,
@@ -45,17 +46,29 @@ describe("Auth schemas and validation", () => {
 
     expect(evaluatePasswordStrength("abcdefg")).toEqual({
       hasUppercase: false,
+      hasLowercase: true,
       hasNumber: false,
       hasMinLength: false,
-      score: 0,
+      score: 1,
+      isStrong: false,
+    });
+
+    // Uppercase + digits without lowercase must fail (matches Supabase lower_upper_letters_digits)
+    expect(evaluatePasswordStrength("PASSWORD123")).toEqual({
+      hasUppercase: true,
+      hasLowercase: false,
+      hasNumber: true,
+      hasMinLength: true,
+      score: 3,
       isStrong: false,
     });
 
     expect(evaluatePasswordStrength("Abcdefg1")).toEqual({
       hasUppercase: true,
+      hasLowercase: true,
       hasNumber: true,
       hasMinLength: true,
-      score: 3,
+      score: 4,
       isStrong: true,
     });
   });

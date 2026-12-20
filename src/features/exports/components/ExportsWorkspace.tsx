@@ -64,6 +64,22 @@ export function ExportsWorkspace({
     downloadUrl?: string | null;
   } | null>(null);
 
+  const [syncedExportsState, setSyncedExportsState] = useState({
+    wsId: profile.activeWorkspace.id,
+    initialExports,
+  });
+  if (
+    syncedExportsState.wsId !== profile.activeWorkspace.id ||
+    syncedExportsState.initialExports !== initialExports
+  ) {
+    setSyncedExportsState({
+      wsId: profile.activeWorkspace.id,
+      initialExports,
+    });
+    setExportsList(initialExports);
+    setFeedback(null);
+  }
+
   const toggleModule = (id: string) => {
     setSelectedModules((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]

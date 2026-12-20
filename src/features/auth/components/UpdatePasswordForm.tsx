@@ -127,6 +127,8 @@ export function UpdatePasswordForm() {
               <Input
                 id="newPassword"
                 type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                aria-invalid={Boolean(fieldErrors.password)}
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
@@ -144,8 +146,14 @@ export function UpdatePasswordForm() {
                 {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
               </button>
             </div>
+            <p className="text-[11px] text-gray-500">
+              Must contain at least 8 characters, 1 uppercase letter, 1 lowercase
+              letter, and 1 number.
+            </p>
             {fieldErrors.password ? (
-              <p className="text-xs font-medium text-red-500">{fieldErrors.password}</p>
+              <p role="alert" className="text-xs font-medium text-red-500">
+                {fieldErrors.password}
+              </p>
             ) : null}
           </div>
 
@@ -158,6 +166,8 @@ export function UpdatePasswordForm() {
               <Input
                 id="confirmNewPassword"
                 type={showConfirm ? "text" : "password"}
+                autoComplete="new-password"
+                aria-invalid={Boolean(fieldErrors.confirmPassword)}
                 value={confirmPassword}
                 onChange={(e) => {
                   setConfirmPassword(e.target.value);
@@ -176,7 +186,7 @@ export function UpdatePasswordForm() {
               </button>
             </div>
             {fieldErrors.confirmPassword ? (
-              <p className="text-xs font-medium text-red-500">
+              <p role="alert" className="text-xs font-medium text-red-500">
                 {fieldErrors.confirmPassword}
               </p>
             ) : null}

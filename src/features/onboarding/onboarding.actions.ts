@@ -244,7 +244,31 @@ export async function saveReviewedOnboardingDetails(
       user.email?.split("@")[0] ||
       "Avtive User";
     const now = new Date().toISOString();
-    const shouldAssignInitialSlug = !meta.onboarding_completed;
+    let hasCustomSlug = false;
+    try {
+      const profilesTable = supabase.from("profiles") as unknown as {
+        select?: (cols: string) => {
+          eq: (col: string, val: string) => {
+            maybeSingle: () => Promise<{
+              data?: { username_slug?: string | null } | null;
+            }>;
+          };
+        };
+      };
+      if (typeof profilesTable.select === "function") {
+        const { data: existingProfileSlug } = await profilesTable
+          .select("username_slug")
+          .eq("id", user.id)
+          .maybeSingle();
+        hasCustomSlug = Boolean(
+          typeof existingProfileSlug?.username_slug === "string" &&
+            existingProfileSlug.username_slug.trim()
+        );
+      }
+    } catch {
+      hasCustomSlug = false;
+    }
+    const shouldAssignInitialSlug = !meta.onboarding_completed && !hasCustomSlug;
     const initialSlug = shouldAssignInitialSlug
       ? deriveInitialPublicSlug(resolvedFullName, user.id)
       : undefined;

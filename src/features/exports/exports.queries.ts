@@ -1,6 +1,7 @@
 import { getFullUserProfile } from "@/features/profile/profile.queries";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import { hasModulePermission } from "@/features/workspaces/permissions";
+import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -26,6 +27,10 @@ export async function getExportsBundle(): Promise<{
   const profile = await getFullUserProfile();
   const ws = profile.activeWorkspace;
   const scopedWorkspaceId = ws.isPersonal ? null : ws.id;
+  const wsCtx =
+    ws.role === "viewer" && scopedWorkspaceId
+      ? await resolveActiveWorkspaceContext(profile.userId)
+      : null;
 
   const canExportContacts = hasModulePermission({
     role: ws.role,
@@ -33,6 +38,7 @@ export async function getExportsBundle(): Promise<{
     module: "contacts",
     action: "export",
     moduleOverrides: ws.modulePermissions,
+    viewerShares: wsCtx?.viewerShares,
   });
   const canExportNotes = hasModulePermission({
     role: ws.role,
@@ -40,6 +46,7 @@ export async function getExportsBundle(): Promise<{
     module: "smart_notes",
     action: "view",
     moduleOverrides: ws.modulePermissions,
+    viewerShares: wsCtx?.viewerShares,
   });
 
   if (!isPublicSupabaseConfigured()) {

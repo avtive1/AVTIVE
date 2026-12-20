@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getActiveAccountSuspension } from "@/features/auth/auth.queries";
 import { scanBusinessCardImageBuffer } from "@/features/dashboard/card-scanner";
+import { hasModulePermission } from "@/features/workspaces/permissions";
+import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -65,6 +68,26 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "Please sign in to scan business cards." },
       { status: 401 }
+    );
+  }
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return NextResponse.json({ error: "Account suspended." }, { status: 403 });
+  }
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (
+    wsCtx.workspaceId &&
+    !hasModulePermission({
+      role: wsCtx.role,
+      module: "contacts",
+      action: "create",
+      moduleOverrides: wsCtx.modulePermissions,
+      viewerShares: wsCtx.viewerShares,
+    })
+  ) {
+    return NextResponse.json(
+      { error: "You do not have permission to scan cards into this workspace." },
+      { status: 403 }
     );
   }
 

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { getActiveAccountSuspension } from "@/features/auth/auth.queries";
 import { resolveCommitmentAssignment } from "@/features/reminders/commitment-assignment";
 import { hasModulePermission } from "@/features/workspaces/permissions";
 import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
@@ -100,6 +101,27 @@ export async function saveScannedConnectionAction(
   if (!user) {
     return { ok: false, message: "Your session has expired. Please sign in again." };
   }
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return { ok: false, message: "Your account is currently suspended." };
+  }
+
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (
+    wsCtx.workspaceId &&
+    !hasModulePermission({
+      role: wsCtx.role,
+      module: "contacts",
+      action: "create",
+      moduleOverrides: wsCtx.modulePermissions,
+      viewerShares: wsCtx.viewerShares,
+    })
+  ) {
+    return {
+      ok: false,
+      message: "You do not have permission to save scanned contacts in this workspace.",
+    };
+  }
 
   const data = parsed.data;
   const normalizedEmail = normalizeEmail(data.email);
@@ -115,13 +137,15 @@ export async function saveScannedConnectionAction(
     company: data.company || null,
   });
 
-  // Check for existing duplicate scan first
-  const { data: existing, error: lookupError } = await supabase
+  // Check for existing duplicate scan within the active workspace scope first
+  const lookupBase = supabase
     .from("connections")
     .select("id, contact_name")
     .eq("user_id", user.id)
-    .eq("dedupe_key", dedupeKey)
-    .maybeSingle();
+    .eq("dedupe_key", dedupeKey);
+  const { data: existing, error: lookupError } = wsCtx.workspaceId
+    ? await lookupBase.eq("workspace_id", wsCtx.workspaceId).maybeSingle()
+    : await lookupBase.is("workspace_id", null).maybeSingle();
 
   if (lookupError) {
     return {
@@ -139,7 +163,6 @@ export async function saveScannedConnectionAction(
     };
   }
 
-  const wsCtx = await resolveActiveWorkspaceContext(user.id);
   const insertPayload = {
     user_id: user.id,
     ...(wsCtx.workspaceId ? { workspace_id: wsCtx.workspaceId } : {}),
@@ -330,8 +353,7 @@ export async function saveMeetingNoteAction(
         ai_follow_up_suggestions: (d.structuredNotes.followUpSuggestions ?? []) as unknown as Json,
         provider_used: d.providerUsed ?? "manual",
       })
-      .eq("id", d.id)
-      .eq("user_id", user.id);
+      .eq("id", d.id);
 
     if (error) {
       return { ok: false, message: missingTableNotice(error) ?? error.message };
@@ -409,8 +431,7 @@ export async function deleteMeetingNoteAction(
   const { error } = await supabase
     .from("meeting_notes")
     .delete()
-    .eq("id", noteId)
-    .eq("user_id", user.id);
+    .eq("id", noteId);
 
   if (error) {
     return { ok: false, message: missingTableNotice(error) ?? error.message };
@@ -490,6 +511,7 @@ export async function createPersonalReminderAction(
 
   const { error: jobError } = await supabase.from("scheduled_jobs").insert({
     user_id: user.id,
+    workspace_id: wsCtx.workspaceId,
     job_type: "personal_reminder",
     reminder_id: reminder.id,
     idempotency_key: `personal-rem:${reminder.id}`,
@@ -545,7 +567,7 @@ export async function cancelReminderAction(
     .from("reminders")
     .update({ status: "cancelled" })
     .eq("id", reminderId)
-    .eq("user_id", user.id);
+    .or(`user_id.eq.${user.id},assigned_to_user_id.eq.${user.id}`);
 
   if (error) {
     return { ok: false, message: missingTableNotice(error) ?? error.message };
@@ -555,7 +577,6 @@ export async function cancelReminderAction(
     .from("scheduled_jobs")
     .update({ status: "cancelled", processed_at: new Date().toISOString() })
     .eq("reminder_id", reminderId)
-    .eq("user_id", user.id)
     .eq("status", "pending");
 
   revalidatePath("/dashboard/reminders");
@@ -610,6 +631,19 @@ export async function completeReminderAction(
   return { ok: true, message: "Reminder marked as completed." };
 }
 
+const DB_COMMITMENT_CATEGORY_MAP = {
+  send_file: "send_document",
+  send_document: "send_document",
+  send_portfolio: "send_portfolio",
+  share_proposal: "share_proposal",
+  make_introduction: "contact_connection",
+  contact_connection: "contact_connection",
+  schedule_follow_up: "schedule_next_conversation",
+  schedule_next_conversation: "schedule_next_conversation",
+  general: "follow_up",
+  follow_up: "follow_up",
+} as const;
+
 const confirmCommitmentsSchema = z.object({
   meetingNoteId: z.string().uuid().optional().nullable(),
   connectionId: z.string().uuid().optional().nullable(),
@@ -621,12 +655,17 @@ const confirmCommitmentsSchema = z.object({
         category: z
           .enum([
             "send_file",
+            "send_document",
+            "send_portfolio",
             "schedule_follow_up",
+            "schedule_next_conversation",
             "make_introduction",
+            "contact_connection",
             "share_proposal",
             "general",
+            "follow_up",
           ])
-          .default("general"),
+          .default("follow_up"),
         responsibleParty: z.enum(["self", "counterparty", "unassigned"]),
         responsibleLabel: z.string().trim().max(120).optional(),
         dueAt: z.string().trim().min(1),
@@ -691,6 +730,7 @@ export async function confirmAiCommitmentsAction(
   let trackedOnly = 0;
 
   for (const item of d.commitments) {
+    const dbCategory = DB_COMMITMENT_CATEGORY_MAP[item.category];
     const parsedDue = Date.parse(item.dueAt);
     const dueIso = Number.isNaN(parsedDue)
       ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
@@ -715,7 +755,7 @@ export async function confirmAiCommitmentsAction(
           source_note_id: d.meetingNoteId ?? null,
           contact_id: linkedContactId,
           assigned_to_user_id: assignment.assignedToUserId,
-          commitment_category: item.category,
+          commitment_category: dbCategory,
           person_name: d.personName,
           title: item.description.slice(0, 160),
           remind_at: dueIso,
@@ -734,8 +774,10 @@ export async function confirmAiCommitmentsAction(
       if (rem) {
         reminderId = rem.id;
         remindersCreated += 1;
-        await supabase.from("scheduled_jobs").insert({
-          user_id: assignment.assignedToUserId,
+        // Keep `scheduled_jobs.user_id = user.id` to satisfy RLS (`scheduled_jobs_insert_own`)
+        // while recording `assigned_to_user_id` in payload for verified cron notification dispatch.
+        const { error: jobErr } = await supabase.from("scheduled_jobs").insert({
+          user_id: user.id,
           workspace_id: wsCtx.workspaceId,
           job_type: "commitment_reminder",
           connection_id: d.connectionId ?? null,
@@ -746,10 +788,18 @@ export async function confirmAiCommitmentsAction(
           payload: {
             person_name: d.personName,
             title: item.description.slice(0, 160),
-            commitment_category: item.category,
+            commitment_category: dbCategory,
+            assigned_to_user_id: assignment.assignedToUserId,
             reminder_id: rem.id,
           },
         });
+        if (jobErr) {
+          await supabase.from("reminders").delete().eq("id", rem.id);
+          return {
+            ok: false,
+            message: missingTableNotice(jobErr) ?? jobErr.message,
+          };
+        }
       }
     } else {
       trackedOnly += 1;
@@ -762,16 +812,23 @@ export async function confirmAiCommitmentsAction(
       connection_id: d.connectionId ?? null,
       contact_id: linkedContactId,
       description: item.description,
-      category: item.category,
+      category: dbCategory,
       responsible_party: item.responsibleParty,
       responsible_label: item.responsibleLabel || null,
       assigned_to_user_id: assignment.assignedToUserId,
       due_at: dueIso,
-      status: "open",
+      status: "confirmed",
       reminder_id: reminderId,
     });
 
     if (actionErr) {
+      if (reminderId) {
+        await supabase
+          .from("scheduled_jobs")
+          .delete()
+          .eq("reminder_id", reminderId);
+        await supabase.from("reminders").delete().eq("id", reminderId);
+      }
       return {
         ok: false,
         message: missingTableNotice(actionErr) ?? actionErr.message,

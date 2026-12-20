@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getActiveAccountSuspension } from "@/features/auth/auth.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -12,6 +13,41 @@ const ALLOWED_MIMES = new Set([
   "image/webp",
   "application/pdf",
 ]);
+
+function detectAllowedDocumentMime(buffer: Buffer): string | null {
+  if (buffer.length < 4) return null;
+  // PDF: %PDF
+  if (
+    buffer[0] === 0x25 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x44 &&
+    buffer[3] === 0x46
+  ) {
+    return "application/pdf";
+  }
+  // PNG: 89 50 4E 47
+  if (
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47
+  ) {
+    return "image/png";
+  }
+  // JPEG: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return "image/jpeg";
+  }
+  // WEBP: RIFF....WEBP
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buffer.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  return null;
+}
 
 function sanitizeName(name: string): string {
   const cleaned = name
@@ -41,6 +77,10 @@ export async function POST(request: NextRequest) {
   } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+  }
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return NextResponse.json({ error: "Account suspended." }, { status: 403 });
   }
 
   let formData: FormData;
@@ -81,11 +121,21 @@ export async function POST(request: NextRequest) {
 
   const storagePath = `${user.id}/${safeSlot}-${Date.now()}-${sanitizeName(file.name)}`;
   const buffer = Buffer.from(await file.arrayBuffer());
+  const detectedMime = detectAllowedDocumentMime(buffer);
+  if (!detectedMime) {
+    return NextResponse.json(
+      {
+        error:
+          "File content does not match a valid JPG, PNG, WEBP, or PDF document.",
+      },
+      { status: 400 }
+    );
+  }
 
   const { error } = await supabase.storage
     .from("identity-documents")
     .upload(storagePath, buffer, {
-      contentType: mime,
+      contentType: detectedMime,
       upsert: false,
     });
 

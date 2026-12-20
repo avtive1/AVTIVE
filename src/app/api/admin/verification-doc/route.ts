@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getPlatformAdminRecord } from "@/features/auth/auth.queries";
+import {
+  getActiveAccountSuspension,
+  getPlatformAdminRecord,
+} from "@/features/auth/auth.queries";
 import { isServerSupabaseAdminConfigured } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -29,8 +32,18 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return NextResponse.json({ error: "Account suspended" }, { status: 403 });
+  }
+
   const adminRecord = await getPlatformAdminRecord(user.id);
-  if (!adminRecord) {
+  if (
+    !adminRecord.isAdmin ||
+    !adminRecord.adminRole ||
+    (adminRecord.adminRole !== "super_admin" &&
+      adminRecord.adminRole !== "verifier")
+  ) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

@@ -104,6 +104,8 @@ export async function saveGeneralSettingsAction(
 
   const now = new Date().toISOString();
   const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  let publicSlugToRevalidate: string | null = null;
+
   if (wsCtx.workspaceId) {
     if (!canEditWorkspace(wsCtx.role)) {
       return {
@@ -112,37 +114,77 @@ export async function saveGeneralSettingsAction(
           "Only workspace owners and admins can change this workspace's card theme.",
       };
     }
-    await supabase.from("workspace_cards").upsert(
+    const { data: wsCard, error: wsCardError } = await supabase
+      .from("workspace_cards")
+      .upsert(
+        {
+          workspace_id: wsCtx.workspaceId,
+          vcard_theme: parsed.data.vcardTheme,
+          updated_at: now,
+        },
+        { onConflict: "workspace_id" }
+      )
+      .select("username_slug")
+      .maybeSingle();
+
+    if (wsCardError) {
+      return {
+        ok: false,
+        formError:
+          wsCardError.message || "Unable to save workspace card design.",
+      };
+    }
+    publicSlugToRevalidate = wsCard?.username_slug ?? null;
+
+    // Save language/subscription preference without overwriting the personal card's vcard_theme
+    const { error: settingsError } = await supabase.from("user_settings").upsert(
       {
-        workspace_id: wsCtx.workspaceId,
+        user_id: user.id,
+        language: parsed.data.language,
+        subscription_theme: parsed.data.subscriptionTheme,
+        updated_at: now,
+      },
+      { onConflict: "user_id" }
+    );
+    if (settingsError) {
+      return {
+        ok: false,
+        formError: settingsError.message || "Unable to save General Settings.",
+      };
+    }
+  } else {
+    const { error } = await supabase.from("user_settings").upsert(
+      {
+        user_id: user.id,
+        language: parsed.data.language,
+        subscription_theme: parsed.data.subscriptionTheme,
         vcard_theme: parsed.data.vcardTheme,
         updated_at: now,
       },
-      { onConflict: "workspace_id" }
+      { onConflict: "user_id" }
     );
-  }
 
-  const { error } = await supabase.from("user_settings").upsert(
-    {
-      user_id: user.id,
-      language: parsed.data.language,
-      subscription_theme: parsed.data.subscriptionTheme,
-      vcard_theme: parsed.data.vcardTheme,
-      updated_at: now,
-    },
-    { onConflict: "user_id" }
-  );
+    if (error) {
+      return {
+        ok: false,
+        formError: error.message || "Unable to save General Settings.",
+      };
+    }
 
-  if (error) {
-    return {
-      ok: false,
-      formError: error.message || "Unable to save General Settings.",
-    };
+    const { data: personalProfile } = await supabase
+      .from("profiles")
+      .select("username_slug")
+      .eq("id", user.id)
+      .maybeSingle();
+    publicSlugToRevalidate = personalProfile?.username_slug ?? null;
   }
 
   revalidatePath("/settings");
   revalidatePath("/profile");
   revalidatePath("/dashboard");
+  if (publicSlugToRevalidate) {
+    revalidatePath(`/p/${publicSlugToRevalidate}`);
+  }
 
   return {
     ok: true,

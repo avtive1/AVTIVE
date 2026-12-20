@@ -219,6 +219,9 @@ export function FollowUpEmailSection({
 
   const handleRemoveAttachment = (path: string) => {
     setAttachments((prev) => prev.filter((item) => item.path !== path));
+    void fetch(`/api/leads/attachments?path=${encodeURIComponent(path)}`, {
+      method: "DELETE",
+    }).catch(() => {});
   };
 
   const handleSave = () => {
@@ -631,13 +634,13 @@ export function FollowUpEmailSection({
                 Attachments ({attachments.length}/5)
               </p>
               <p className="text-[11px] text-gray-500">
-                PDF, Word, images, or text files up to 5 MB each. Stored privately per workspace.
+                PDF, DOCX, PNG, JPEG, or TXT files up to 10 MB each. Stored privately per workspace.
               </p>
             </div>
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg,.webp"
+              accept=".pdf,.docx,.txt,.png,.jpg,.jpeg"
               className="hidden"
               onChange={(event) => {
                 const file = event.target.files?.[0];

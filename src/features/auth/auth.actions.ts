@@ -38,14 +38,47 @@ function formatSafeAuthError(
   ) {
     return "Too many attempts right now. Please wait a moment and try again.";
   }
+  if (
+    code === "email_address_not_authorized" ||
+    lowered.includes("not authorized")
+  ) {
+    return "This email address is not authorized to receive verification emails right now. Please use another email or contact support.";
+  }
   if (code === "email_address_invalid" || lowered.includes("invalid email")) {
     return "Please enter a valid email address.";
   }
-  if (code === "weak_password" || lowered.includes("password should be")) {
-    return "Password does not meet security requirements. Use at least 8 characters with 1 uppercase letter and 1 number.";
+  if (code === "weak_password" || lowered.includes("password should")) {
+    return "Password does not meet security requirements. Use at least 8 characters with 1 uppercase letter, 1 lowercase letter, and 1 number.";
   }
-  if (code === "signup_disabled" || lowered.includes("signups not allowed")) {
+  if (
+    code === "signup_disabled" ||
+    code === "email_provider_disabled" ||
+    lowered.includes("signups not allowed") ||
+    lowered.includes("email logins are disabled")
+  ) {
     return "New account registration is currently unavailable. Please try again later.";
+  }
+  if (
+    code.includes("redirect") ||
+    lowered.includes("redirect") ||
+    lowered.includes("invalid redirect")
+  ) {
+    return "Authentication redirect is not allowed for this site URL. Please contact support.";
+  }
+  if (
+    code === "otp_expired" ||
+    lowered.includes("token has expired") ||
+    lowered.includes("otp expired")
+  ) {
+    return "This verification code has expired. Please request a new 6-digit code.";
+  }
+  if (
+    code === "unexpected_failure" ||
+    lowered.includes("error sending") ||
+    lowered.includes("smtp") ||
+    lowered.includes("mailer")
+  ) {
+    return "We couldn't dispatch the verification email right now. Please wait a moment and try again.";
   }
   return fallback;
 }
@@ -282,6 +315,36 @@ export async function verifyEmailOtp(input: {
     });
 
     if (signupError) {
+      const signupErrInfo = signupError as {
+        message?: string;
+        status?: number;
+        code?: string;
+      };
+      const signupCode = (signupErrInfo.code ?? "").toLowerCase();
+      const signupMsg = (signupErrInfo.message ?? "").toLowerCase();
+
+      // Do not burn a second rate-limited verifyOtp attempt when rate-limited or expired.
+      if (
+        signupErrInfo.status === 429 ||
+        signupCode.includes("rate_limit") ||
+        signupMsg.includes("rate limit") ||
+        signupMsg.includes("too many")
+      ) {
+        const msg = formatSafeAuthError(
+          signupErrInfo,
+          "Too many verification attempts. Please wait a moment and try again."
+        );
+        return { ok: false, fieldErrors: { token: msg }, formError: msg };
+      }
+      if (
+        signupCode === "otp_expired" ||
+        signupMsg.includes("expired")
+      ) {
+        const msg =
+          "This verification code has expired. Please request a new 6-digit code.";
+        return { ok: false, fieldErrors: { token: msg }, formError: msg };
+      }
+
       const { error: emailOtpError } = await supabase.auth.verifyOtp({
         email,
         token: parsed.data.token,
@@ -289,10 +352,19 @@ export async function verifyEmailOtp(input: {
       });
 
       if (emailOtpError) {
+        const emailErrInfo = emailOtpError as {
+          message?: string;
+          status?: number;
+          code?: string;
+        };
+        const msg = formatSafeAuthError(
+          emailErrInfo,
+          "Invalid or expired verification code."
+        );
         return {
           ok: false,
-          fieldErrors: { token: "Invalid or expired verification code." },
-          formError: "Invalid or expired verification code.",
+          fieldErrors: { token: msg },
+          formError: msg,
         };
       }
     }
@@ -346,7 +418,8 @@ export async function resendVerificationOtp(email: string): Promise<AuthActionRe
     return {
       ok: true,
       redirectTo: `/verify-email?email=${encodeURIComponent(trimmed)}`,
-      message: "A new verification code has been sent to your email.",
+      message:
+        "Verification code requested. If this email can receive messages, check your inbox and spam folder.",
     };
   } catch {
     return {
@@ -427,13 +500,12 @@ export async function updateUserPassword(input: {
     if (error) {
       return {
         ok: false,
-        formError:
-          error.message === "Auth session missing!"
-            ? "Your password reset link has expired or is invalid. Please request a new reset link."
-            : formatSafeAuthError(
-                error as { message?: string; status?: number; code?: string },
-                "Failed to update password."
-              ),
+        formError: (error.message ?? "").toLowerCase().includes("session")
+          ? "Your password reset link has expired or is invalid. Please request a new reset link."
+          : formatSafeAuthError(
+              error as { message?: string; status?: number; code?: string },
+              "Failed to update password."
+            ),
       };
     }
 

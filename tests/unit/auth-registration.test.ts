@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const signUpMock = vi.fn();
 const signInWithPasswordMock = vi.fn();
 const resetPasswordForEmailMock = vi.fn();
+const verifyOtpMock = vi.fn();
+const resendMock = vi.fn();
 
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
@@ -10,17 +12,26 @@ vi.mock("@/lib/supabase/client", () => ({
       signUp: signUpMock,
       signInWithPassword: signInWithPasswordMock,
       resetPasswordForEmail: resetPasswordForEmailMock,
+      verifyOtp: verifyOtpMock,
+      resend: resendMock,
     },
   }),
 }));
 
-import { loginWithPassword, registerWithEmail } from "@/features/auth/auth.actions";
+import {
+  loginWithPassword,
+  registerWithEmail,
+  resendVerificationOtp,
+  verifyEmailOtp,
+} from "@/features/auth/auth.actions";
 
 describe("Phase 2 — Registration duplicate email handling & auth safety", () => {
   beforeEach(() => {
     signUpMock.mockReset();
     signInWithPasswordMock.mockReset();
     resetPasswordForEmailMock.mockReset();
+    verifyOtpMock.mockReset();
+    resendMock.mockReset();
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_123");
     vi.stubGlobal("window", {
@@ -158,6 +169,117 @@ describe("Phase 2 — Registration duplicate email handling & auth safety", () =
     if (!result.ok) {
       expect(result.needsVerificationEmail).toBe("unverified@example.com");
       expect(result.formError).toContain("verify your email");
+    }
+  });
+
+  it("rejects passwords missing lowercase, uppercase, number, or 8+ chars before calling Supabase", async () => {
+    const cases = [
+      "Pass1", // < 8 chars
+      "password123", // no uppercase
+      "PASSWORD123", // no lowercase
+      "PasswordOnly", // no number
+    ];
+    for (const password of cases) {
+      const res = await registerWithEmail({
+        fullName: "QA Tester",
+        email: "qa@example.com",
+        password,
+        accountType: "self",
+      });
+      expect(res.ok).toBe(false);
+    }
+    expect(signUpMock).not.toHaveBeenCalled();
+  });
+
+  it("maps unauthorized recipient, SMTP failures, invalid redirects, and disabled signup cleanly", async () => {
+    const errorMatrix: Array<{
+      err: { code?: string; message?: string; status?: number };
+      expectedSubstr: string;
+    }> = [
+      {
+        err: {
+          code: "email_address_not_authorized",
+          message: "Email address not authorized",
+          status: 400,
+        },
+        expectedSubstr: "not authorized to receive verification emails",
+      },
+      {
+        err: {
+          code: "unexpected_failure",
+          message: "Error sending confirmation email via SMTP",
+          status: 500,
+        },
+        expectedSubstr: "couldn't dispatch the verification email",
+      },
+      {
+        err: {
+          code: "email_provider_disabled",
+          message: "Email logins are disabled",
+          status: 400,
+        },
+        expectedSubstr: "currently unavailable",
+      },
+      {
+        err: {
+          code: "invalid_redirect_url",
+          message: "Invalid redirect URL",
+          status: 400,
+        },
+        expectedSubstr: "redirect is not allowed",
+      },
+    ];
+
+    for (const item of errorMatrix) {
+      signUpMock.mockResolvedValueOnce({
+        data: { user: null, session: null },
+        error: item.err,
+      });
+      const res = await registerWithEmail({
+        fullName: "QA Tester",
+        email: "qa@example.com",
+        password: "Password1",
+        accountType: "self",
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.formError.toLowerCase()).toContain(item.expectedSubstr);
+      }
+    }
+  });
+
+  it("uses honest request-accepted copy on OTP resend instead of guaranteeing delivery", async () => {
+    resendMock.mockResolvedValue({ error: null });
+    const res = await resendVerificationOtp("QA@Example.com");
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.message).toContain("Verification code requested");
+      expect(res.message).not.toContain("has been sent");
+    }
+  });
+
+  it("distinguishes expired OTP without burning a second verifyOtp call, and succeeds on valid OTP", async () => {
+    verifyOtpMock.mockResolvedValueOnce({
+      error: { code: "otp_expired", message: "Token has expired", status: 403 },
+    });
+    const expiredRes = await verifyEmailOtp({
+      email: "qa@example.com",
+      token: "123456",
+    });
+    expect(expiredRes.ok).toBe(false);
+    expect(verifyOtpMock).toHaveBeenCalledTimes(1);
+    if (!expiredRes.ok) {
+      expect(expiredRes.formError.toLowerCase()).toContain("expired");
+    }
+
+    verifyOtpMock.mockResolvedValueOnce({ error: null });
+    const okRes = await verifyEmailOtp({
+      email: "qa@example.com",
+      token: "654321",
+    });
+    expect(okRes.ok).toBe(true);
+    if (okRes.ok) {
+      expect(okRes.redirectTo).toBe("/onboarding/photo");
     }
   });
 });

@@ -8,8 +8,11 @@ export const dynamic = "force-dynamic";
 
 type RecommendationPreviewPayload = {
   ok?: boolean;
+  status?: string;
   error?: string;
+  owner_name?: string;
   recipient_name?: string;
+  workspace_name?: string | null;
   relationship?: string;
   position?: string;
   request_message?: string | null;
@@ -47,10 +50,12 @@ export default async function PublicRecommendationPage({
           <AvtiveLogo href="/" />
         </div>
 
-        {preview?.ok ? (
+        {preview && (preview.status === "pending" || preview.ok) ? (
           <PublicRecommendationForm
             token={cleanToken}
-            recipientName={preview.recipient_name || "Avtive Member"}
+            recipientName={
+              preview.owner_name || preview.recipient_name || "Avtive Member"
+            }
             relationship={preview.relationship || "Colleague"}
             position={preview.position || "Professional"}
             requestMessage={preview.request_message}
@@ -62,9 +67,10 @@ export default async function PublicRecommendationPage({
               Recommendation Link Unavailable
             </h1>
             <p className="mt-1.5 text-xs leading-relaxed text-gray-600">
-              {preview?.error === "already_submitted"
+              {preview?.status === "already_submitted" ||
+              preview?.error === "already_submitted"
                 ? "A recommendation has already been submitted using this invitation link."
-                : preview?.error === "expired"
+                : preview?.status === "expired" || preview?.error === "expired"
                   ? "This recommendation invitation link has expired."
                   : "This recommendation invitation link is invalid or no longer active."}
             </p>

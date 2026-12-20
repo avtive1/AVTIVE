@@ -13,6 +13,7 @@ export const passwordPolicySchema = z
   .string()
   .min(8, "Password must be at least 8 characters.")
   .regex(/[A-Z]/, "Password must contain at least 1 uppercase letter.")
+  .regex(/[a-z]/, "Password must contain at least 1 lowercase letter.")
   .regex(/[0-9]/, "Password must contain at least 1 number.");
 
 export const registerSchema = z.object({
@@ -66,25 +67,30 @@ export const updatePasswordSchema = z
   });
 
 /**
- * Evaluates password strength against the three rules shown in Avtive.pdf Page 31:
- * 1 uppercase letter, 1 number, minimum 8 characters.
+ * Evaluates password strength against Avtive's policy synchronized with Supabase Auth
+ * (`lower_upper_letters_digits`): 1 uppercase letter, 1 lowercase letter, 1 number, min 8 characters.
  */
 export function evaluatePasswordStrength(
   password: string
 ): PasswordStrengthChecks {
   const hasUppercase = /[A-Z]/.test(password);
+  const hasLowercase = /[a-z]/.test(password);
   const hasNumber = /[0-9]/.test(password);
   const hasMinLength = password.length >= 8;
 
   const metCount =
-    Number(hasUppercase) + Number(hasNumber) + Number(hasMinLength);
+    Number(hasUppercase) +
+    Number(hasLowercase) +
+    Number(hasNumber) +
+    Number(hasMinLength);
 
   return {
     hasUppercase,
+    hasLowercase,
     hasNumber,
     hasMinLength,
-    score: metCount as 0 | 1 | 2 | 3,
-    isStrong: metCount === 3,
+    score: metCount as 0 | 1 | 2 | 3 | 4,
+    isStrong: metCount === 4,
   };
 }
 

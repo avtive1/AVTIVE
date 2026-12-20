@@ -9,6 +9,7 @@ import type { NotificationRecord } from "@/features/dashboard/integrations.types
 import { CardLivePreview } from "@/features/cards/components/CardLivePreview";
 import type { CardPreviewData } from "@/features/cards/cards.types";
 import type { WorkspaceSummary } from "@/features/workspaces/workspaces.types";
+import { getSiteUrl } from "@/lib/env";
 
 export type MyCardTopTab = "general" | "profile" | "sharing" | "follow-up";
 
@@ -27,6 +28,7 @@ type MyCardWorkspaceShellProps = {
   liveCard: CardPreviewData;
   savedSlug?: string;
   notifications?: NotificationRecord[];
+  isPlatformAdmin?: boolean;
   schemaNotice?: string | null;
   children: ReactNode;
 };
@@ -50,6 +52,7 @@ export function MyCardWorkspaceShell({
   liveCard,
   savedSlug,
   notifications = [],
+  isPlatformAdmin = false,
   schemaNotice,
   children,
 }: MyCardWorkspaceShellProps) {
@@ -57,7 +60,8 @@ export function MyCardWorkspaceShell({
 
   const sidebarNav = activeTab === "general" ? "settings" : "my-card";
   const persistedSlug = savedSlug || liveCard.usernameSlug;
-  const previewProfileUrl = `/p/${encodeURIComponent(persistedSlug)}`;
+  const previewProfileHref = `/p/${encodeURIComponent(persistedSlug)}`;
+  const absoluteProfileUrl = `${getSiteUrl().replace(/\/+$/, "")}${previewProfileHref}`;
 
   return (
     <div className="flex min-h-dvh w-full bg-[#F9FAFB]">
@@ -70,6 +74,7 @@ export function MyCardWorkspaceShell({
         workspaces={workspaces}
         avatarUrl={avatarUrl}
         activeNav={sidebarNav}
+        isPlatformAdmin={isPlatformAdmin}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
@@ -154,7 +159,7 @@ export function MyCardWorkspaceShell({
                     <span className="truncate">Card Live Preview</span>
                   </div>
                   <Link
-                    href={previewProfileUrl}
+                    href={previewProfileHref}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg bg-[#335CFF] px-3 text-xs font-medium text-white transition-colors hover:bg-[#294EE0]"
@@ -166,7 +171,7 @@ export function MyCardWorkspaceShell({
                 <CardLivePreview
                   card={liveCard}
                   mode="sidebar"
-                  profileUrl={previewProfileUrl}
+                  profileUrl={absoluteProfileUrl}
                 />
               </div>
             </aside>

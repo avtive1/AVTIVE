@@ -1,19 +1,15 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { dispatchUserNotification } from "@/features/notifications/notifications.server";
 import { publicRecommendationSubmissionSchema } from "@/features/recommendations/recommendations.schemas";
 import { isServerSupabaseAdminConfigured } from "@/lib/env";
+import { extractTrustedClientIp } from "@/lib/security/client-ip";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function resolveRateKey(request: NextRequest): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip =
-    forwarded ||
-    request.headers.get("x-real-ip")?.trim() ||
-    "unknown-client";
+  const ip = extractTrustedClientIp(request);
   return crypto
     .createHash("sha256")
     .update(`rec-submit:${ip}`)
@@ -77,13 +73,24 @@ export async function POST(request: NextRequest) {
           ok?: boolean;
           error?: string;
           status?: string;
+          recommendation_id?: string;
           owner_user_id?: string;
         })
       : null;
 
-  if (!payload?.ok) {
-    const code = payload?.error;
-    const status = code === "rate_limited" ? 429 : 400;
+  const succeeded =
+    payload?.status === "pending_approval" || payload?.ok === true;
+
+  if (!succeeded) {
+    const code = payload?.status ?? payload?.error;
+    const status =
+      code === "rate_limited"
+        ? 429
+        : code === "already_submitted"
+          ? 409
+          : code === "expired"
+            ? 410
+            : 400;
     const message =
       code === "rate_limited"
         ? "Too many submissions from your connection. Please try again later."
@@ -95,20 +102,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: message }, { status });
   }
 
-  if (payload.owner_user_id) {
-    await dispatchUserNotification({
-      userId: payload.owner_user_id,
-      category: "networking",
-      type: "recommendation_submitted",
-      title: "New Recommendation Awaiting Approval",
-      body: `${parsed.data.recommenderName} submitted a ${parsed.data.rating}-star recommendation. Review and approve it before it appears on your public card.`,
-    });
-  }
+  // Note: `submit_public_recommendation` already inserts the in-app `recommendation_submitted`
+  // notification atomically in Postgres, so we avoid duplicating the notification here.
 
   return NextResponse.json(
     {
       ok: true,
-      status: payload.status ?? "pending_approval",
+      id: payload?.recommendation_id ?? null,
+      status: payload?.status ?? "pending_approval",
       message:
         "Thank you! Your recommendation has been submitted and is pending the profile owner's approval.",
     },

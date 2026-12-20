@@ -2,6 +2,7 @@
 
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { getActiveAccountSuspension } from "@/features/auth/auth.queries";
 import { hasModulePermission } from "@/features/workspaces/permissions";
 import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
@@ -50,6 +51,10 @@ export async function createRecommendationRequestAction(
   if (!user) {
     return { ok: false, message: "Your session has expired. Please sign in again." };
   }
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return { ok: false, message: "Your account is currently suspended." };
+  }
 
   const wsCtx = await resolveActiveWorkspaceContext(user.id);
   if (
@@ -85,7 +90,7 @@ export async function createRecommendationRequestAction(
       position: parsed.data.position,
       request_message: parsed.data.requestMessage || null,
       token_hash: tokenHash,
-      status: "sent",
+      status: "pending",
       expires_at: expiresAt,
     })
     .select("id")
@@ -154,6 +159,10 @@ export async function reviewRecommendationAction(input: {
   } = await supabase.auth.getUser();
   if (!user) {
     return { ok: false, message: "Your session has expired. Please sign in again." };
+  }
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return { ok: false, message: "Your account is currently suspended." };
   }
 
   const wsCtx = await resolveActiveWorkspaceContext(user.id);

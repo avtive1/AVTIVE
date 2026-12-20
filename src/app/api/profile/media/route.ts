@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { getActiveAccountSuspension } from "@/features/auth/auth.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -51,6 +52,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { ok: false, error: "Authentication required to upload profile images." },
       { status: 401 }
+    );
+  }
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return NextResponse.json(
+      { ok: false, error: "Account suspended." },
+      { status: 403 }
     );
   }
 

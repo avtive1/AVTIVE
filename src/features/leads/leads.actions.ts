@@ -398,8 +398,7 @@ export async function updateConnectionStatusAction(input: {
       responded_at:
         parsed.data.status === "pending" ? null : new Date().toISOString(),
     })
-    .eq("id", parsed.data.connectionId)
-    .eq("user_id", user.id);
+    .eq("id", parsed.data.connectionId);
 
   if (error) {
     return {
@@ -448,7 +447,6 @@ export async function schedulePendingReminderAction(input: {
     .from("connections")
     .select("id, contact_name, status")
     .eq("id", parsed.data.connectionId)
-    .eq("user_id", user.id)
     .maybeSingle();
 
   if (connErr) {

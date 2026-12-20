@@ -42,7 +42,9 @@ test.describe("Public & Authentication Smoke Flows", () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test("registration page validates required fields locally", async ({ page }) => {
+  test("registration page validates required fields and password policy (including lowercase) locally", async ({
+    page,
+  }) => {
     await page.goto("/register");
     await expect(
       page.getByRole("heading", { name: /Create a new account/i })
@@ -50,6 +52,47 @@ test.describe("Public & Authentication Smoke Flows", () => {
 
     await page.getByRole("button", { name: /^Register$/i }).click();
     await expect(page.getByText(/full name/i).first()).toBeVisible();
+
+    await page.getByLabel(/Full Name/i).fill("QA Tester");
+    await page.getByLabel(/Email Address/i).fill("qa-tester@example.com");
+    await page.getByLabel(/^Password/i).fill("PASSWORD123");
+    await page.getByRole("button", { name: /^Register$/i }).click();
+    await expect(
+      page.getByText(/Password must contain at least 1 lowercase letter\./i)
+    ).toBeVisible();
+  });
+
+  test("verify-email uses honest copy, survives browser refresh, and recovers missing email", async ({
+    page,
+  }) => {
+    await page.goto("/verify-email?email=qa-user%40example.com");
+    await expect(
+      page.getByRole("heading", { name: /Enter Verification Code/i })
+    ).toBeVisible();
+    await expect(
+      page.getByText(/verification code has been requested for/i)
+    ).toBeVisible();
+    await expect(page.getByText(/qa-user@example\.com/i)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /Register with a different address/i })
+    ).toBeVisible();
+
+    // Navigating directly without ?email= recovers pending email from sessionStorage
+    await page.goto("/verify-email");
+    await expect(page.getByLabel(/Registered Email Address/i)).toHaveValue(
+      "qa-user@example.com"
+    );
+  });
+
+  test("suspended account screen renders cleanly with support guidance", async ({
+    page,
+  }) => {
+    const res = await page.goto("/suspended");
+    expect(res?.status()).toBe(200);
+    await expect(
+      page.getByRole("heading", { name: /Account Suspended/i })
+    ).toBeVisible();
+    await expect(page.getByText(/support@avtive\.app/i)).toBeVisible();
   });
 
   test("login page renders Keep me logged in checkbox and validates empty submit", async ({

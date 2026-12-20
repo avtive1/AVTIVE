@@ -40,7 +40,9 @@ export function AccountSettingsWorkspace({
   } | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const activeRequest = requests.find((r) => r.status === "requested") ?? null;
+  const activeRequest =
+    requests.find((r) => r.status === "active" || r.status === "requested") ??
+    null;
 
   const handlePasswordChange = (event: React.FormEvent) => {
     event.preventDefault();
@@ -90,7 +92,7 @@ export function AccountSettingsWorkspace({
             id: res.id!,
             requestType,
             reason: lifecycleReason.trim() || null,
-            status: "requested",
+            status: "active",
             requestedAt: new Date().toISOString(),
           },
           ...prev,
@@ -160,7 +162,7 @@ export function AccountSettingsWorkspace({
                   htmlFor="new-pw"
                   className="text-xs font-medium text-gray-700"
                 >
-                  New Password (8+ chars, uppercase &amp; number)
+                  New Password (8+ chars, upper, lower &amp; number)
                 </label>
                 <input
                   id="new-pw"
@@ -264,10 +266,14 @@ export function AccountSettingsWorkspace({
           ) : (
             <div className="space-y-4">
               <div>
-                <label className="text-xs font-medium text-gray-700">
+                <label
+                  htmlFor="lifecycle-reason"
+                  className="text-xs font-medium text-gray-700"
+                >
                   Reason (optional)
                 </label>
                 <input
+                  id="lifecycle-reason"
                   type="text"
                   maxLength={500}
                   value={lifecycleReason}
@@ -309,6 +315,7 @@ export function AccountSettingsWorkspace({
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <input
                     type="text"
+                    aria-label='Type "DELETE" to confirm permanent account deletion'
                     value={deleteConfirmText}
                     onChange={(e) => setDeleteConfirmText(e.target.value)}
                     placeholder='Type "DELETE" to confirm'

@@ -138,22 +138,25 @@ function mapConnectionRow(row: ConnectionRowLike): ConnectionRecord {
 async function attachLeadSubmissionCustomFields(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
-  connections: ConnectionRecord[]
+  connections: ConnectionRecord[],
+  workspaceId: string | null = null
 ): Promise<ConnectionRecord[]> {
   if (connections.length === 0) return connections;
 
   const connectionIds = connections.map((c) => c.id);
+  const captureBase = supabase
+    .from("lead_capture_configs")
+    .select("fields");
+  const captureQuery = workspaceId
+    ? captureBase.eq("workspace_id", workspaceId).maybeSingle()
+    : captureBase.eq("user_id", userId).is("workspace_id", null).maybeSingle();
+
   const [submissionsRes, captureRes] = await Promise.all([
     supabase
       .from("lead_submissions")
       .select("connection_id, custom_fields")
-      .eq("owner_user_id", userId)
       .in("connection_id", connectionIds),
-    supabase
-      .from("lead_capture_configs")
-      .select("fields")
-      .eq("user_id", userId)
-      .maybeSingle(),
+    captureQuery,
   ]);
 
   if (submissionsRes.error || !submissionsRes.data || submissionsRes.data.length === 0) {
@@ -495,7 +498,12 @@ export async function getUserConnectionsAndMetrics(
   };
 
   const [connections, periodCounts] = await Promise.all([
-    attachLeadSubmissionCustomFields(supabase, userId, baseConnections),
+    attachLeadSubmissionCustomFields(
+      supabase,
+      userId,
+      baseConnections,
+      workspaceId
+    ),
     (data?.length ?? 0) >= 200
       ? Promise.all([
         buildScopedCountQuery(new Date(dayAgo).toISOString()),
@@ -583,12 +591,17 @@ export async function getOwnedConnectionById(
     }
   }
 
-  const [hydrated] = await attachLeadSubmissionCustomFields(supabase, userId, [
-    {
-      ...mapConnectionRow(data),
-      workspaceName,
-    },
-  ]);
+  const [hydrated] = await attachLeadSubmissionCustomFields(
+    supabase,
+    userId,
+    [
+      {
+        ...mapConnectionRow(data),
+        workspaceName,
+      },
+    ],
+    data.workspace_id ?? null
+  );
 
   return hydrated ?? null;
 }

@@ -7,12 +7,16 @@ import {
   dispatchUserNotification,
   dispatchWorkspaceMembersNotification,
 } from "@/features/notifications/notifications.server";
-import { isPublicSupabaseConfigured } from "@/lib/env";
+import {
+  isPublicSupabaseConfigured,
+  isServerSupabaseAdminConfigured,
+} from "@/lib/env";
 import {
   isEmailProviderConfigured,
   sendTransactionalEmail,
 } from "@/lib/providers/email";
 import { resolveRequestSiteUrl } from "@/lib/site-url";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database.types";
 import {
@@ -1116,16 +1120,32 @@ export async function removeWorkspaceMemberAction(
     .eq("id", workspaceId)
     .maybeSingle();
 
-  // Record removed member so rejoining requires a new invitation from the current Owner (WSP.09–WSP.10)
-  await supabase.from("workspace_removed_members").upsert(
-    {
-      workspace_id: workspaceId,
-      user_id: target.user_id,
-      removed_by: user.id,
-      removed_at: new Date().toISOString(),
-    },
-    { onConflict: "workspace_id,user_id" }
-  );
+  // Record removed member (when removed by Owner/Admin) so rejoining requires a new invitation
+  // from the current Owner (WSP.09–WSP.10). Resolve target email so Admin re-invite guards match immediately.
+  if (!isSelfLeave) {
+    let removedEmail: string | null = null;
+    if (isServerSupabaseAdminConfigured()) {
+      try {
+        const admin = createAdminClient();
+        const { data: userRes } = await admin.auth.admin.getUserById(
+          target.user_id
+        );
+        removedEmail = userRes?.user?.email?.trim().toLowerCase() ?? null;
+      } catch {
+        removedEmail = null;
+      }
+    }
+    await supabase.from("workspace_removed_members").upsert(
+      {
+        workspace_id: workspaceId,
+        user_id: target.user_id,
+        email: removedEmail,
+        removed_by: user.id,
+        removed_at: new Date().toISOString(),
+      },
+      { onConflict: "workspace_id,user_id" }
+    );
+  }
 
   // Also revoke any active viewer shares for the removed member immediately
   await supabase
