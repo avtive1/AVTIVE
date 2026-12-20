@@ -88,6 +88,27 @@ export function RecommendationsWorkspace({
   } | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  const [syncedRecState, setSyncedRecState] = useState({
+    wsId: profile.activeWorkspace.id,
+    initialRequests,
+    initialRecommendations,
+  });
+  if (
+    syncedRecState.wsId !== profile.activeWorkspace.id ||
+    syncedRecState.initialRequests !== initialRequests ||
+    syncedRecState.initialRecommendations !== initialRecommendations
+  ) {
+    setSyncedRecState({
+      wsId: profile.activeWorkspace.id,
+      initialRequests,
+      initialRecommendations,
+    });
+    setRequests(initialRequests);
+    setRecommendations(initialRecommendations);
+    setLatestInviteUrl(null);
+    setFeedback(null);
+  }
+
   const handleRequestSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     setFeedback(null);
@@ -118,7 +139,7 @@ export function RecommendationsWorkspace({
             relationship,
             position: position.trim(),
             requestMessage: requestMessage.trim(),
-            status: "sent",
+            status: "pending",
             expiresAt: new Date(
               Date.now() + 30 * 24 * 60 * 60 * 1000
             ).toISOString(),

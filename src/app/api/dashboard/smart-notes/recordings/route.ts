@@ -1,27 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { getActiveAccountSuspension } from "@/features/auth/auth.queries";
 import { hasModulePermission } from "@/features/workspaces/permissions";
 import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
-import { isPublicSupabaseConfigured } from "@/lib/env";
+import {
+  isPublicSupabaseConfigured,
+  isServerSupabaseAdminConfigured,
+} from "@/lib/env";
 import { transcribeMeetingAudio } from "@/lib/providers/ai";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024; // 25 MB
-const ALLOWED_AUDIO_MIMES = new Set([
-  "audio/webm",
-  "audio/ogg",
-  "audio/mp4",
-  "audio/mpeg",
-  "audio/mp3",
-  "audio/wav",
-  "audio/x-wav",
-  "audio/x-m4a",
-  "audio/m4a",
-  "video/webm",
-]);
+const NORMALIZED_AUDIO_MIMES: Record<string, string> = {
+  "audio/webm": "audio/webm",
+  "video/webm": "audio/webm",
+  "audio/ogg": "audio/ogg",
+  "audio/mp4": "audio/mp4",
+  "audio/m4a": "audio/mp4",
+  "audio/x-m4a": "audio/x-m4a",
+  "audio/mpeg": "audio/mpeg",
+  "audio/mp3": "audio/mpeg",
+  "audio/wav": "audio/wav",
+  "audio/x-wav": "audio/wav",
+};
 
 function sanitizeAudioName(name: string): string {
   const cleaned = name
@@ -30,6 +35,88 @@ function sanitizeAudioName(name: string): string {
     .replace(/^-|-$/g, "")
     .slice(0, 80);
   return cleaned || "meeting-recording.webm";
+}
+
+/**
+ * Issues a short-lived (120s) signed playback URL for an authorized private meeting recording
+ * (`GET /api/dashboard/smart-notes/recordings?id=<recordingId>`). Never returns a public URL.
+ */
+export async function GET(request: NextRequest) {
+  if (!isPublicSupabaseConfigured()) {
+    return NextResponse.json(
+      { error: "Supabase backend is not configured." },
+      { status: 503 }
+    );
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return NextResponse.json({ error: "Account suspended." }, { status: 403 });
+  }
+
+  const id = request.nextUrl.searchParams.get("id")?.trim() ?? "";
+  if (!z.string().uuid().safeParse(id).success) {
+    return NextResponse.json(
+      { error: "Valid recording id is required." },
+      { status: 400 }
+    );
+  }
+
+  // RLS strictly validates the caller owns the recording or holds active workspace permission
+  const { data: row, error: fetchErr } = await supabase
+    .from("meeting_recordings")
+    .select("id, user_id, workspace_id, storage_path, mime_type, retention_expires_at")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (fetchErr || !row || !row.storage_path) {
+    return NextResponse.json(
+      { error: "Recording not found." },
+      { status: 404 }
+    );
+  }
+
+  if (
+    row.retention_expires_at &&
+    Date.parse(row.retention_expires_at) <= Date.now()
+  ) {
+    return NextResponse.json(
+      { error: "This recording has reached its 90-day retention expiry." },
+      { status: 410 }
+    );
+  }
+
+  const storageClient =
+    row.user_id !== user.id && isServerSupabaseAdminConfigured()
+      ? createAdminClient()
+      : supabase;
+  const { data: signed, error: signErr } = await storageClient.storage
+    .from("meeting-recordings")
+    .createSignedUrl(row.storage_path, 120);
+
+  if (signErr || !signed?.signedUrl) {
+    return NextResponse.json(
+      { error: "Unable to create temporary playback URL." },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json(
+    {
+      ok: true,
+      signedUrl: signed.signedUrl,
+      mimeType: row.mime_type,
+      expiresInSeconds: 120,
+    },
+    { status: 200 }
+  );
 }
 
 /**
@@ -55,6 +142,10 @@ export async function POST(request: NextRequest) {
       { error: "Please sign in to save meeting recordings." },
       { status: 401 }
     );
+  }
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return NextResponse.json({ error: "Account suspended." }, { status: 403 });
   }
 
   const wsCtx = await resolveActiveWorkspaceContext(user.id);
@@ -109,10 +200,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const baseMime = (file.type || "audio/webm").split(";")[0].trim().toLowerCase();
-  if (!ALLOWED_AUDIO_MIMES.has(baseMime)) {
+  const rawMime = (file.type || "audio/webm").split(";")[0].trim().toLowerCase();
+  const baseMime = NORMALIZED_AUDIO_MIMES[rawMime];
+  if (!baseMime) {
     return NextResponse.json(
-      { error: `Unsupported audio format (${baseMime || "unknown"}).` },
+      { error: `Unsupported audio format (${rawMime || "unknown"}).` },
       { status: 400 }
     );
   }
@@ -247,6 +339,10 @@ export async function DELETE(request: NextRequest) {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return NextResponse.json({ error: "Account suspended." }, { status: 403 });
+  }
 
   const id = request.nextUrl.searchParams.get("id")?.trim() ?? "";
   if (!z.string().uuid().safeParse(id).success) {
@@ -260,7 +356,6 @@ export async function DELETE(request: NextRequest) {
     .from("meeting_recordings")
     .select("id, storage_path, user_id")
     .eq("id", id)
-    .eq("user_id", user.id)
     .maybeSingle();
 
   if (fetchErr || !row) {
@@ -270,12 +365,17 @@ export async function DELETE(request: NextRequest) {
     );
   }
 
-  await supabase.storage.from("meeting-recordings").remove([row.storage_path]);
+  const storageClient =
+    row.user_id !== user.id && isServerSupabaseAdminConfigured()
+      ? createAdminClient()
+      : supabase;
+  await storageClient.storage
+    .from("meeting-recordings")
+    .remove([row.storage_path]);
   const { error: delErr } = await supabase
     .from("meeting_recordings")
     .delete()
-    .eq("id", id)
-    .eq("user_id", user.id);
+    .eq("id", id);
 
   if (delErr) {
     return NextResponse.json({ error: delErr.message }, { status: 500 });

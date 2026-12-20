@@ -142,6 +142,9 @@ export function ProfileSettingsEditor({
       contact,
       socialLinks: socialLinks.filter((l) => l.username.trim()),
       expertise,
+      visibilityConfig: initialProfile.card.visibilityConfig,
+      isVerified: initialProfile.card.isVerified,
+      recommendations: initialProfile.card.recommendations,
     }),
     [
       userInfo,
@@ -150,6 +153,9 @@ export function ProfileSettingsEditor({
       expertise,
       initialProfile.card.usernameSlug,
       initialProfile.card.vcardTheme,
+      initialProfile.card.visibilityConfig,
+      initialProfile.card.isVerified,
+      initialProfile.card.recommendations,
     ]
   );
 
@@ -201,6 +207,7 @@ export function ProfileSettingsEditor({
       liveCard={liveCard}
       savedSlug={savedUserInfo.usernameSlug || initialProfile.card.usernameSlug}
       notifications={initialProfile.notifications}
+      isPlatformAdmin={initialProfile.isPlatformAdmin}
       schemaNotice={schemaNotice}
     >
       <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-12">

@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getUserConnectionsAndMetrics } from "@/features/leads/leads.queries";
 import { getFullUserProfile } from "@/features/profile/profile.queries";
+import { getActiveAccountSuspension } from "@/features/auth/auth.queries";
 import { hasModulePermission } from "@/features/workspaces/permissions";
+import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { generateAvtiveAssistantReply } from "@/lib/providers/ai";
 import { createClient } from "@/lib/supabase/server";
@@ -51,6 +53,13 @@ export async function POST(request: NextRequest) {
       { status: 401 }
     );
   }
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return NextResponse.json(
+      { error: "Your account is currently suspended." },
+      { status: 403 }
+    );
+  }
 
   let body: unknown;
   try {
@@ -72,6 +81,10 @@ export async function POST(request: NextRequest) {
 
   const profile = await getFullUserProfile();
   const activeWs = profile.activeWorkspace;
+  const wsCtx =
+    activeWs && !activeWs.isPersonal && activeWs.role === "viewer"
+      ? await resolveActiveWorkspaceContext(user.id)
+      : null;
   if (
     activeWs &&
     !activeWs.isPersonal &&
@@ -81,6 +94,7 @@ export async function POST(request: NextRequest) {
       module: "ai_assistant",
       action: "use_ai",
       moduleOverrides: activeWs.modulePermissions,
+      viewerShares: wsCtx?.viewerShares,
     })
   ) {
     return NextResponse.json(
@@ -102,12 +116,13 @@ export async function POST(request: NextRequest) {
         .select("person_name, title, remind_at, reminder_type", {
           count: "exact",
         })
-        .eq("user_id", user.id)
         .eq("status", "scheduled");
 
       const scopedQuery = scopedWorkspaceId
         ? baseQuery.eq("workspace_id", scopedWorkspaceId)
-        : baseQuery.is("workspace_id", null);
+        : baseQuery
+            .or(`user_id.eq.${user.id},assigned_to_user_id.eq.${user.id}`)
+            .is("workspace_id", null);
 
       const { data, count } = await scopedQuery
         .order("remind_at", { ascending: true })
@@ -175,7 +190,7 @@ export async function POST(request: NextRequest) {
       const commitsBase = supabase
         .from("ai_action_items")
         .select("id", { count: "exact", head: true })
-        .eq("status", "open");
+        .in("status", ["suggested", "confirmed"]);
 
       const [contactsRes, commitsRes] = await Promise.all([
         scopedWorkspaceId

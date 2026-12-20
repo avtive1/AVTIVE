@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { getActiveAccountSuspension } from "@/features/auth/auth.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -52,6 +53,13 @@ export async function POST(request: NextRequest) {
         error: "Your session has expired. Please sign in again to upload a resume.",
       },
       { status: 401 }
+    );
+  }
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return NextResponse.json(
+      { ok: false, code: "FORBIDDEN", error: "Account suspended." },
+      { status: 403 }
     );
   }
 

@@ -280,7 +280,9 @@ export async function getAutoReminderBundle(): Promise<{
   const remindersPromise = (
     scopedWorkspaceId
       ? baseRemindersQuery.eq("workspace_id", scopedWorkspaceId)
-      : baseRemindersQuery.eq("user_id", profile.userId).is("workspace_id", null)
+      : baseRemindersQuery
+          .or(`user_id.eq.${profile.userId},assigned_to_user_id.eq.${profile.userId}`)
+          .is("workspace_id", null)
   )
     .order("remind_at", { ascending: true })
     .limit(50);

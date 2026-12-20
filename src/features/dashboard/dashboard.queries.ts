@@ -48,7 +48,9 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
         : notesBase.eq("user_id", profile.userId).is("workspace_id", null),
       scopedWorkspaceId
         ? remBase.eq("workspace_id", scopedWorkspaceId)
-        : remBase.eq("user_id", profile.userId).is("workspace_id", null),
+        : remBase
+            .or(`user_id.eq.${profile.userId},assigned_to_user_id.eq.${profile.userId}`)
+            .is("workspace_id", null),
     ]);
 
     if (!notesRes.error && notesRes.data) {

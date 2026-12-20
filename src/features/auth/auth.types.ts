@@ -4,9 +4,10 @@ export type OAuthProvider = "google" | "apple" | "linkedin_oidc";
 
 export type PasswordStrengthChecks = {
   hasUppercase: boolean;
+  hasLowercase: boolean;
   hasNumber: boolean;
   hasMinLength: boolean;
-  score: 0 | 1 | 2 | 3;
+  score: 0 | 1 | 2 | 3 | 4;
   isStrong: boolean;
 };
 

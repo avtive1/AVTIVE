@@ -410,7 +410,7 @@ export function PlatformAdminWorkspace({
                       <span>View Address Proof</span>
                     </a>
                   ) : null}
-                  {v.linkedinUrl ? (
+                  {v.linkedinUrl && /^https?:\/\//i.test(v.linkedinUrl) ? (
                     <a
                       href={v.linkedinUrl}
                       target="_blank"

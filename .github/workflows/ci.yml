@@ -51,3 +51,11 @@ jobs:
 
       - name: Run Next.js production build
         run: npm run build
+
+      - name: Install Playwright Chromium for E2E verification
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E & multi-viewport responsive suite
+        env:
+          CI: "true"
+        run: npm run test:e2e

@@ -6,7 +6,10 @@ import {
   type FollowUpPlatform,
 } from "@/features/leads/leads.types";
 import { isServerSupabaseAdminConfigured } from "@/lib/env";
-import { sendTransactionalEmail } from "@/lib/providers/email";
+import {
+  sendTransactionalEmail,
+  type EmailAttachmentPayload,
+} from "@/lib/providers/email";
 import { sendFollowUpMessage } from "@/lib/providers/messaging";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { classifySupabaseRpcError } from "@/lib/supabase/rpc-diagnostics";
@@ -221,6 +224,26 @@ async function handleCronDispatch(request: NextRequest) {
     let connectionFollowUpStatus: string | null = null;
 
     try {
+      // Follow-up emails and messages MUST be backed by a verified lead submission
+      // and connection record so crafted jobs cannot relay unconsented spam.
+      if (
+        (job.job_type === "follow_up_email" ||
+          job.job_type === "follow_up_message") &&
+        (!job.connection_id || !job.lead_submission_id)
+      ) {
+        await admin
+          .from("scheduled_jobs")
+          .update({
+            status: "cancelled",
+            last_error:
+              "Follow-up job is missing a verified connection or lead submission.",
+            processed_at: processedAt,
+          })
+          .eq("id", job.id);
+        summary.cancelled += 1;
+        continue;
+      }
+
       // Re-verify connection & opt-out eligibility before every send
       if (job.connection_id) {
         const { data: connection } = await admin
@@ -345,11 +368,58 @@ async function handleCronDispatch(request: NextRequest) {
           templateVars
         );
 
+        // Download any private follow-up attachments belonging strictly to the job owner
+        const emailAttachments: EmailAttachmentPayload[] = [];
+        if (
+          Array.isArray(payload.attachments) &&
+          payload.attachments.length > 0 &&
+          typeof admin.storage?.from === "function"
+        ) {
+          for (const rawAtt of payload.attachments.slice(0, 5)) {
+            if (!rawAtt || typeof rawAtt !== "object") continue;
+            const att = rawAtt as {
+              name?: unknown;
+              path?: unknown;
+              mimeType?: unknown;
+            };
+            const attPath = typeof att.path === "string" ? att.path.trim() : "";
+            const attName =
+              typeof att.name === "string" && att.name.trim()
+                ? att.name.trim().slice(0, 160)
+                : "attachment";
+            if (
+              !attPath ||
+              attPath.includes("..") ||
+              attPath.includes("\\") ||
+              !attPath.startsWith(`${job.user_id}/`)
+            ) {
+              continue;
+            }
+            const { data: fileBlob, error: dlErr } = await admin.storage
+              .from("follow-up-attachments")
+              .download(attPath);
+            if (!dlErr && fileBlob) {
+              const arrayBuf = await fileBlob.arrayBuffer();
+              if (arrayBuf.byteLength > 0 && arrayBuf.byteLength <= 10 * 1024 * 1024) {
+                emailAttachments.push({
+                  filename: attName,
+                  content: Buffer.from(arrayBuf).toString("base64"),
+                  contentType:
+                    typeof att.mimeType === "string" && att.mimeType.trim()
+                      ? att.mimeType.trim()
+                      : undefined,
+                });
+              }
+            }
+          }
+        }
+
         const result = await sendTransactionalEmail({
           to: toList,
           cc: ccList,
           subject,
           text: body,
+          ...(emailAttachments.length > 0 ? { attachments: emailAttachments } : {}),
         });
 
         if (result.ok) {
@@ -503,11 +573,29 @@ async function handleCronDispatch(request: NextRequest) {
           typeof payload.title === "string" && payload.title.trim()
             ? payload.title.trim()
             : "";
-        const targetUserId =
+        // Prevent arbitrary cross-user notification injection via crafted job payloads:
+        // only allow dispatching to a different `assigned_to_user_id` when verified against
+        // the backing `reminders` record owned by `job.user_id`.
+        const requestedTarget =
           typeof payload.assigned_to_user_id === "string" &&
           payload.assigned_to_user_id.trim()
             ? payload.assigned_to_user_id.trim()
             : job.user_id;
+        let targetUserId = job.user_id;
+        if (requestedTarget !== job.user_id && job.reminder_id) {
+          const { data: reminderRecord } = await admin
+            .from("reminders")
+            .select("user_id, assigned_to_user_id")
+            .eq("id", job.reminder_id)
+            .maybeSingle();
+          if (
+            reminderRecord &&
+            reminderRecord.user_id === job.user_id &&
+            reminderRecord.assigned_to_user_id === requestedTarget
+          ) {
+            targetUserId = requestedTarget;
+          }
+        }
         const title =
           job.job_type === "commitment_reminder"
             ? customTitle || `Commitment reminder: ${personName}`
@@ -624,11 +712,56 @@ async function handleCronDispatch(request: NextRequest) {
     }
   }
 
+  // Automated 90-day AI Notetaker recording retention cleanup (Blueprint Section 7 / AI.05):
+  // Purges expired private audio objects and `meeting_recordings` rows while preserving saved `meeting_notes`.
+  let recordingsPurged = 0;
+  try {
+    const { data: expiredRecordings } = await admin
+      .from("meeting_recordings")
+      .select("id, storage_path")
+      .lte("retention_expires_at", nowIso)
+      .limit(50);
+
+    const expiredList = Array.isArray(expiredRecordings)
+      ? (expiredRecordings as Array<{ id: string; storage_path?: string | null }>)
+      : [];
+
+    if (expiredList.length > 0) {
+      const pathsToRemove = expiredList
+        .map((r) => (typeof r.storage_path === "string" ? r.storage_path.trim() : ""))
+        .filter((p) => Boolean(p) && !p.includes(".."));
+
+      if (
+        pathsToRemove.length > 0 &&
+        typeof admin.storage?.from === "function"
+      ) {
+        await admin.storage.from("meeting-recordings").remove(pathsToRemove);
+      }
+
+      for (const rec of expiredList) {
+        if (typeof rec.id === "string") {
+          const tableRef = admin.from("meeting_recordings") as unknown as {
+            delete?: () => { eq: (col: string, val: string) => Promise<{ error: unknown }> };
+          };
+          if (typeof tableRef.delete === "function") {
+            const { error: delErr } = await tableRef.delete().eq("id", rec.id);
+            if (!delErr) {
+              recordingsPurged += 1;
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // Do not fail the entire cron tick if retention cleanup encounters a transient storage/schema issue.
+  }
+
   return NextResponse.json(
     {
       ok: true,
       processedAt: nowIso,
       summary,
+      recordingsPurged,
     },
     { status: 200 }
   );

@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { isServerSupabaseAdminConfigured } from "@/lib/env";
+import { extractTrustedClientIp } from "@/lib/security/client-ip";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -32,10 +33,7 @@ const reportSchema = z.object({
 });
 
 function resolveRateKey(request: NextRequest): string {
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip")?.trim() ||
-    "unknown-client";
+  const ip = extractTrustedClientIp(request);
   return crypto
     .createHash("sha256")
     .update(`profile-report:${ip}`)

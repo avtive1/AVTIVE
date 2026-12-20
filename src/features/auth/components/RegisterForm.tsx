@@ -248,18 +248,20 @@ export function RegisterForm() {
 
             <p className="flex items-center gap-1.5 text-[11px] text-gray-500">
               <AlertCircle className="size-3.5 shrink-0 text-gray-400" />
-              <span>Must contain 1 uppercase letter, 1 number, min. 8 characters.</span>
+              <span>
+                Must contain 1 uppercase, 1 lowercase, 1 number, min. 8 characters.
+              </span>
             </p>
 
             {password.length > 0 ? (
               <div className="mt-1 space-y-2">
-                <div className="grid grid-cols-3 gap-1.5" aria-label="Password strength">
-                  {[1, 2, 3].map((step) => {
+                <div className="grid grid-cols-4 gap-1.5" aria-label="Password strength">
+                  {[1, 2, 3, 4].map((step) => {
                     const active = strength.score >= step;
                     const colorClass =
-                      strength.score === 1
+                      strength.score <= 1
                         ? "bg-red-500"
-                        : strength.score === 2
+                        : strength.score <= 3
                           ? "bg-amber-500"
                           : "bg-emerald-500";
                     return (
@@ -286,7 +288,15 @@ export function RegisterForm() {
                     ) : (
                       <X className="size-3.5 text-gray-400" />
                     )}
-                    <span>At least 1 uppercase</span>
+                    <span>At least 1 uppercase letter</span>
+                  </li>
+                  <li className="flex items-center gap-1.5">
+                    {strength.hasLowercase ? (
+                      <Check className="size-3.5 text-emerald-500" />
+                    ) : (
+                      <X className="size-3.5 text-gray-400" />
+                    )}
+                    <span>At least 1 lowercase letter</span>
                   </li>
                   <li className="flex items-center gap-1.5">
                     {strength.hasNumber ? (

@@ -15,10 +15,12 @@ import {
   Play,
   RefreshCw,
   Save,
+  Search,
   ShieldCheck,
   Sparkles,
   Square,
   Trash2,
+  Volume2,
 } from "lucide-react";
 import type { ConnectionRecord } from "@/features/leads/leads.types";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
@@ -109,6 +111,80 @@ export function SmartNotesWorkspace({
   const [recordings, setRecordings] =
     useState<MeetingRecordingRecord[]>(initialRecordings);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [noteSearch, setNoteSearch] = useState("");
+  const [playbackUrls, setPlaybackUrls] = useState<Record<string, string>>({});
+  const [loadingPlaybackId, setLoadingPlaybackId] = useState<string | null>(null);
+
+  const [syncedNotesState, setSyncedNotesState] = useState({
+    wsId: profile.activeWorkspace.id,
+    initialNotes,
+    initialRecordings,
+  });
+  if (
+    syncedNotesState.wsId !== profile.activeWorkspace.id ||
+    syncedNotesState.initialNotes !== initialNotes ||
+    syncedNotesState.initialRecordings !== initialRecordings
+  ) {
+    setSyncedNotesState({
+      wsId: profile.activeWorkspace.id,
+      initialNotes,
+      initialRecordings,
+    });
+    setNotes(initialNotes);
+    setRecordings(initialRecordings);
+    setEditingId(null);
+    setNoteSearch("");
+    setPlaybackUrls({});
+  }
+
+  const filteredNotes = useMemo(() => {
+    const query = noteSearch.trim().toLowerCase();
+    if (!query) return notes;
+    return notes.filter((note) => {
+      const haystack = [
+        note.title,
+        note.connectionName ?? "",
+        note.rawInput,
+        note.structuredNotes.summary,
+        ...note.structuredNotes.keyPoints,
+        ...note.structuredNotes.actionItems,
+        ...note.structuredNotes.decisions,
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [notes, noteSearch]);
+
+  const handleLoadAudioPlayback = async (recordingId: string) => {
+    setLoadingPlaybackId(recordingId);
+    setRecorderFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/dashboard/smart-notes/recordings?id=${encodeURIComponent(recordingId)}`
+      );
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        signedUrl?: string;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.ok || !data.signedUrl) {
+        setRecorderFeedback({
+          type: "error",
+          text: data?.error || "Unable to load temporary audio playback link.",
+        });
+        return;
+      }
+      setPlaybackUrls((prev) => ({ ...prev, [recordingId]: data.signedUrl! }));
+    } catch {
+      setRecorderFeedback({
+        type: "error",
+        text: "Network error while requesting audio playback link.",
+      });
+    } finally {
+      setLoadingPlaybackId(null);
+    }
+  };
 
   // In-App AI Notetaker Recorder state (mandatory participant consent before recording)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -967,39 +1043,64 @@ export function SmartNotesWorkspace({
                 {recordings.slice(0, 5).map((rec) => (
                   <div
                     key={rec.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-100 bg-[#F9FAFB] px-3 py-2 text-xs"
+                    className="space-y-2 rounded-lg border border-gray-100 bg-[#F9FAFB] px-3 py-2 text-xs"
                   >
-                    <div className="min-w-0">
-                      <p className="font-medium text-gray-800">
-                        {new Date(rec.createdAt).toLocaleString()} ·{" "}
-                        {rec.durationSeconds != null
-                          ? formatTimer(rec.durationSeconds)
-                          : `${Math.max(1, Math.round(rec.fileSizeBytes / 1024))} KB`}
-                      </p>
-                      <p className="text-[11px] text-gray-500">
-                        Status: {rec.status} · Retention expires{" "}
-                        {new Date(rec.retentionExpiresAt).toLocaleDateString()}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {rec.transcript ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-gray-800">
+                          {new Date(rec.createdAt).toLocaleString()} ·{" "}
+                          {rec.durationSeconds != null
+                            ? formatTimer(rec.durationSeconds)
+                            : `${Math.max(1, Math.round(rec.fileSizeBytes / 1024))} KB`}
+                        </p>
+                        <p className="text-[11px] text-gray-500">
+                          Status: {rec.status} · Retention expires{" "}
+                          {new Date(rec.retentionExpiresAt).toLocaleDateString()}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => setRawInput(rec.transcript!.slice(0, 15000))}
-                          className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-medium text-[#335CFF] hover:bg-blue-100"
+                          disabled={loadingPlaybackId === rec.id}
+                          onClick={() => void handleLoadAudioPlayback(rec.id)}
+                          className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                         >
-                          Load Transcript
+                          <Volume2 className="size-3 text-[#335CFF]" />
+                          <span>
+                            {loadingPlaybackId === rec.id
+                              ? "Loading..."
+                              : playbackUrls[rec.id]
+                                ? "Refresh Audio"
+                                : "Play Audio"}
+                          </span>
                         </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        aria-label="Delete recording"
-                        onClick={() => void handleDeleteRecording(rec.id)}
-                        className="inline-flex size-7 items-center justify-center rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
+                        {rec.transcript ? (
+                          <button
+                            type="button"
+                            onClick={() => setRawInput(rec.transcript!.slice(0, 15000))}
+                            className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-medium text-[#335CFF] hover:bg-blue-100"
+                          >
+                            Load Transcript
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          aria-label="Delete recording"
+                          onClick={() => void handleDeleteRecording(rec.id)}
+                          className="inline-flex size-7 items-center justify-center rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
                     </div>
+                    {playbackUrls[rec.id] ? (
+                      <audio
+                        controls
+                        preload="none"
+                        src={playbackUrls[rec.id]}
+                        className="h-9 w-full"
+                      />
+                    ) : null}
                   </div>
                 ))}
               </div>
@@ -1611,16 +1712,37 @@ export function SmartNotesWorkspace({
                 Saved Meeting Notes
               </h3>
             </div>
-            <span className="text-xs text-gray-400">{notes.length} saved</span>
+            <span className="text-xs text-gray-400">
+              {filteredNotes.length}
+              {noteSearch.trim() ? ` of ${notes.length}` : ""} saved
+            </span>
           </div>
+
+          {notes.length > 0 ? (
+            <div className="relative mt-3">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-gray-400" />
+              <input
+                type="search"
+                value={noteSearch}
+                onChange={(e) => setNoteSearch(e.target.value)}
+                placeholder="Search notes, summaries, action items, or contacts..."
+                aria-label="Search saved meeting notes"
+                className="h-9 w-full rounded-lg border border-gray-200 bg-[#F9FAFB] pr-3 pl-8 text-xs text-gray-800 placeholder:text-gray-400 focus:border-[#335CFF] focus:bg-white focus:outline-none"
+              />
+            </div>
+          ) : null}
 
           {notes.length === 0 ? (
             <div className="mt-5 rounded-xl border border-dashed border-gray-200 bg-[#F9FAFB] px-4 py-12 text-center text-xs text-gray-500">
               No meeting notes saved yet. Your notes are private to your account.
             </div>
+          ) : filteredNotes.length === 0 ? (
+            <div className="mt-5 rounded-xl border border-dashed border-gray-200 bg-[#F9FAFB] px-4 py-10 text-center text-xs text-gray-500">
+              No saved notes match &ldquo;{noteSearch.trim()}&rdquo;.
+            </div>
           ) : (
             <div className="mt-4 space-y-3">
-              {notes.map((note) => (
+              {filteredNotes.map((note) => (
                 <article
                   key={note.id}
                   className="rounded-xl border border-gray-100 bg-[#F9FAFB] p-3.5"

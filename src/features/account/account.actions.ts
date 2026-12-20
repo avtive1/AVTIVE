@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { getActiveAccountSuspension } from "@/features/auth/auth.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -11,6 +12,7 @@ const changePasswordSchema = z.object({
     .string()
     .min(8, "New password must be at least 8 characters.")
     .regex(/[A-Z]/, "New password must include at least one uppercase letter.")
+    .regex(/[a-z]/, "New password must include at least one lowercase letter.")
     .regex(/[0-9]/, "New password must include at least one number."),
 });
 
@@ -36,6 +38,10 @@ export async function changePasswordAction(input: {
   } = await supabase.auth.getUser();
   if (!user || !user.email) {
     return { ok: false, message: "Your session has expired. Please sign in again." };
+  }
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return { ok: false, message: "Your account is currently suspended." };
   }
 
   // Re-authenticate with current password before updating password
@@ -75,15 +81,21 @@ export async function requestAccountLifecycleAction(input: {
   if (!user) {
     return { ok: false, message: "Your session has expired. Please sign in again." };
   }
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return { ok: false, message: "Your account is currently suspended." };
+  }
 
+  const dbRequestType =
+    input.requestType === "deletion" ? "delete" : "deactivate";
   const now = new Date().toISOString();
   const { data: inserted, error } = await supabase
     .from("account_lifecycle_requests")
     .insert({
       user_id: user.id,
-      request_type: input.requestType,
+      request_type: dbRequestType,
       reason: input.reason?.trim().slice(0, 500) || null,
-      status: "requested",
+      status: "active",
       requested_at: now,
     })
     .select("id")
@@ -133,6 +145,17 @@ export async function cancelAccountLifecycleAction(
   if (!user) {
     return { ok: false, message: "Your session has expired. Please sign in again." };
   }
+  const suspension = await getActiveAccountSuspension(user.id);
+  if (suspension.suspended) {
+    return { ok: false, message: "Your account is currently suspended." };
+  }
+
+  const { data: existingRequest } = await supabase
+    .from("account_lifecycle_requests")
+    .select("id, request_type")
+    .eq("id", requestId)
+    .eq("user_id", user.id)
+    .maybeSingle();
 
   const now = new Date().toISOString();
   const { error } = await supabase
@@ -145,15 +168,26 @@ export async function cancelAccountLifecycleAction(
     return { ok: false, message: error.message };
   }
 
-  await supabase
-    .from("profiles")
-    .update({ is_public: true, updated_at: now })
-    .eq("id", user.id);
+  // Only re-publish the personal card when cancelling a temporary deactivation
+  // (never silently publish an intentionally hidden card when cancelling a deletion request).
+  if (
+    existingRequest?.request_type === "deactivate" ||
+    existingRequest?.request_type === "deactivation"
+  ) {
+    await supabase
+      .from("profiles")
+      .update({ is_public: true, updated_at: now })
+      .eq("id", user.id);
+  }
 
   revalidatePath("/account");
   revalidatePath("/profile");
   return {
     ok: true,
-    message: "Account request cancelled and your public card is visible again.",
+    message:
+      existingRequest?.request_type === "delete" ||
+      existingRequest?.request_type === "deletion"
+        ? "Account deletion request cancelled."
+        : "Account deactivation cancelled and your public card is visible again.",
   };
 }

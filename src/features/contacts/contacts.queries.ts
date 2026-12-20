@@ -2,6 +2,7 @@ import { getFullUserProfile } from "@/features/profile/profile.queries";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import type { ConnectionSource, FollowUpDeliveryStatus } from "@/features/leads/leads.types";
 import { hasModulePermission } from "@/features/workspaces/permissions";
+import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import type {
@@ -39,6 +40,10 @@ export async function getContactsWorkspaceBundle(): Promise<ContactsWorkspaceBun
   const profile = await getFullUserProfile();
   const ws = profile.activeWorkspace;
   const scopedWorkspaceId = ws.isPersonal ? null : ws.id;
+  const wsCtx =
+    ws.role === "viewer" && scopedWorkspaceId
+      ? await resolveActiveWorkspaceContext(profile.userId)
+      : null;
   const permissions = {
     canView: hasModulePermission({
       role: ws.role,
@@ -46,6 +51,7 @@ export async function getContactsWorkspaceBundle(): Promise<ContactsWorkspaceBun
       module: "contacts",
       action: "view",
       moduleOverrides: ws.modulePermissions,
+      viewerShares: wsCtx?.viewerShares,
     }),
     canCreate: hasModulePermission({
       role: ws.role,
@@ -53,6 +59,7 @@ export async function getContactsWorkspaceBundle(): Promise<ContactsWorkspaceBun
       module: "contacts",
       action: "create",
       moduleOverrides: ws.modulePermissions,
+      viewerShares: wsCtx?.viewerShares,
     }),
     canEdit: hasModulePermission({
       role: ws.role,
@@ -60,6 +67,7 @@ export async function getContactsWorkspaceBundle(): Promise<ContactsWorkspaceBun
       module: "contacts",
       action: "edit",
       moduleOverrides: ws.modulePermissions,
+      viewerShares: wsCtx?.viewerShares,
     }),
     canDelete: hasModulePermission({
       role: ws.role,
@@ -67,6 +75,7 @@ export async function getContactsWorkspaceBundle(): Promise<ContactsWorkspaceBun
       module: "contacts",
       action: "delete",
       moduleOverrides: ws.modulePermissions,
+      viewerShares: wsCtx?.viewerShares,
     }),
     canExport: hasModulePermission({
       role: ws.role,
@@ -74,6 +83,7 @@ export async function getContactsWorkspaceBundle(): Promise<ContactsWorkspaceBun
       module: "contacts",
       action: "export",
       moduleOverrides: ws.modulePermissions,
+      viewerShares: wsCtx?.viewerShares,
     }),
   };
 

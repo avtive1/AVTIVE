@@ -122,8 +122,51 @@ export function CardLivePreview({
     };
   }, []);
 
+  useEffect(() => {
+    if (!enlargedOpen && !reportOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setEnlargedOpen(false);
+        setReportOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [enlargedOpen, reportOpen]);
+
   const handleSaveContact = () => {
-    const vcf = generateVCardString(card, profileUrl);
+    const filteredCard: CardPreviewData = {
+      ...card,
+      title: visibility.fields.title ? card.title : "",
+      organization: visibility.fields.organization ? card.organization : "",
+      location: visibility.fields.location ? card.location : "",
+      about: visibility.sections.about ? card.about : "",
+      contact: {
+        ...card.contact,
+        email: visibility.fields.email ? card.contact.email : "",
+        additionalEmails: visibility.fields.email
+          ? card.contact.additionalEmails
+          : [],
+        phone: visibility.fields.phone ? card.contact.phone : "",
+        additionalPhones: visibility.fields.phone
+          ? card.contact.additionalPhones
+          : [],
+        website: visibility.fields.website ? card.contact.website : "",
+        address: visibility.fields.address ? card.contact.address : "",
+      },
+      socialLinks: visibility.sections.social ? card.socialLinks : [],
+      expertise: {
+        services: visibility.sections.services ? card.expertise.services : [],
+        skills: visibility.sections.skills ? card.expertise.skills : [],
+        portfolioLinks: visibility.sections.portfolio
+          ? card.expertise.portfolioLinks
+          : [],
+        coverLetter: visibility.sections.coverLetter
+          ? card.expertise.coverLetter
+          : "",
+      },
+    };
+    const vcf = generateVCardString(filteredCard, profileUrl);
     const blob = new Blob([vcf], { type: "text/vcard;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -873,6 +916,7 @@ export function CardLivePreview({
               </h3>
               <button
                 type="button"
+                aria-label="Close report dialog"
                 onClick={() => setReportOpen(false)}
                 className="text-gray-400 hover:text-gray-700"
               >

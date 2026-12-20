@@ -112,6 +112,27 @@ export function ContactsWorkspace({
   } | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  const [syncedInputs, setSyncedInputs] = useState({
+    wsId: profile.activeWorkspace.id,
+    initialContacts,
+    initialTags,
+  });
+  if (
+    syncedInputs.wsId !== profile.activeWorkspace.id ||
+    syncedInputs.initialContacts !== initialContacts ||
+    syncedInputs.initialTags !== initialTags
+  ) {
+    setSyncedInputs({
+      wsId: profile.activeWorkspace.id,
+      initialContacts,
+      initialTags,
+    });
+    setContacts(initialContacts);
+    setTags(initialTags);
+    setSelectedId(initialContacts[0]?.id ?? null);
+    setFeedback(null);
+  }
+
   const filteredContacts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return contacts.filter((c) => {

@@ -61,6 +61,18 @@ export function ChatbotWorkspace({
   } | null>(null);
   const [isSavingReminder, startReminderTransition] = useTransition();
 
+  // Immediately clear prior workspace chat history whenever the user switches workspaces
+  // so earlier workspace messages never bleed into the newly active workspace context.
+  const activeWorkspaceId = profile.activeWorkspace?.id ?? "personal";
+  const [prevWorkspaceId, setPrevWorkspaceId] = useState(activeWorkspaceId);
+  if (prevWorkspaceId !== activeWorkspaceId) {
+    setPrevWorkspaceId(activeWorkspaceId);
+    setMessages([]);
+    setError(null);
+    setCopiedIndex(null);
+    setRemFeedback(null);
+  }
+
   const sendMessage = async (text: string) => {
     const trimmed = text.trim();
     if (!trimmed || loading) return;

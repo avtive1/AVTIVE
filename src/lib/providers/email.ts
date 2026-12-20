@@ -1,9 +1,16 @@
+export type EmailAttachmentPayload = {
+  filename: string;
+  content: string; // Base64-encoded file content for Resend attachments API
+  contentType?: string;
+};
+
 export type EmailSendRequest = {
   to: string[];
   cc?: string[];
   subject: string;
   text: string;
   replyTo?: string;
+  attachments?: EmailAttachmentPayload[];
 };
 
 export type EmailSendResult =
@@ -77,6 +84,15 @@ export async function sendTransactionalEmail(
 
   const ccList = (request.cc ?? []).map((item) => item.trim()).filter(Boolean);
 
+  const attachments = (request.attachments ?? [])
+    .filter((att) => Boolean(att.filename?.trim() && att.content?.trim()))
+    .slice(0, 5)
+    .map((att) => ({
+      filename: att.filename.trim(),
+      content: att.content,
+      ...(att.contentType ? { content_type: att.contentType } : {}),
+    }));
+
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -89,6 +105,7 @@ export async function sendTransactionalEmail(
         to: recipients,
         ...(ccList.length > 0 ? { cc: ccList } : {}),
         ...(request.replyTo?.trim() ? { reply_to: request.replyTo.trim() } : {}),
+        ...(attachments.length > 0 ? { attachments } : {}),
         subject: request.subject,
         text: request.text,
       }),

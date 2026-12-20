@@ -188,6 +188,26 @@ vi.mock("@/lib/supabase/server", () => ({
       return { data: null, error: { code: "PGRST202", message: "Unknown RPC" } };
     },
     from: (table: string) => {
+      if (table === "account_suspensions") {
+        const suspChain = {
+          eq: () => suspChain,
+          order: () => suspChain,
+          limit: () => suspChain,
+          maybeSingle: async () => ({ data: null, error: null }),
+        };
+        return { select: () => suspChain };
+      }
+      if (table === "user_settings" || table === "contacts") {
+        const emptyChain = {
+          eq: () => emptyChain,
+          is: () => emptyChain,
+          maybeSingle: async () => ({ data: null, error: null }),
+        };
+        return {
+          select: () => emptyChain,
+          insert: async () => ({ error: null }),
+        };
+      }
       if (table !== "connections") {
         throw new Error(`Unexpected table ${table}`);
       }
@@ -197,6 +217,9 @@ vi.mock("@/lib/supabase/server", () => ({
           const builder = {
             eq(col: string, val: string) {
               filters[col] = val;
+              return builder;
+            },
+            is() {
               return builder;
             },
             maybeSingle: async () => {

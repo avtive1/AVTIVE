@@ -109,12 +109,16 @@ export async function getPlatformAdminRecord(
       return { isAdmin: false, adminRole: null };
     }
 
-    const role: PlatformAdminRole =
-      data.admin_role === "moderator" || data.admin_role === "verifier"
-        ? data.admin_role
-        : "super_admin";
+    const rawRole = data.admin_role;
+    if (
+      rawRole !== "super_admin" &&
+      rawRole !== "moderator" &&
+      rawRole !== "verifier"
+    ) {
+      return { isAdmin: false, adminRole: null };
+    }
 
-    return { isAdmin: true, adminRole: role };
+    return { isAdmin: true, adminRole: rawRole };
   } catch {
     return { isAdmin: false, adminRole: null };
   }

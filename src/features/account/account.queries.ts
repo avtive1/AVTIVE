@@ -43,7 +43,9 @@ export async function getAccountSettingsBundle(): Promise<{
     (row) => ({
       id: row.id,
       requestType:
-        row.request_type === "deletion" ? "deletion" : "deactivation",
+        row.request_type === "delete" || row.request_type === "deletion"
+          ? "deletion"
+          : "deactivation",
       reason: row.reason,
       status: row.status,
       requestedAt: row.requested_at,

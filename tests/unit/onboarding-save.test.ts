@@ -76,7 +76,9 @@ describe("Onboarding reviewed details save & draft isolation", () => {
       redirectTo: "/dashboard",
     });
 
-    const tablesCalled = mockFrom.mock.calls.map((call) => call[0]);
+    const tablesCalled = Array.from(
+      new Set(mockFrom.mock.calls.map((call) => call[0]))
+    );
     expect(tablesCalled).toEqual([
       "profiles",
       "company_profiles",

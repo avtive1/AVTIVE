@@ -4,7 +4,7 @@ import { getSiteUrl, isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
 const NON_ENUMERATING_SUCCESS_MESSAGE =
-  "If an account exists for that email, a password reset link has been sent.";
+  "If an account exists for that email, a password reset link has been requested.";
 
 /**
  * Non-enumerating password reset request endpoint backed by Supabase Auth.

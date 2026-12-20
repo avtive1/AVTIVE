@@ -6,7 +6,7 @@ export type RecommendationStatus =
   | "published_on_profile";
 
 export type RecommendationRequestStatus =
-  | "sent"
+  | "pending"
   | "submitted"
   | "expired"
   | "cancelled";

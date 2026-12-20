@@ -203,6 +203,7 @@ export function GeneralSettingsEditor({
       liveCard={liveCard}
       savedSlug={initialProfile.card.usernameSlug}
       notifications={initialProfile.notifications}
+      isPlatformAdmin={initialProfile.isPlatformAdmin}
       schemaNotice={schemaNotice}
     >
       <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-12">

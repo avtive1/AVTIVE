@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
 import { AvtiveLogo } from "@/components/layout/AvtiveLogo";
 import {
   getActiveAccountSuspension,
   getCurrentUser,
 } from "@/features/auth/auth.queries";
-import { signOutUser } from "@/features/auth/auth.actions";
+import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,9 @@ export default async function SuspendedAccountPage() {
 
   async function handleSignOut() {
     "use server";
-    await signOutUser();
+    const supabase = await createClient();
+    await supabase.auth.signOut();
+    redirect("/login");
   }
 
   return (
