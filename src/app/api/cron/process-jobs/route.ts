@@ -23,6 +23,17 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+const MAX_JOB_ATTEMPTS = 3;
+const RETRY_BACKOFF_MINUTES = [5, 15] as const;
+
+function computeRetryScheduleIso(attemptNumber: number): string {
+  const backoffMins =
+    RETRY_BACKOFF_MINUTES[
+      Math.max(0, Math.min(RETRY_BACKOFF_MINUTES.length - 1, attemptNumber - 1))
+    ] ?? 15;
+  return new Date(Date.now() + backoffMins * 60 * 1000).toISOString();
+}
+
 type ScheduledJobRow = Database["public"]["Tables"]["scheduled_jobs"]["Row"];
 
 function sanitizeJobErrorMessage(raw: unknown): string {
@@ -447,22 +458,29 @@ async function handleCronDispatch(request: NextRequest) {
           }
           summary.sent += 1;
         } else {
+          const currentAttempt = (job.attempts ?? 0) + 1;
+          const canRetry = !result.unconfigured && currentAttempt < MAX_JOB_ATTEMPTS;
           const nextStatus = result.unconfigured
             ? "provider_unconfigured"
-            : "failed";
+            : canRetry
+              ? "pending"
+              : "failed";
+          const safeError = sanitizeJobErrorMessage(result.error);
           const { error: failErr } = await admin
             .from("scheduled_jobs")
             .update({
               status: nextStatus,
-              last_error: result.error,
-              processed_at: processedAt,
+              last_error: safeError,
+              ...(canRetry
+                ? { scheduled_for: computeRetryScheduleIso(currentAttempt) }
+                : { processed_at: processedAt }),
             })
             .eq("id", job.id);
           if (failErr) {
             throw new Error(failErr.message);
           }
 
-          if (job.connection_id && connectionFollowUpStatus !== "sent") {
+          if (!canRetry && job.connection_id && connectionFollowUpStatus !== "sent") {
             await admin
               .from("connections")
               .update({ follow_up_status: "failed" })
@@ -695,19 +713,25 @@ async function handleCronDispatch(request: NextRequest) {
       }
     } catch (error) {
       const message = sanitizeJobErrorMessage(error);
+      const currentAttempt = (job.attempts ?? 0) + 1;
+      const canRetry = currentAttempt < MAX_JOB_ATTEMPTS;
       console.error("[cron/process-jobs] job execution failed", {
         jobId: job.id,
         jobType: job.job_type,
+        attempt: currentAttempt,
+        willRetry: canRetry,
       });
       await admin
         .from("scheduled_jobs")
         .update({
-          status: "failed",
+          status: canRetry ? "pending" : "failed",
           last_error: message,
-          processed_at: processedAt,
+          ...(canRetry
+            ? { scheduled_for: computeRetryScheduleIso(currentAttempt) }
+            : { processed_at: processedAt }),
         })
         .eq("id", job.id);
-      if (job.reminder_id) {
+      if (!canRetry && job.reminder_id) {
         await admin
           .from("reminders")
           .update({ status: "failed", error_message: message })
