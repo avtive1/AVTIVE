@@ -1,7 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { hasModulePermission } from "@/features/workspaces/permissions";
+import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
+import { formatUserSafeDbError } from "@/lib/security/safe-error";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database.types";
 import {
@@ -44,9 +47,27 @@ export async function saveSharingConfigAction(
     };
   }
 
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (
+    wsCtx.workspaceId &&
+    !hasModulePermission({
+      role: wsCtx.role,
+      module: "digital_cards",
+      action: "edit",
+      moduleOverrides: wsCtx.modulePermissions,
+    })
+  ) {
+    return {
+      ok: false,
+      formError:
+        "You do not have permission to modify sharing settings for this workspace.",
+    };
+  }
+
   const data = parsed.data;
   const payload: SharingInsert = {
     user_id: user.id,
+    workspace_id: wsCtx.workspaceId,
     updated_at: new Date().toISOString(),
   };
 
@@ -74,27 +95,61 @@ export async function saveSharingConfigAction(
     payload.sig_disclaimer = data.sigDisclaimer;
   }
 
-  const { error } = await supabase
-    .from("sharing_configs")
-    .upsert(payload, { onConflict: "user_id" });
+  // Scope write strictly to either the active Team workspace or Personal workspace (workspace_id IS NULL)
+  const existingQuery = wsCtx.workspaceId
+    ? supabase
+        .from("sharing_configs")
+        .select("id")
+        .eq("workspace_id", wsCtx.workspaceId)
+        .maybeSingle()
+    : supabase
+        .from("sharing_configs")
+        .select("id")
+        .eq("user_id", user.id)
+        .is("workspace_id", null)
+        .maybeSingle();
 
-  if (error) {
-    const msg = error.message ?? "";
-    if (
-      error.code === "PGRST205" ||
-      error.code === "42P01" ||
-      msg.toLowerCase().includes("pgrst205") ||
-      msg.toLowerCase().includes("does not exist")
-    ) {
+  const existingRes = await existingQuery;
+  let error = existingRes.error;
+
+  if (
+    error &&
+    (error.code === "42703" || error.message?.includes("workspace_id"))
+  ) {
+    // Pre-Migration #17 fallback: only save Personal workspace rows (never overwrite personal row from Team!)
+    if (wsCtx.workspaceId) {
       return {
         ok: false,
         formError:
-          "Sharing settings storage is not available in this database yet (PGRST205).",
+          "Workspace-specific sharing settings require the latest database migration before saving.",
       };
     }
+    const { workspace_id: _omitted, ...legacyPayload } = payload;
+    void _omitted;
+    const legacyRes = await supabase
+      .from("sharing_configs")
+      .upsert(legacyPayload, { onConflict: "user_id" });
+    error = legacyRes.error;
+  } else if (!error) {
+    if (existingRes.data?.id) {
+      const updateRes = await supabase
+        .from("sharing_configs")
+        .update(payload)
+        .eq("id", existingRes.data.id);
+      error = updateRes.error;
+    } else {
+      const insertRes = await supabase.from("sharing_configs").insert(payload);
+      error = insertRes.error;
+    }
+  }
+
+  if (error) {
     return {
       ok: false,
-      formError: msg || "Unable to save sharing settings.",
+      formError: formatUserSafeDbError(
+        error,
+        "Unable to save sharing settings right now."
+      ),
     };
   }
 

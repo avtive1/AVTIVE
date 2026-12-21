@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
+  BadgeCheck,
   Bell,
   CheckCheck,
   CheckCircle2,
@@ -15,6 +16,7 @@ import {
   Menu,
   Plus,
   QrCode,
+  ShieldCheck,
   UserPen,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -33,6 +35,9 @@ type DashboardHeaderProps = {
   nextIncompleteProfileHref?: string;
   nextIncompleteProfileLabel?: string;
   publicSlug?: string;
+  isVerified?: boolean;
+  isPersonalWorkspace?: boolean;
+  canEditCard?: boolean;
   notifications?: NotificationRecord[];
   onSelectConnection?: (connectionId: string) => void;
   onRefreshNotifications?: () => void;
@@ -61,6 +66,9 @@ export function DashboardHeader({
   nextIncompleteProfileHref = "/profile",
   nextIncompleteProfileLabel = "Complete Profile",
   publicSlug,
+  isVerified = false,
+  isPersonalWorkspace = true,
+  canEditCard = true,
   notifications: initialNotifications = [],
   onSelectConnection,
   onRefreshNotifications,
@@ -206,8 +214,8 @@ export function DashboardHeader({
   };
 
   return (
-    <header className="relative z-30 border-b border-gray-200 bg-white px-4 py-3.5 sm:px-7 sm:py-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <header className="relative z-30 flex min-h-[88px] items-center border-b border-gray-200 bg-white px-4 py-3.5 sm:px-7 sm:py-4">
+      <div className="flex w-full flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
@@ -219,10 +227,23 @@ export function DashboardHeader({
           </button>
 
           <div className="min-w-0">
-            <h1 className="truncate text-lg font-semibold text-gray-900 sm:text-xl">
-              {fullName}
-            </h1>
-            <div className="mt-1 flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="truncate text-lg font-semibold text-gray-900 sm:text-xl">
+                {fullName}
+              </h1>
+              {isVerified ? (
+                <Badge
+                  variant="primary"
+                  size="sm"
+                  className="rounded-md"
+                  data-testid="header-verified-badge"
+                >
+                  <BadgeCheck className="size-3" />
+                  <span>Verified</span>
+                </Badge>
+              ) : null}
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-2.5 sm:gap-3">
               <span className="text-xs text-gray-500 sm:text-sm">
                 Welcome to Avtive
               </span>
@@ -231,7 +252,11 @@ export function DashboardHeader({
                 <Progress
                   value={clampedCompletion}
                   tone={completionTheme.tier}
-                  aria-label="Profile completion"
+                  aria-label={
+                    isPersonalWorkspace
+                      ? "Personal profile completion"
+                      : "Workspace card completion"
+                  }
                   data-completion-tier={completionTheme.tier}
                   className={`w-24 sm:w-28 ${completionTheme.trackClass}`}
                   barClassName={completionTheme.barClass}
@@ -244,18 +269,33 @@ export function DashboardHeader({
               </div>
 
               {isComplete ? (
-                <Badge variant="success" size="sm" className="rounded-md">
-                  <CheckCircle2 className="size-3 text-emerald-600" />
-                  <span>Profile Completed</span>
-                </Badge>
-              ) : (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge variant="success" size="sm" className="rounded-md">
+                    <CheckCircle2 className="size-3 text-emerald-600" />
+                    <span>
+                      {isPersonalWorkspace
+                        ? "Profile Completed"
+                        : "Card Completed"}
+                    </span>
+                  </Badge>
+                  {isPersonalWorkspace && !isVerified ? (
+                    <Link
+                      href="/verification"
+                      className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-[#335CFF] transition-colors hover:bg-blue-100"
+                    >
+                      <ShieldCheck className="size-3" />
+                      <span>Verify Identity</span>
+                    </Link>
+                  ) : null}
+                </div>
+              ) : canEditCard ? (
                 <Link
                   href={nextIncompleteProfileHref}
                   className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${completionTheme.ctaClass}`}
                 >
                   <span>{nextIncompleteProfileLabel}</span>
                 </Link>
-              )}
+              ) : null}
             </div>
           </div>
         </div>

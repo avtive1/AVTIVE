@@ -4,6 +4,7 @@ import { normalizeLanguageCode } from "@/features/cards/cards.schemas";
 import {
   normalizeSubscriptionTier,
   normalizeVCardTheme,
+  V1_FREE_BETA_ENABLED,
   type AdditionalEmailEntry,
   type AdditionalPhoneEntry,
   type PublicRecommendationItem,
@@ -173,6 +174,17 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
   let recommendations: PublicRecommendationItem[] = [];
   let isPlatformAdmin = false;
 
+  // Track strictly persisted personal DB fields so completion never inflates from auth-email fallbacks
+  let persistedPersonalName = "";
+  let persistedPersonalTitle = "";
+  let persistedPersonalOrg = "";
+  let persistedPersonalAbout = "";
+  let persistedPersonalAvatar: string | null = null;
+  let persistedPersonalContactEmail = "";
+  let persistedPersonalPhone = "";
+  let persistedPersonalAddress = "";
+  let persistedPersonalSlug = "";
+
   if (isPublicSupabaseConfigured()) {
     const supabase = await createClient();
 
@@ -267,14 +279,32 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
         .maybeSingle();
 
       if (!stage2ProfileRes.error && stage2ProfileRes.data) {
-        if (stage2ProfileRes.data.name?.trim()) name = stage2ProfileRes.data.name.trim();
-        if (stage2ProfileRes.data.title?.trim()) title = stage2ProfileRes.data.title.trim();
-        if (stage2ProfileRes.data.about?.trim()) about = stage2ProfileRes.data.about.trim();
-        if (stage2ProfileRes.data.avatar_url?.trim()) avatarUrl = stage2ProfileRes.data.avatar_url.trim();
+        if (stage2ProfileRes.data.name?.trim()) {
+          name = stage2ProfileRes.data.name.trim();
+          persistedPersonalName = name;
+        }
+        if (stage2ProfileRes.data.title?.trim()) {
+          title = stage2ProfileRes.data.title.trim();
+          persistedPersonalTitle = title;
+        }
+        if (stage2ProfileRes.data.about?.trim()) {
+          about = stage2ProfileRes.data.about.trim();
+          persistedPersonalAbout = about;
+        }
+        if (stage2ProfileRes.data.avatar_url?.trim()) {
+          avatarUrl = stage2ProfileRes.data.avatar_url.trim();
+          persistedPersonalAvatar = avatarUrl;
+        }
         if (stage2ProfileRes.data.cover_url?.trim()) coverUrl = stage2ProfileRes.data.cover_url.trim();
-        if (stage2ProfileRes.data.username_slug?.trim()) usernameSlug = stage2ProfileRes.data.username_slug.trim();
+        if (stage2ProfileRes.data.username_slug?.trim()) {
+          usernameSlug = stage2ProfileRes.data.username_slug.trim();
+          persistedPersonalSlug = usernameSlug;
+        }
         if (typeof stage2ProfileRes.data.is_public === "boolean") isPublic = stage2ProfileRes.data.is_public;
-        if (stage2ProfileRes.data.organization?.trim()) organization = stage2ProfileRes.data.organization.trim();
+        if (stage2ProfileRes.data.organization?.trim()) {
+          organization = stage2ProfileRes.data.organization.trim();
+          persistedPersonalOrg = organization;
+        }
         if (stage2ProfileRes.data.location?.trim()) location = stage2ProfileRes.data.location.trim();
       } else {
         profileExtensionsReady = false;
@@ -284,22 +314,52 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
           .eq("id", user.id)
           .maybeSingle();
         if (baseProfileRes.data) {
-          if (baseProfileRes.data.name?.trim()) name = baseProfileRes.data.name.trim();
-          if (baseProfileRes.data.title?.trim()) title = baseProfileRes.data.title.trim();
-          if (baseProfileRes.data.about?.trim()) about = baseProfileRes.data.about.trim();
-          if (baseProfileRes.data.avatar_url?.trim()) avatarUrl = baseProfileRes.data.avatar_url.trim();
+          if (baseProfileRes.data.name?.trim()) {
+            name = baseProfileRes.data.name.trim();
+            persistedPersonalName = name;
+          }
+          if (baseProfileRes.data.title?.trim()) {
+            title = baseProfileRes.data.title.trim();
+            persistedPersonalTitle = title;
+          }
+          if (baseProfileRes.data.about?.trim()) {
+            about = baseProfileRes.data.about.trim();
+            persistedPersonalAbout = about;
+          }
+          if (baseProfileRes.data.avatar_url?.trim()) {
+            avatarUrl = baseProfileRes.data.avatar_url.trim();
+            persistedPersonalAvatar = avatarUrl;
+          }
           if (baseProfileRes.data.cover_url?.trim()) coverUrl = baseProfileRes.data.cover_url.trim();
         }
       }
     } else if (extProfileRes.data) {
-      if (extProfileRes.data.name?.trim()) name = extProfileRes.data.name.trim();
-      if (extProfileRes.data.title?.trim()) title = extProfileRes.data.title.trim();
-      if (extProfileRes.data.about?.trim()) about = extProfileRes.data.about.trim();
-      if (extProfileRes.data.avatar_url?.trim()) avatarUrl = extProfileRes.data.avatar_url.trim();
+      if (extProfileRes.data.name?.trim()) {
+        name = extProfileRes.data.name.trim();
+        persistedPersonalName = name;
+      }
+      if (extProfileRes.data.title?.trim()) {
+        title = extProfileRes.data.title.trim();
+        persistedPersonalTitle = title;
+      }
+      if (extProfileRes.data.about?.trim()) {
+        about = extProfileRes.data.about.trim();
+        persistedPersonalAbout = about;
+      }
+      if (extProfileRes.data.avatar_url?.trim()) {
+        avatarUrl = extProfileRes.data.avatar_url.trim();
+        persistedPersonalAvatar = avatarUrl;
+      }
       if (extProfileRes.data.cover_url?.trim()) coverUrl = extProfileRes.data.cover_url.trim();
-      if (extProfileRes.data.username_slug?.trim()) usernameSlug = extProfileRes.data.username_slug.trim();
+      if (extProfileRes.data.username_slug?.trim()) {
+        usernameSlug = extProfileRes.data.username_slug.trim();
+        persistedPersonalSlug = usernameSlug;
+      }
       if (typeof extProfileRes.data.is_public === "boolean") isPublic = extProfileRes.data.is_public;
-      if (extProfileRes.data.organization?.trim()) organization = extProfileRes.data.organization.trim();
+      if (extProfileRes.data.organization?.trim()) {
+        organization = extProfileRes.data.organization.trim();
+        persistedPersonalOrg = organization;
+      }
       if (extProfileRes.data.location?.trim()) location = extProfileRes.data.location.trim();
       visibilityConfig = normalizeCardVisibilityConfig(
         extProfileRes.data.visibility_config
@@ -309,9 +369,11 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     if (companyRes.data) {
       if (!organization && companyRes.data.company_name?.trim()) {
         organization = companyRes.data.company_name.trim();
+        persistedPersonalOrg = organization;
       }
       if (!title && companyRes.data.title?.trim()) {
         title = companyRes.data.title.trim();
+        persistedPersonalTitle = title;
       }
       if (!website && companyRes.data.website_url?.trim()) {
         website = companyRes.data.website_url.trim();
@@ -326,16 +388,34 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
         .eq("user_id", user.id)
         .maybeSingle();
       if (baseContactRes.data) {
-        if (baseContactRes.data.email?.trim()) contactEmail = baseContactRes.data.email.trim();
+        if (baseContactRes.data.email?.trim()) {
+          contactEmail = baseContactRes.data.email.trim();
+          persistedPersonalContactEmail = contactEmail;
+        }
         if (baseContactRes.data.country_code?.trim()) countryCode = baseContactRes.data.country_code.trim();
-        if (baseContactRes.data.phone?.trim()) phone = baseContactRes.data.phone.trim();
-        if (baseContactRes.data.address?.trim()) address = baseContactRes.data.address.trim();
+        if (baseContactRes.data.phone?.trim()) {
+          phone = baseContactRes.data.phone.trim();
+          persistedPersonalPhone = phone;
+        }
+        if (baseContactRes.data.address?.trim()) {
+          address = baseContactRes.data.address.trim();
+          persistedPersonalAddress = address;
+        }
       }
     } else if (extContactRes.data) {
-      if (extContactRes.data.email?.trim()) contactEmail = extContactRes.data.email.trim();
+      if (extContactRes.data.email?.trim()) {
+        contactEmail = extContactRes.data.email.trim();
+        persistedPersonalContactEmail = contactEmail;
+      }
       if (extContactRes.data.country_code?.trim()) countryCode = extContactRes.data.country_code.trim();
-      if (extContactRes.data.phone?.trim()) phone = extContactRes.data.phone.trim();
-      if (extContactRes.data.address?.trim()) address = extContactRes.data.address.trim();
+      if (extContactRes.data.phone?.trim()) {
+        phone = extContactRes.data.phone.trim();
+        persistedPersonalPhone = phone;
+      }
+      if (extContactRes.data.address?.trim()) {
+        address = extContactRes.data.address.trim();
+        persistedPersonalAddress = address;
+      }
       if (extContactRes.data.website?.trim()) website = extContactRes.data.website.trim();
       additionalEmails = parseAdditionalEmails(extContactRes.data.additional_emails);
       additionalPhones = parseAdditionalPhones(extContactRes.data.additional_phones);
@@ -390,10 +470,16 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
 
     if (entitlementRes.error) {
       entitlementsReady = false;
-      entitledTier = "basic";
+      entitledTier = V1_FREE_BETA_ENABLED ? "platinum" : "basic";
     } else if (entitlementRes.data?.tier) {
-      entitledTier = normalizeSubscriptionTier(entitlementRes.data.tier);
+      entitledTier = V1_FREE_BETA_ENABLED
+        ? "platinum"
+        : normalizeSubscriptionTier(entitlementRes.data.tier);
+    } else if (V1_FREE_BETA_ENABLED) {
+      entitledTier = "platinum";
     }
+  } else if (V1_FREE_BETA_ENABLED) {
+    entitledTier = "platinum";
   }
 
   // Ensure slug is always populated even before DB backfill
@@ -401,9 +487,35 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     usernameSlug = deriveFallbackSlug(name, user.id);
   }
 
-  const firstName = name.split(/\s+/)[0] || "User";
+  const personalUserName = name;
+  const personalAvatarUrl = avatarUrl;
+  const firstName = personalUserName.split(/\s+/)[0] || "User";
   const initial = firstName.charAt(0).toUpperCase() || "A";
   const defaultWorkspaceName = `${firstName}'s Workspace`;
+
+  // Compute strictly persisted Personal Profile completion BEFORE loading any Team workspace card
+  const personalCompletionInput = {
+    fullName: persistedPersonalName,
+    title: persistedPersonalTitle,
+    organization: persistedPersonalOrg,
+    about: persistedPersonalAbout,
+    avatarUrl: persistedPersonalAvatar,
+    linksCount: socialLinks.length,
+    contactConfigured: Boolean(
+      persistedPersonalContactEmail &&
+        (persistedPersonalPhone || persistedPersonalAddress)
+    ),
+    skillsCount: skills.length + services.length,
+  };
+  const personalProfileCompletionPercent = calculateProfileCompletion(
+    personalCompletionInput
+  );
+  const personalNextIncompleteTarget = getNextIncompleteProfileTarget(
+    personalCompletionInput
+  );
+  let activeCardReady = Boolean(
+    persistedPersonalName && persistedPersonalTitle && (persistedPersonalSlug || usernameSlug)
+  );
 
   const workspacesState = await getUserWorkspacesState(
     user.id,
@@ -414,6 +526,15 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
 
   // When an additional (non-personal) workspace is active, load its isolated workspace card
   // so personal private data is never leaked across unrelated workspaces.
+  let activeCardPersistedName = persistedPersonalName;
+  let activeCardPersistedTitle = persistedPersonalTitle;
+  let activeCardPersistedOrg = persistedPersonalOrg;
+  let activeCardPersistedAbout = persistedPersonalAbout;
+  let activeCardPersistedAvatar = persistedPersonalAvatar;
+  let activeCardPersistedContactEmail = persistedPersonalContactEmail;
+  let activeCardPersistedPhone = persistedPersonalPhone;
+  let activeCardPersistedAddress = persistedPersonalAddress;
+
   if (
     isPublicSupabaseConfigured() &&
     workspacesState.tablesReady &&
@@ -426,6 +547,8 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
       .eq("workspace_id", activeWorkspace.id)
       .maybeSingle();
 
+    // Never leak caller's personal identity verification onto a Team workspace card
+    isVerified = false;
     name = wsCard?.name?.trim() || activeWorkspace.name;
     title = wsCard?.title?.trim() || "";
     organization = wsCard?.organization?.trim() || "";
@@ -435,7 +558,8 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     coverUrl = wsCard?.cover_url?.trim() || null;
     usernameSlug = wsCard?.username_slug?.trim() || activeWorkspace.slug;
     isPublic = typeof wsCard?.is_public === "boolean" ? wsCard.is_public : true;
-    vcardTheme = normalizeVCardTheme(wsCard?.vcard_theme ?? vcardTheme);
+    // Never fall back to caller's personal vcardTheme on a Team workspace card
+    vcardTheme = normalizeVCardTheme(wsCard?.vcard_theme ?? "basic-classic");
 
     contactEmail = wsCard?.contact_email?.trim() || "";
     countryCode = wsCard?.contact_country_code?.trim() || "+1";
@@ -465,6 +589,16 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     portfolioLinks = parseJsonPortfolioLinks(wsCard?.portfolio_links);
     coverLetter = wsCard?.cover_letter?.trim() || "";
     visibilityConfig = normalizeCardVisibilityConfig(wsCard?.visibility_config);
+
+    activeCardPersistedName = wsCard?.name?.trim() || "";
+    activeCardPersistedTitle = wsCard?.title?.trim() || "";
+    activeCardPersistedOrg = wsCard?.organization?.trim() || "";
+    activeCardPersistedAbout = wsCard?.about?.trim() || "";
+    activeCardPersistedAvatar = wsCard?.avatar_url?.trim() || null;
+    activeCardPersistedContactEmail = contactEmail;
+    activeCardPersistedPhone = phone;
+    activeCardPersistedAddress = address;
+    activeCardReady = Boolean(wsCard?.title?.trim() && wsCard?.username_slug?.trim());
   }
 
   // Load published recommendations scoped strictly to the active workspace
@@ -497,16 +631,21 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     }
   }
 
-  const completionInput = {
-    fullName: name,
-    title,
-    organization,
-    about,
-    avatarUrl,
-    linksCount: socialLinks.length,
-    contactConfigured: Boolean(contactEmail && (phone || address)),
-    skillsCount: skills.length + services.length,
-  };
+  const completionInput = activeWorkspace.isPersonal
+    ? personalCompletionInput
+    : {
+        fullName: activeCardPersistedName,
+        title: activeCardPersistedTitle,
+        organization: activeCardPersistedOrg,
+        about: activeCardPersistedAbout,
+        avatarUrl: activeCardPersistedAvatar,
+        linksCount: socialLinks.length,
+        contactConfigured: Boolean(
+          activeCardPersistedContactEmail &&
+            (activeCardPersistedPhone || activeCardPersistedAddress)
+        ),
+        skillsCount: skills.length + services.length,
+      };
   const profileCompletionPercent = calculateProfileCompletion(completionInput);
   const nextIncompleteTarget = getNextIncompleteProfileTarget(completionInput);
 
@@ -562,8 +701,13 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     profileCompletionPercent,
     nextIncompleteProfileHref: nextIncompleteTarget.href,
     nextIncompleteProfileLabel: nextIncompleteTarget.label,
-    onboardingCompleted:
-      Boolean(meta.onboarding_completed) || Boolean(name && title),
+    personalProfileCompletionPercent,
+    personalNextIncompleteHref: personalNextIncompleteTarget.href,
+    personalNextIncompleteLabel: personalNextIncompleteTarget.label,
+    personalUserName,
+    personalAvatarUrl,
+    activeCardReady,
+    onboardingCompleted: Boolean(meta.onboarding_completed),
     isPlatformAdmin,
     notifications,
     schemaReady: {

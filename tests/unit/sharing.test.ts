@@ -5,17 +5,31 @@ import { sharingConfigPatchSchema } from "@/features/sharing/sharing.schemas";
 import { DEFAULT_SHARING_CONFIG } from "@/features/sharing/sharing.types";
 
 const mockGetUser = vi.fn();
-const mockUpsert = vi.fn();
+const mockMaybeSingle = vi.fn();
+const mockInsert = vi.fn();
+const mockUpdateEq = vi.fn();
+const mockResolveWs = vi.fn();
 
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
+}));
+
+vi.mock("@/features/workspaces/workspaces.queries", () => ({
+  resolveActiveWorkspaceContext: (...args: unknown[]) => mockResolveWs(...args),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => ({
     auth: { getUser: mockGetUser },
     from: vi.fn(() => ({
-      upsert: mockUpsert,
+      select: vi.fn(() => ({
+        eq: vi.fn(() => ({
+          is: vi.fn(() => ({ maybeSingle: mockMaybeSingle })),
+          maybeSingle: mockMaybeSingle,
+        })),
+      })),
+      insert: mockInsert,
+      update: vi.fn(() => ({ eq: mockUpdateEq })),
     })),
   })),
 }));
@@ -26,7 +40,10 @@ describe("Stage 3 Sharing — QR, Event Badge, Virtual Background & Email Signat
   afterEach(() => {
     vi.unstubAllEnvs();
     mockGetUser.mockReset();
-    mockUpsert.mockReset();
+    mockMaybeSingle.mockReset();
+    mockInsert.mockReset();
+    mockUpdateEq.mockReset();
+    mockResolveWs.mockReset();
   });
 
   it("validates hex colors, styles, and blocks unsafe URL schemes in sharing schemas", () => {
@@ -59,24 +76,35 @@ describe("Stage 3 Sharing — QR, Event Badge, Virtual Background & Email Signat
     expect(qr.segments.length).toBeGreaterThan(0);
   });
 
-  it("persists sharing_configs cleanly and reports PGRST205 honestly when migration is unapplied", async () => {
+  it("persists workspace-scoped sharing_configs cleanly, blocks Viewers, and sanitizes missing-table errors", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_123");
     mockGetUser.mockResolvedValue({
       data: { user: { id: "user-share-1" } },
       error: null,
     });
-    mockUpsert.mockResolvedValue({ error: null });
+    mockResolveWs.mockResolvedValue({
+      workspaceId: null,
+      isPersonal: true,
+      role: "owner",
+      modulePermissions: {},
+    });
+    mockMaybeSingle.mockResolvedValue({ data: null, error: null });
+    mockInsert.mockResolvedValue({ error: null });
 
     const okRes = await saveSharingConfigAction({
       qrColor: "#335CFF",
       qrStyle: "circle",
     });
     expect(okRes.ok).toBe(true);
-    expect(mockUpsert).toHaveBeenCalledTimes(1);
+    expect(mockInsert).toHaveBeenCalledTimes(1);
 
-    mockUpsert.mockResolvedValue({
-      error: { message: "Could not find table public.sharing_configs (PGRST205)" },
+    mockMaybeSingle.mockResolvedValue({
+      data: null,
+      error: {
+        code: "PGRST205",
+        message: "Could not find table public.sharing_configs (PGRST205)",
+      },
     });
     const missingRes = await saveSharingConfigAction({
       badgeType: "square",
@@ -84,8 +112,20 @@ describe("Stage 3 Sharing — QR, Event Badge, Virtual Background & Email Signat
     });
     expect(missingRes.ok).toBe(false);
     if (!missingRes.ok) {
-      expect(missingRes.formError).toContain("PGRST205");
+      expect(missingRes.formError).not.toMatch(/PGRST205/i);
     }
+
+    // Team Viewer is rejected before touching DB
+    mockResolveWs.mockResolvedValue({
+      workspaceId: "11111111-1111-4111-8111-111111111111",
+      isPersonal: false,
+      role: "viewer",
+      modulePermissions: {},
+    });
+    const viewerRes = await saveSharingConfigAction({
+      qrColor: "#111827",
+    });
+    expect(viewerRes.ok).toBe(false);
   });
 
   it("escapes user inputs cleanly in generated Gmail/Outlook HTML email signature", () => {

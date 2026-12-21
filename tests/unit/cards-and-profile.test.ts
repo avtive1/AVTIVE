@@ -62,54 +62,46 @@ describe("Stage 2 Cards, Subscription Locks, Profile Persistence & vCard", () =>
     mockSelectEq.mockReset();
   });
 
-  it("enforces Basic vs locked Standard/Premium/Platinum entitlements in pure helpers", () => {
+  it("unlocks all approved V1 subscription themes and card templates during Free Beta while rejecting unknown IDs", () => {
     expect(isTierAllowed("basic", "basic")).toBe(true);
-    expect(isTierAllowed("standard", "basic")).toBe(false);
-    expect(isTierAllowed("premium", "basic")).toBe(false);
-    expect(isTierAllowed("platinum", "basic")).toBe(false);
+    expect(isTierAllowed("standard", "basic")).toBe(true);
+    expect(isTierAllowed("premium", "basic")).toBe(true);
+    expect(isTierAllowed("platinum", "basic")).toBe(true);
 
     expect(isVCardThemeAllowed("basic-classic", "basic")).toBe(true);
     expect(isVCardThemeAllowed("basic-teal", "basic")).toBe(true);
-    expect(isVCardThemeAllowed("standard-skyline", "basic")).toBe(false);
-    expect(isVCardThemeAllowed("premium-gold", "basic")).toBe(false);
-    expect(isVCardThemeAllowed("standard-skyline", "standard")).toBe(true);
+    expect(isVCardThemeAllowed("standard-skyline", "basic")).toBe(true);
+    expect(isVCardThemeAllowed("premium-gold", "basic")).toBe(true);
+    expect(
+      isVCardThemeAllowed("unknown-theme" as "basic-classic", "platinum")
+    ).toBe(false);
   });
 
-  it("blocks server-side bypass attempts for locked subscription themes and card templates", async () => {
+  it("allows beta users to save all approved V1 themes via saveGeneralSettingsAction while preserving validation", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_123");
 
     mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-basic-1" } },
+      data: { user: { id: "user-beta-1" } },
       error: null,
     });
     mockMaybeSingle.mockResolvedValue({ data: { tier: "basic" }, error: null });
+    mockUpsert.mockResolvedValue({ error: null });
 
-    const lockedTierRes = await saveGeneralSettingsAction({
+    const skylineRes = await saveGeneralSettingsAction({
       language: "en-US",
-      subscriptionTheme: "platinum",
-      vcardTheme: "basic-classic",
-    });
-    expect(lockedTierRes.ok).toBe(false);
-    expect(mockUpsert).not.toHaveBeenCalled();
-
-    const lockedCardRes = await saveGeneralSettingsAction({
-      language: "en-US",
-      subscriptionTheme: "basic",
+      subscriptionTheme: "standard",
       vcardTheme: "standard-skyline",
     });
-    expect(lockedCardRes.ok).toBe(false);
-    expect(mockUpsert).not.toHaveBeenCalled();
+    expect(skylineRes.ok).toBe(true);
 
-    // Unlocked Basic theme succeeds
-    mockUpsert.mockResolvedValue({ error: null });
-    const okRes = await saveGeneralSettingsAction({
+    const goldRes = await saveGeneralSettingsAction({
       language: "ur-PK",
-      subscriptionTheme: "basic",
-      vcardTheme: "basic-teal",
+      subscriptionTheme: "premium",
+      vcardTheme: "premium-gold",
     });
-    expect(okRes.ok).toBe(true);
-    expect(mockUpsert).toHaveBeenCalledTimes(1);
+    expect(goldRes.ok).toBe(true);
+    expect(mockUpsert).toHaveBeenCalledTimes(2);
   });
 
   it("validates and persists User Info, Contact Info, and synced Social Links (including deletions)", async () => {

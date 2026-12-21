@@ -3,7 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, CreditCard, Wifi } from "lucide-react";
-import type { SubscriptionTier } from "@/features/cards/cards.types";
+import {
+  V1_FREE_BETA_ENABLED,
+  type SubscriptionTier,
+} from "@/features/cards/cards.types";
 import type { DashboardPeriod } from "../dashboard.types";
 
 type MyCardsWidgetProps = {
@@ -39,12 +42,14 @@ export function MyCardsWidget({
 }: MyCardsWidgetProps) {
   const [period, setPeriod] = useState<DashboardPeriod>("weekly");
   const count = connectionMetrics[period];
-  const tierLabel = `${entitledTier.charAt(0).toUpperCase()}${entitledTier.slice(1)} Plan`;
+  const tierLabel = V1_FREE_BETA_ENABLED
+    ? "Free Beta"
+    : `${entitledTier.charAt(0).toUpperCase()}${entitledTier.slice(1)} Plan`;
 
   return (
     <section
       aria-labelledby="my-cards-heading"
-      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-5"
+      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs xl:min-h-[380px]"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -67,7 +72,7 @@ export function MyCardsWidget({
 
       <Link
         href="/settings"
-        className="mt-4 flex min-h-[146px] flex-col justify-between rounded-xl border border-gray-200 bg-[#F8FAFC] p-4 transition-colors hover:border-blue-200"
+        className="mt-3.5 flex min-h-[172px] flex-col justify-between rounded-xl border border-gray-200 bg-[#F8FAFC] p-4 transition-colors hover:border-blue-200 xl:h-[188px]"
       >
         <div className="flex items-start justify-between">
           {/* eslint-disable-next-line @next/next/no-img-element */}

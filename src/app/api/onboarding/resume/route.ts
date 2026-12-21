@@ -251,6 +251,44 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const missingFields: string[] = [];
+  if (!parsed.fullName.trim()) missingFields.push("Full Name");
+  if (!parsed.jobTitle.trim()) missingFields.push("Job Title");
+  if (!parsed.organization.trim()) missingFields.push("Organization");
+  if (!parsed.email.trim()) missingFields.push("Email");
+  if (!parsed.phone.trim()) missingFields.push("Phone");
+  if (!parsed.about.trim()) missingFields.push("About");
+  if (parsed.skills.length === 0) missingFields.push("Skills");
+
+  // Persist user-scoped onboarding draft to PostgreSQL so refresh/route-changes/OAuth
+  // recover extracted fields reliably (strictly scoped to user.id via RLS, 7-day TTL).
+  try {
+    const now = new Date();
+    const expiresAt = new Date(
+      now.getTime() + 7 * 24 * 60 * 60 * 1000
+    ).toISOString();
+    await supabase.from("onboarding_resume_drafts").upsert(
+      {
+        user_id: user.id,
+        source: "resume",
+        file_name: sanitizedFileName,
+        file_size: buffer.byteLength,
+        mime_type: canonicalMime,
+        extraction_method: extraction.method,
+        storage_path: storageStatus.path,
+        parsed_fields: parsed as unknown as import("@/types/database.types").Json,
+        edited_fields: {},
+        warnings: warnings as unknown as import("@/types/database.types").Json,
+        missing_fields: missingFields as unknown as import("@/types/database.types").Json,
+        expires_at: expiresAt,
+        updated_at: now.toISOString(),
+      },
+      { onConflict: "user_id" }
+    );
+  } catch {
+    // Graceful fallback if Migration #17 has not yet been applied
+  }
+
   return NextResponse.json(
     {
       ok: true,
@@ -263,6 +301,7 @@ export async function POST(request: NextRequest) {
       storage: storageStatus,
       parsed,
       extractedFieldCount,
+      missingFields,
       warnings,
     },
     { status: 200 }

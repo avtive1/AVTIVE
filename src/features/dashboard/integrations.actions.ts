@@ -378,7 +378,7 @@ export async function saveMeetingNoteAction(
       }
     }
 
-    const { error } = await supabase
+    let updateNoteQuery = supabase
       .from("meeting_notes")
       .update({
         title: d.title,
@@ -392,6 +392,12 @@ export async function saveMeetingNoteAction(
         provider_used: d.providerUsed ?? "manual",
       })
       .eq("id", d.id);
+
+    updateNoteQuery = wsCtx.workspaceId
+      ? updateNoteQuery.eq("workspace_id", wsCtx.workspaceId)
+      : updateNoteQuery.eq("user_id", user.id).is("workspace_id", null);
+
+    const { error } = await updateNoteQuery;
 
     if (error) {
       return { ok: false, message: missingTableNotice(error) ?? error.message };
@@ -556,6 +562,20 @@ export async function createPersonalReminderAction(
   }
 
   const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (
+    wsCtx.workspaceId &&
+    !hasModulePermission({
+      role: wsCtx.role,
+      module: "follow_ups",
+      action: "create",
+      moduleOverrides: wsCtx.modulePermissions,
+    })
+  ) {
+    return {
+      ok: false,
+      message: "You do not have permission to create reminders in this workspace.",
+    };
+  }
   const remindIso = new Date(remindMs).toISOString();
   const { data: reminder, error: remError } = await supabase
     .from("reminders")
@@ -636,11 +656,19 @@ export async function cancelReminderAction(
     return { ok: false, message: "Your session has expired. Please sign in again." };
   }
 
-  const { error } = await supabase
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  let cancelRemQuery = supabase
     .from("reminders")
     .update({ status: "cancelled" })
-    .eq("id", reminderId)
-    .or(`user_id.eq.${user.id},assigned_to_user_id.eq.${user.id}`);
+    .eq("id", reminderId);
+
+  cancelRemQuery = wsCtx.workspaceId
+    ? cancelRemQuery.eq("workspace_id", wsCtx.workspaceId)
+    : cancelRemQuery
+        .is("workspace_id", null)
+        .or(`user_id.eq.${user.id},assigned_to_user_id.eq.${user.id}`);
+
+  const { error } = await cancelRemQuery;
 
   if (error) {
     return { ok: false, message: missingTableNotice(error) ?? error.message };
@@ -677,12 +705,20 @@ export async function completeReminderAction(
     return { ok: false, message: "Your session has expired. Please sign in again." };
   }
 
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
   const now = new Date().toISOString();
-  const { error } = await supabase
+  let completeRemQuery = supabase
     .from("reminders")
     .update({ status: "completed", completed_at: now })
-    .eq("id", reminderId)
-    .or(`user_id.eq.${user.id},assigned_to_user_id.eq.${user.id}`);
+    .eq("id", reminderId);
+
+  completeRemQuery = wsCtx.workspaceId
+    ? completeRemQuery.eq("workspace_id", wsCtx.workspaceId)
+    : completeRemQuery
+        .is("workspace_id", null)
+        .or(`user_id.eq.${user.id},assigned_to_user_id.eq.${user.id}`);
+
+  const { error } = await completeRemQuery;
 
   if (error) {
     return { ok: false, message: missingTableNotice(error) ?? error.message };

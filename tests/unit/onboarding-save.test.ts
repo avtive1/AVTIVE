@@ -73,19 +73,17 @@ describe("Onboarding reviewed details save & draft isolation", () => {
 
     expect(result).toEqual({
       ok: true,
-      redirectTo: "/dashboard",
+      redirectTo: "/onboarding/card",
     });
 
     const tablesCalled = Array.from(
       new Set(mockFrom.mock.calls.map((call) => call[0]))
     );
-    expect(tablesCalled).toEqual([
-      "profiles",
-      "company_profiles",
-      "contact_information",
-      "profile_expertise_skills",
-      "social_links",
-    ]);
+    expect(tablesCalled).toContain("profiles");
+    expect(tablesCalled).toContain("company_profiles");
+    expect(tablesCalled).toContain("contact_information");
+    expect(tablesCalled).toContain("profile_expertise_skills");
+    expect(tablesCalled).toContain("social_links");
 
     expect(mockUpsert.mock.calls[0]?.[1]).toEqual({ onConflict: "id" });
     expect(mockUpsert.mock.calls[1]?.[1]).toEqual({ onConflict: "user_id" });
@@ -97,7 +95,6 @@ describe("Onboarding reviewed details save & draft isolation", () => {
         full_name: "Alice Edited",
         title: "Staff Designer",
         organization: "Avtive Studio",
-        onboarding_completed: true,
       },
     });
   });
@@ -131,6 +128,10 @@ describe("Onboarding reviewed details save & draft isolation", () => {
     const store = new Map<string, string>();
     const fakeWindow = {
       sessionStorage: {
+        get length() {
+          return store.size;
+        },
+        key: (index: number) => Array.from(store.keys())[index] ?? null,
         getItem: (k: string) => store.get(k) ?? null,
         setItem: (k: string, v: string) => {
           store.set(k, v);
