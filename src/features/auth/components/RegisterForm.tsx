@@ -21,7 +21,6 @@ import { Label } from "@/components/ui/label";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { registerWithEmail } from "../auth.actions";
 import {
-  accountTypeSchema,
   evaluatePasswordStrength,
   registerSchema,
   sanitizeRedirectPath,
@@ -35,17 +34,19 @@ import { SocialLoginButtons } from "./SocialLoginButtons";
 export function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const parsedAccountType = accountTypeSchema.safeParse(
-    searchParams.get("accountType") ?? "self"
-  );
-  const accountType = parsedAccountType.success ? parsedAccountType.data : "self";
   const nextPath = sanitizeRedirectPath(searchParams.get("next"), "");
+  const invitedEmailParam = (searchParams.get("email") ?? "").trim();
+  const isWorkspaceInviteFlow = nextPath.startsWith("/workspaces/invite/");
   const loginHref = nextPath
-    ? `/login?next=${encodeURIComponent(nextPath)}`
+    ? `/login?next=${encodeURIComponent(nextPath)}${
+        invitedEmailParam
+          ? `&email=${encodeURIComponent(invitedEmailParam)}`
+          : ""
+      }`
     : "/login";
 
   const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(invitedEmailParam);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
@@ -68,7 +69,7 @@ export function RegisterForm() {
       fullName,
       email: normalizedEmail,
       password,
-      accountType,
+      accountType: "self",
     });
 
     if (!clientCheck.success) {
@@ -129,7 +130,11 @@ export function RegisterForm() {
           <h1 className="text-2xl font-semibold tracking-tight text-gray-900">
             Create a new account
           </h1>
-          <p className="text-sm text-gray-500">Enter your details to register.</p>
+          <p className="text-sm text-gray-500">
+            {isWorkspaceInviteFlow
+              ? "Create your Avtive account to accept your workspace invitation."
+              : "One Avtive account for your personal card and workspaces."}
+          </p>
         </div>
 
         <SocialLoginButtons onError={setFormError} nextPath={nextPath || undefined} />

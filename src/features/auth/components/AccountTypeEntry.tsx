@@ -1,155 +1,72 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Check, User, Users } from "lucide-react";
+import { ArrowRight, Sparkles } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import type { AccountType } from "../auth.types";
 import { AuthSplitLayout } from "./AuthSplitLayout";
+import { SocialLoginButtons } from "./SocialLoginButtons";
 
 /**
- * Application entry and account-type selection screen matching Avtive.pdf Page 18.
- * Supports full WCAG APG radiogroup keyboard navigation (ArrowUp/Down/Left/Right).
+ * Simplified One-Account Avtive Welcome entry screen.
+ * Removes the legacy Team vs Self account-type friction while preserving Avtive branding,
+ * the original hand illustration artwork, and backward compatibility with existing accounts.
  */
 export function AccountTypeEntry() {
-  const router = useRouter();
-  const [selected, setSelected] = useState<AccountType>("self");
-  const teamRef = useRef<HTMLButtonElement | null>(null);
-  const selfRef = useRef<HTMLButtonElement | null>(null);
-
-  const handleGetStarted = () => {
-    router.push(`/register?accountType=${selected}`);
-  };
-
-  const handleRadioKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (
-      e.key === "ArrowDown" ||
-      e.key === "ArrowUp" ||
-      e.key === "ArrowLeft" ||
-      e.key === "ArrowRight"
-    ) {
-      e.preventDefault();
-      const next: AccountType = selected === "team" ? "self" : "team";
-      setSelected(next);
-      if (next === "team") {
-        teamRef.current?.focus();
-      } else {
-        selfRef.current?.focus();
-      }
-    }
-  };
+  const [socialError, setSocialError] = useState("");
 
   return (
     <AuthSplitLayout variant="cloud" backFallbackHref="/">
       <div className="flex flex-col items-center gap-6">
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50/70 px-3 py-1 text-xs font-medium text-[#335CFF]">
+          <Sparkles className="size-3.5" />
+          <span>One account for personal cards &amp; workspaces</span>
+        </div>
+
         <div className="space-y-2 text-center">
           <h1 className="text-[22px] leading-snug font-semibold tracking-tight text-gray-900 sm:text-2xl">
             Avtive helps you collect and share your business info at every event.
           </h1>
-          <p className="text-sm text-gray-500">Who will be using Avtive?</p>
+          <p className="text-sm text-gray-500">
+            Create one Avtive account for your digital business card. Create or
+            join team and business workspaces anytime.
+          </p>
         </div>
 
         <div className="h-px w-full bg-gray-100" />
 
-        <div
-          role="radiogroup"
-          aria-label="Account type"
-          className="flex w-full flex-col gap-3"
-        >
-          <button
-            ref={teamRef}
-            type="button"
-            role="radio"
-            aria-checked={selected === "team"}
-            tabIndex={selected === "team" ? 0 : -1}
-            onClick={() => setSelected("team")}
-            onKeyDown={handleRadioKeyDown}
-            className={`flex w-full items-center gap-3.5 rounded-xl border p-4 text-left transition-all ${
-              selected === "team"
-                ? "border-[#335CFF] bg-blue-50/40 ring-1 ring-[#335CFF]/20"
-                : "border-gray-200 bg-white hover:border-gray-300"
-            }`}
+        {socialError ? (
+          <Alert variant="error" className="w-full text-xs">
+            {socialError}
+          </Alert>
+        ) : null}
+
+        <SocialLoginButtons onError={setSocialError} />
+
+        <div className="flex w-full flex-col gap-3">
+          <Button
+            asChild
+            className="h-11 w-full rounded-lg bg-[#335CFF] text-sm font-semibold text-white hover:bg-[#294EE0]"
           >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-gray-50 text-gray-500">
-              <Users className="size-4" />
-            </span>
+            <Link href="/register">
+              <span>Create Account</span>
+              <ArrowRight className="size-4" />
+            </Link>
+          </Button>
 
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-gray-900">
-                My Team
-              </span>
-              <span className="block text-xs text-gray-500">
-                Set up your team on Avtive
-              </span>
-            </span>
-
-            <span
-              className={`flex size-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
-                selected === "team"
-                  ? "border-[#335CFF] bg-[#335CFF] text-white"
-                  : "border-gray-300 bg-white"
-              }`}
-            >
-              {selected === "team" ? <Check className="size-3 stroke-[3]" /> : null}
-            </span>
-          </button>
-
-          <button
-            ref={selfRef}
-            type="button"
-            role="radio"
-            aria-checked={selected === "self"}
-            tabIndex={selected === "self" ? 0 : -1}
-            onClick={() => setSelected("self")}
-            onKeyDown={handleRadioKeyDown}
-            className={`flex w-full items-center gap-3.5 rounded-xl border p-4 text-left transition-all ${
-              selected === "self"
-                ? "border-[#335CFF] bg-blue-50/40 ring-1 ring-[#335CFF]/20"
-                : "border-gray-200 bg-white hover:border-gray-300"
-            }`}
+          <Button
+            asChild
+            variant="outline"
+            className="h-11 w-full rounded-lg border-gray-200 bg-white text-sm font-medium text-gray-800 hover:bg-gray-50"
           >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-gray-50 text-gray-500">
-              <User className="size-4" />
-            </span>
-
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-gray-900">
-                My Self
-              </span>
-              <span className="block text-xs text-gray-500">
-                Create your free digital card
-              </span>
-            </span>
-
-            <span
-              className={`flex size-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
-                selected === "self"
-                  ? "border-[#335CFF] bg-[#335CFF] text-white"
-                  : "border-gray-300 bg-white"
-              }`}
-            >
-              {selected === "self" ? <Check className="size-3 stroke-[3]" /> : null}
-            </span>
-          </button>
+            <Link href="/login">Login</Link>
+          </Button>
         </div>
 
-        <Button
-          type="button"
-          onClick={handleGetStarted}
-          className="h-11 w-full rounded-lg bg-[#335CFF] text-sm font-semibold text-white hover:bg-[#294EE0]"
-        >
-          Get Started
-        </Button>
-
-        <p className="text-sm text-gray-500">
-          Already have an account?{" "}
-          <Link
-            href="/login"
-            className="font-medium text-gray-900 underline underline-offset-4 hover:text-[#335CFF]"
-          >
-            Login
-          </Link>
+        <p className="text-center text-xs text-gray-500">
+          Invited to a workspace? Sign in or create your Avtive account — your
+          invitation link will take you right back.
         </p>
       </div>
     </AuthSplitLayout>
