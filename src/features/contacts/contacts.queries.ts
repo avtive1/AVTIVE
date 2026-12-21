@@ -40,10 +40,9 @@ export async function getContactsWorkspaceBundle(): Promise<ContactsWorkspaceBun
   const profile = await getFullUserProfile();
   const ws = profile.activeWorkspace;
   const scopedWorkspaceId = ws.isPersonal ? null : ws.id;
-  const wsCtx =
-    ws.role === "viewer" && scopedWorkspaceId
-      ? await resolveActiveWorkspaceContext(profile.userId)
-      : null;
+  const wsCtx = scopedWorkspaceId
+    ? await resolveActiveWorkspaceContext(profile.userId)
+    : null;
   const permissions = {
     canView: hasModulePermission({
       role: ws.role,
@@ -102,7 +101,7 @@ export async function getContactsWorkspaceBundle(): Promise<ContactsWorkspaceBun
   const contactsQuery = supabase
     .from("contacts")
     .select(
-      "id, workspace_id, connection_id, matched_avtive_user_id, relationship_type, full_name, title, company, email, phone, website, handle, location, category, notes, source, is_disconnected, disconnected_at, created_at, updated_at"
+      "id, user_id, workspace_id, department_name, connection_id, matched_avtive_user_id, relationship_type, full_name, title, company, email, phone, website, handle, location, category, notes, source, is_disconnected, disconnected_at, created_at, updated_at"
     )
     .order("updated_at", { ascending: false })
     .limit(300);
@@ -166,7 +165,33 @@ export async function getContactsWorkspaceBundle(): Promise<ContactsWorkspaceBun
   }));
   const tagMap = new Map(tags.map((tag) => [tag.id, tag]));
 
-  const contactIds = (contactsRes.data ?? []).map((row) => row.id);
+  // Defense-in-depth server-side scoping for Manager department isolation, Member ownership,
+  // and Viewer explicit shares (mirrors Postgres RLS).
+  const callerDeptLower = (wsCtx?.departmentName ?? "").trim().toLowerCase();
+  const visibleContactRows = (contactsRes.data ?? []).filter((row) => {
+    if (!scopedWorkspaceId) return true;
+    if (ws.role === "owner" || ws.role === "admin") return true;
+    if (ws.role === "manager") {
+      if (row.user_id === profile.userId) return true;
+      const rowDept = (row.department_name ?? "").trim().toLowerCase();
+      return Boolean(callerDeptLower && rowDept && rowDept === callerDeptLower);
+    }
+    if (ws.role === "member") {
+      return row.user_id === profile.userId;
+    }
+    if (ws.role === "viewer") {
+      return hasModulePermission({
+        role: "viewer",
+        module: "contacts",
+        action: "view",
+        viewerShares: wsCtx?.viewerShares,
+        recordId: row.id,
+      });
+    }
+    return false;
+  });
+
+  const contactIds = visibleContactRows.map((row) => row.id);
   const tagLinksByContact = new Map<string, ContactTag[]>();
   if (contactIds.length > 0) {
     const assignmentsRes = await supabase
@@ -235,7 +260,7 @@ export async function getContactsWorkspaceBundle(): Promise<ContactsWorkspaceBun
     }
   }
 
-  const contacts: ContactRecord[] = (contactsRes.data ?? []).map((row) => {
+  const contacts: ContactRecord[] = visibleContactRows.map((row) => {
     const connMeta = row.connection_id
       ? connectionStatusMap.get(row.connection_id)
       : undefined;

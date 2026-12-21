@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import {
   normalizeEmail,
   normalizePhone,
@@ -32,6 +33,85 @@ function missingTableMessage(error: { code?: string; message?: string }): string
   return null;
 }
 
+function isSameDepartment(a: string | null | undefined, b: string | null | undefined): boolean {
+  const left = (a ?? "").trim().toLowerCase();
+  const right = (b ?? "").trim().toLowerCase();
+  return Boolean(left && right && left === right);
+}
+
+/**
+ * Enforces server-side workspace role, department, ownership, and Viewer explicit-share
+ * boundaries on a specific contact row before mutating it (defense-in-depth alongside RLS).
+ */
+async function assertCanMutateContactRow(options: {
+  supabase: Awaited<ReturnType<typeof createClient>>;
+  userId: string;
+  contactId: string;
+  action: "edit" | "delete";
+  wsCtx: Awaited<ReturnType<typeof resolveActiveWorkspaceContext>>;
+}): Promise<
+  | { ok: true; row: { id: string; user_id: string; connection_id: string | null; department_name: string | null } }
+  | { ok: false; message: string }
+> {
+  const { supabase, userId, contactId, action, wsCtx } = options;
+
+  if (
+    wsCtx.workspaceId &&
+    !hasModulePermission({
+      role: wsCtx.role,
+      module: "contacts",
+      action,
+      moduleOverrides: wsCtx.modulePermissions,
+      viewerShares: wsCtx.viewerShares,
+      recordId: contactId,
+    })
+  ) {
+    return {
+      ok: false,
+      message:
+        action === "delete"
+          ? "You do not have permission to delete this contact in this workspace."
+          : "You do not have permission to edit this contact in this workspace.",
+    };
+  }
+
+  const baseSelect = supabase
+    .from("contacts")
+    .select("id, user_id, connection_id, department_name")
+    .eq("id", contactId);
+
+  const { data: row, error } = wsCtx.workspaceId
+    ? await baseSelect.eq("workspace_id", wsCtx.workspaceId).maybeSingle()
+    : await baseSelect.eq("user_id", userId).is("workspace_id", null).maybeSingle();
+
+  if (error || !row) {
+    return { ok: false, message: "Contact not found in your active workspace." };
+  }
+
+  if (wsCtx.workspaceId) {
+    if (wsCtx.role === "member" && row.user_id !== userId) {
+      return {
+        ok: false,
+        message: "Members can only modify their own workspace contacts.",
+      };
+    }
+
+    if (
+      wsCtx.role === "manager" &&
+      row.user_id !== userId &&
+      !isSameDepartment(wsCtx.departmentName, row.department_name)
+    ) {
+      return {
+        ok: false,
+        message:
+          "Managers can only modify contacts within their assigned department.",
+      };
+    }
+  }
+
+  return { ok: true, row };
+}
+
 export async function saveContactAction(
   input: CreateOrUpdateContactInput
 ): Promise<ContactActionResult<{ id: string }>> {
@@ -56,24 +136,6 @@ export async function saveContactAction(
   }
 
   const wsCtx = await resolveActiveWorkspaceContext(user.id);
-  const isEditing = Boolean(parsed.data.id);
-  if (
-    wsCtx.workspaceId &&
-    !hasModulePermission({
-      role: wsCtx.role,
-      module: "contacts",
-      action: isEditing ? "edit" : "create",
-      moduleOverrides: wsCtx.modulePermissions,
-    })
-  ) {
-    return {
-      ok: false,
-      message: isEditing
-        ? "You do not have permission to edit contacts in this workspace."
-        : "You do not have permission to create contacts in this workspace.",
-    };
-  }
-
   const d = parsed.data;
   const now = new Date().toISOString();
   const normalizedEmail = normalizeEmail(d.email) ?? (d.email?.trim() || null);
@@ -81,6 +143,17 @@ export async function saveContactAction(
   const normalizedWebsite = normalizeWebsiteUrl(d.website) ?? null;
 
   if (d.id) {
+    const authz = await assertCanMutateContactRow({
+      supabase,
+      userId: user.id,
+      contactId: d.id,
+      action: "edit",
+      wsCtx,
+    });
+    if (!authz.ok) {
+      return { ok: false, message: authz.message };
+    }
+
     const updateQuery = supabase
       .from("contacts")
       .update({
@@ -119,11 +192,33 @@ export async function saveContactAction(
     };
   }
 
+  if (
+    wsCtx.workspaceId &&
+    !hasModulePermission({
+      role: wsCtx.role,
+      module: "contacts",
+      action: "create",
+      moduleOverrides: wsCtx.modulePermissions,
+      viewerShares: wsCtx.viewerShares,
+    })
+  ) {
+    return {
+      ok: false,
+      message: "You do not have permission to create contacts in this workspace.",
+    };
+  }
+
+  // Always stamp authoritative server-resolved department_name (never client-supplied)
+  const serverDepartmentName = wsCtx.workspaceId
+    ? (wsCtx.departmentName?.trim() || null)
+    : null;
+
   const { data: inserted, error } = await supabase
     .from("contacts")
     .insert({
       user_id: user.id,
       workspace_id: wsCtx.workspaceId,
+      department_name: serverDepartmentName,
       full_name: d.fullName,
       title: d.title || null,
       company: d.company || null,
@@ -165,6 +260,9 @@ export async function deleteContactAction(
   if (!isPublicSupabaseConfigured()) {
     return { ok: false, message: "Supabase backend is not configured." };
   }
+  if (!z.string().uuid().safeParse(contactId).success) {
+    return { ok: false, message: "Invalid contact identifier." };
+  }
 
   const supabase = await createClient();
   const {
@@ -175,19 +273,15 @@ export async function deleteContactAction(
   }
 
   const wsCtx = await resolveActiveWorkspaceContext(user.id);
-  if (
-    wsCtx.workspaceId &&
-    !hasModulePermission({
-      role: wsCtx.role,
-      module: "contacts",
-      action: "delete",
-      moduleOverrides: wsCtx.modulePermissions,
-    })
-  ) {
-    return {
-      ok: false,
-      message: "You do not have permission to delete contacts in this workspace.",
-    };
+  const authz = await assertCanMutateContactRow({
+    supabase,
+    userId: user.id,
+    contactId,
+    action: "delete",
+    wsCtx,
+  });
+  if (!authz.ok) {
+    return { ok: false, message: authz.message };
   }
 
   const delQuery = supabase.from("contacts").delete().eq("id", contactId);
@@ -207,12 +301,20 @@ export async function deleteContactAction(
   return { ok: true, message: "Contact deleted." };
 }
 
+/**
+ * Disconnects or restores a contact while preserving BOTH the contact record and
+ * linked connection history (zero data loss) and synchronizing connection status &
+ * pending automated follow-ups.
+ */
 export async function disconnectContactAction(
   contactId: string,
   disconnect: boolean
 ): Promise<ContactActionResult> {
   if (!isPublicSupabaseConfigured()) {
     return { ok: false, message: "Supabase backend is not configured." };
+  }
+  if (!z.string().uuid().safeParse(contactId).success) {
+    return { ok: false, message: "Invalid contact identifier." };
   }
 
   const supabase = await createClient();
@@ -224,19 +326,15 @@ export async function disconnectContactAction(
   }
 
   const wsCtx = await resolveActiveWorkspaceContext(user.id);
-  if (
-    wsCtx.workspaceId &&
-    !hasModulePermission({
-      role: wsCtx.role,
-      module: "contacts",
-      action: "edit",
-      moduleOverrides: wsCtx.modulePermissions,
-    })
-  ) {
-    return {
-      ok: false,
-      message: "You do not have permission to manage connections in this workspace.",
-    };
+  const authz = await assertCanMutateContactRow({
+    supabase,
+    userId: user.id,
+    contactId,
+    action: "edit",
+    wsCtx,
+  });
+  if (!authz.ok) {
+    return { ok: false, message: authz.message };
   }
 
   const now = new Date().toISOString();
@@ -260,13 +358,51 @@ export async function disconnectContactAction(
     };
   }
 
+  // Synchronize linked connection status & cancel pending follow-ups without deleting records
+  if (authz.row.connection_id) {
+    const connUpdate = supabase
+      .from("connections")
+      .update(
+        disconnect
+          ? {
+              status: "rejected",
+              follow_up_status: "cancelled",
+              updated_at: now,
+            }
+          : {
+              status: "accepted",
+              updated_at: now,
+            }
+      )
+      .eq("id", authz.row.connection_id);
+
+    await (wsCtx.workspaceId
+      ? connUpdate.eq("workspace_id", wsCtx.workspaceId)
+      : connUpdate.eq("user_id", user.id).is("workspace_id", null));
+
+    if (disconnect) {
+      await Promise.all([
+        supabase
+          .from("scheduled_jobs")
+          .update({ status: "cancelled", updated_at: now })
+          .eq("connection_id", authz.row.connection_id)
+          .eq("status", "pending"),
+        supabase
+          .from("reminders")
+          .update({ status: "cancelled", updated_at: now })
+          .eq("connection_id", authz.row.connection_id)
+          .eq("status", "scheduled"),
+      ]);
+    }
+  }
+
   revalidatePath("/contacts");
   revalidatePath("/dashboard");
   return {
     ok: true,
     message: disconnect
-      ? "Connection disconnected. Contact record preserved for your history."
-      : "Connection restored.",
+      ? "Connection disconnected. Contact and connection history preserved."
+      : "Connection restored and synchronized.",
   };
 }
 
@@ -301,6 +437,7 @@ export async function createContactTagAction(
       module: "contacts",
       action: "create",
       moduleOverrides: wsCtx.modulePermissions,
+      viewerShares: wsCtx.viewerShares,
     })
   ) {
     return {
@@ -340,13 +477,27 @@ export async function createContactTagAction(
   };
 }
 
-export async function toggleContactTagAction(input: {
-  contactId: string;
+export async function renameContactTagAction(input: {
   tagId: string;
-  assign: boolean;
-}): Promise<ContactActionResult> {
+  name: string;
+  color: string;
+}): Promise<ContactActionResult<{ id: string; name: string; color: string }>> {
   if (!isPublicSupabaseConfigured()) {
     return { ok: false, message: "Supabase backend is not configured." };
+  }
+  if (!z.string().uuid().safeParse(input.tagId).success) {
+    return { ok: false, message: "Invalid tag identifier." };
+  }
+
+  const parsed = contactTagSchema.safeParse({
+    name: input.name,
+    color: input.color,
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: parsed.error.issues[0]?.message ?? "Invalid tag details.",
+    };
   }
 
   const supabase = await createClient();
@@ -365,12 +516,131 @@ export async function toggleContactTagAction(input: {
       module: "contacts",
       action: "edit",
       moduleOverrides: wsCtx.modulePermissions,
+      viewerShares: wsCtx.viewerShares,
     })
   ) {
     return {
       ok: false,
-      message: "You do not have permission to edit contact tags in this workspace.",
+      message: "You do not have permission to edit tags in this workspace.",
     };
+  }
+
+  const updateBase = supabase
+    .from("contact_tags")
+    .update({
+      name: parsed.data.name,
+      color: parsed.data.color,
+    })
+    .eq("id", input.tagId);
+
+  const { data: updated, error } = await (wsCtx.workspaceId
+    ? updateBase.eq("workspace_id", wsCtx.workspaceId)
+    : updateBase.eq("user_id", user.id).is("workspace_id", null)
+  )
+    .select("id, name, color")
+    .maybeSingle();
+
+  if (error || !updated) {
+    if (error?.code === "23505") {
+      return { ok: false, message: `Tag "${parsed.data.name}" already exists.` };
+    }
+    return {
+      ok: false,
+      message:
+        (error ? missingTableMessage(error) ?? error.message : null) ??
+        "Tag not found or you do not have permission to rename it.",
+    };
+  }
+
+  revalidatePath("/contacts");
+  return {
+    ok: true,
+    data: updated,
+    message: `Tag updated to "${updated.name}".`,
+  };
+}
+
+export async function deleteContactTagAction(
+  tagId: string
+): Promise<ContactActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+  if (!z.string().uuid().safeParse(tagId).success) {
+    return { ok: false, message: "Invalid tag identifier." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { ok: false, message: "Your session has expired. Please sign in again." };
+  }
+
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (
+    wsCtx.workspaceId &&
+    !hasModulePermission({
+      role: wsCtx.role,
+      module: "contacts",
+      action: "delete",
+      moduleOverrides: wsCtx.modulePermissions,
+      viewerShares: wsCtx.viewerShares,
+    })
+  ) {
+    return {
+      ok: false,
+      message: "You do not have permission to delete tags in this workspace.",
+    };
+  }
+
+  const deleteBase = supabase.from("contact_tags").delete().eq("id", tagId);
+  const { error } = wsCtx.workspaceId
+    ? await deleteBase.eq("workspace_id", wsCtx.workspaceId)
+    : await deleteBase.eq("user_id", user.id).is("workspace_id", null);
+
+  if (error) {
+    return {
+      ok: false,
+      message: missingTableMessage(error) ?? error.message,
+    };
+  }
+
+  revalidatePath("/contacts");
+  return {
+    ok: true,
+    message: "Tag deleted.",
+  };
+}
+
+export async function toggleContactTagAction(input: {
+  contactId: string;
+  tagId: string;
+  assign: boolean;
+}): Promise<ContactActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, message: "Supabase backend is not configured." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { ok: false, message: "Your session has expired. Please sign in again." };
+  }
+
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  const authz = await assertCanMutateContactRow({
+    supabase,
+    userId: user.id,
+    contactId: input.contactId,
+    action: "edit",
+    wsCtx,
+  });
+  if (!authz.ok) {
+    return { ok: false, message: authz.message };
   }
 
   if (input.assign) {

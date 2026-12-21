@@ -18,6 +18,7 @@ import {
 import { resolveRequestSiteUrl } from "@/lib/site-url";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { validateEmailDeliverability } from "@/lib/validation/email-domain";
 import type { Json } from "@/types/database.types";
 import {
   canDeactivateOrReactivateWorkspace,
@@ -797,6 +798,14 @@ export async function inviteWorkspaceMemberAction(
     };
   }
 
+  const emailCheck = await validateEmailDeliverability(normalizedEmail);
+  if (!emailCheck.ok) {
+    return {
+      ok: false,
+      formError: emailCheck.message,
+    };
+  }
+
   const role = await getCallerMembershipRole(parsed.data.workspaceId, user.id);
   if (!role || !canManageWorkspaceMembers(role)) {
     return {
@@ -1432,6 +1441,27 @@ export async function respondToWorkspaceInviteAction(input: {
     typeof rec.workspace_name === "string" ? rec.workspace_name : "Workspace";
 
   if (status === "accepted" && workspaceId) {
+    // Ensure the invited user always has their own independent personal Avtive profile
+    // before entering the workspace (Blueprint Section 6.2 / WSP.09).
+    const fallbackName =
+      (typeof user.user_metadata?.full_name === "string" &&
+        user.user_metadata.full_name.trim()) ||
+      (user.email ? user.email.split("@")[0] : "") ||
+      "Avtive Member";
+    await supabase
+      .from("profiles")
+      .upsert(
+        {
+          id: user.id,
+          name: fallbackName.slice(0, 100),
+        },
+        { onConflict: "id", ignoreDuplicates: true }
+      )
+      .then(
+        () => {},
+        () => {}
+      );
+
     await supabase.from("user_settings").upsert(
       {
         user_id: user.id,

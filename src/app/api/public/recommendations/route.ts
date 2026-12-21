@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { dispatchUserNotification } from "@/features/notifications/notifications.server";
 import { publicRecommendationSubmissionSchema } from "@/features/recommendations/recommendations.schemas";
 import { isServerSupabaseAdminConfigured } from "@/lib/env";
 import { extractTrustedClientIp } from "@/lib/security/client-ip";
@@ -102,8 +103,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: message }, { status });
   }
 
-  // Note: `submit_public_recommendation` already inserts the in-app `recommendation_submitted`
-  // notification atomically in Postgres, so we avoid duplicating the notification here.
+  // `submit_public_recommendation` inserts the in-app notification atomically when
+  // enabled in `notification_preferences`; dispatch optional email channel here.
+  if (payload?.owner_user_id) {
+    await dispatchUserNotification({
+      userId: payload.owner_user_id,
+      category: "networking",
+      type: "recommendation_submitted",
+      title: "New Recommendation Received",
+      body: `${parsed.data.recommenderName} submitted a ${parsed.data.rating}-star recommendation awaiting your approval.`,
+      skipInApp: true,
+    }).catch(() => {});
+  }
 
   return NextResponse.json(
     {

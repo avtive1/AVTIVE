@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import {
   Check,
@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useModalFocusTrap } from "@/lib/accessibility/use-modal-focus";
 import { renderQrToDataUrl, triggerPngDownload } from "../qr-renderer";
 import type { SharingConfig } from "../sharing.types";
 import { QrCodePreviewCanvas } from "./QrCodePreviewCanvas";
@@ -41,20 +42,14 @@ export function SharePopoverModal({
   qrProfileUrl,
   config,
 }: SharePopoverModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const [copied, setCopied] = useState(false);
   const [showQrExpanded, setShowQrExpanded] = useState(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState("");
 
-  useEffect(() => {
-    if (!open) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
-  }, [open, onClose]);
+  useModalFocusTrap(open, dialogRef, onClose);
 
   if (!open) return null;
 
@@ -128,7 +123,11 @@ export function SharePopoverModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-[440px] rounded-2xl border border-gray-200 bg-white p-5 shadow-xl">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="w-full max-w-[440px] rounded-2xl border border-gray-200 bg-white p-5 shadow-xl outline-none"
+      >
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-gray-900">Share</h2>
           <button

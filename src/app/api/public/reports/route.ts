@@ -5,6 +5,7 @@ import { isServerSupabaseAdminConfigured } from "@/lib/env";
 import { extractTrustedClientIp } from "@/lib/security/client-ip";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { validateEmailDeliverability } from "@/lib/validation/email-domain";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -66,6 +67,15 @@ export async function POST(request: NextRequest) {
       { error: parsed.error.issues[0]?.message ?? "Invalid report submission." },
       { status: 400 }
     );
+  }
+
+  if (parsed.data.reporterEmail) {
+    const emailCheck = await validateEmailDeliverability(
+      parsed.data.reporterEmail
+    );
+    if (!emailCheck.ok) {
+      return NextResponse.json({ error: emailCheck.message }, { status: 400 });
+    }
   }
 
   const admin = createAdminClient();

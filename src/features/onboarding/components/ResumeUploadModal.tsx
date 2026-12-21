@@ -7,11 +7,9 @@ import {
   CheckCircle2,
   CloudUpload,
   Loader2,
-  Plus,
   RotateCcw,
   ShieldCheck,
   Upload,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatFileSize, validateResumeFile } from "../onboarding.schemas";
@@ -35,6 +33,8 @@ type UploadStage = "idle" | "uploading" | "parsing" | "completed" | "error";
 
 /**
  * Resume upload and server-side local parsing modal matching Avtive.pdf Pages 23 and 33.
+ * Enforces single-file selection, 10 MB limit, real XHR upload progress, and automatic
+ * navigation to `/onboarding/details?source=resume` once extraction succeeds.
  */
 export function ResumeUploadModal({
   open,
@@ -44,11 +44,18 @@ export function ResumeUploadModal({
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
+  const inFlightRef = useRef(false);
+  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
       xhrRef.current?.abort();
       xhrRef.current = null;
+      inFlightRef.current = false;
+      if (navTimerRef.current) {
+        clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -64,7 +71,20 @@ export function ResumeUploadModal({
     Extract<ResumeUploadApiResponse, { ok: true }> | null
   >(null);
 
+  const navigateToReview = () => {
+    if (navTimerRef.current) {
+      clearTimeout(navTimerRef.current);
+      navTimerRef.current = null;
+    }
+    onOpenChange(false);
+    router.push("/onboarding/details?source=resume");
+  };
+
   const uploadAndParseFile = async (file: File, meta: ValidatedResumeFile) => {
+    if (inFlightRef.current) {
+      return;
+    }
+    inFlightRef.current = true;
     setStage("uploading");
     setUploadProgress(0);
     setErrorMessage("");
@@ -131,8 +151,8 @@ export function ResumeUploadModal({
         return;
       }
 
-      setResult(response);
-      setStage("completed");
+      // Replace any previous pending draft explicitly (never merge multiple resumes)
+      clearPendingResumeDraft();
       savePendingResumeDraft({
         userId,
         fileName: meta.name,
@@ -143,6 +163,14 @@ export function ResumeUploadModal({
         parsed: response.parsed,
         createdAt: new Date().toISOString(),
       });
+
+      setResult(response);
+      setStage("completed");
+
+      // Automatically continue to extracted-details review step without requiring an extra click.
+      navTimerRef.current = setTimeout(() => {
+        navigateToReview();
+      }, 350);
     } catch (err) {
       if (err instanceof Error && err.message === "UPLOAD_ABORTED") {
         return;
@@ -153,11 +181,32 @@ export function ResumeUploadModal({
           ? err.message
           : "Unable to process this resume right now."
       );
+    } finally {
+      inFlightRef.current = false;
     }
   };
 
-  const handleCandidateFile = (file: File | undefined) => {
+  const handleCandidateFiles = (files: FileList | null | undefined) => {
+    if (!files || files.length === 0) return;
+
+    if (inFlightRef.current) {
+      return;
+    }
+
     setErrorMessage("");
+
+    if (files.length > 1) {
+      setRawFile(null);
+      setSelectedFile(null);
+      setResult(null);
+      setStage("error");
+      setErrorMessage(
+        "Please upload only one resume file at a time. Select a single PDF, DOCX, or TXT file."
+      );
+      return;
+    }
+
+    const file = files[0];
     const validation = validateResumeFile(file);
     if (!validation.ok || !file) {
       setRawFile(null);
@@ -178,35 +227,20 @@ export function ResumeUploadModal({
   };
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      handleCandidateFile(file);
-    }
+    handleCandidateFiles(e.target.files);
     e.target.value = "";
   };
 
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) {
-      handleCandidateFile(file);
-    }
+    handleCandidateFiles(e.dataTransfer.files);
   };
 
-  const handleReset = () => {
+  const handleContinueManually = () => {
     xhrRef.current?.abort();
     xhrRef.current = null;
-    clearPendingResumeDraft();
-    setRawFile(null);
-    setSelectedFile(null);
-    setResult(null);
-    setStage("idle");
-    setUploadProgress(0);
-    setErrorMessage("");
-  };
-
-  const handleContinueToReview = () => {
+    inFlightRef.current = false;
     onOpenChange(false);
     router.push("/onboarding/details");
   };
@@ -216,14 +250,26 @@ export function ResumeUploadModal({
   return (
     <OnboardingModalShell
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) {
+          xhrRef.current?.abort();
+          xhrRef.current = null;
+          inFlightRef.current = false;
+          if (navTimerRef.current) {
+            clearTimeout(navTimerRef.current);
+            navTimerRef.current = null;
+          }
+        }
+        onOpenChange(nextOpen);
+      }}
       title="Upload Resume"
-      description="Upload a PDF, DOCX, or TXT resume to extract details for review"
+      description="Upload one PDF, DOCX, or TXT resume (up to 10 MB) to extract details for review"
       icon={<Upload className="size-5 text-gray-500" />}
     >
       <input
         ref={fileInputRef}
         type="file"
+        multiple={false}
         accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
         onChange={handleFileChange}
         className="hidden"
@@ -232,8 +278,8 @@ export function ResumeUploadModal({
 
       {stage === "completed" && selectedFile && result ? (
         <div className="space-y-4">
-          <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-3.5">
-            <span className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center rounded-md bg-red-600 px-1.5 text-[11px] font-bold tracking-wide text-white">
+          <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5">
+            <span className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center rounded-md bg-[#335CFF] px-1.5 text-[11px] font-bold tracking-wide text-white">
               {result.fileType}
             </span>
 
@@ -241,25 +287,18 @@ export function ResumeUploadModal({
               <p className="truncate text-sm font-medium text-gray-900">
                 {selectedFile.name}
               </p>
-              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-gray-500">
+              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-gray-600">
                 <span>{formatFileSize(selectedFile.size)}</span>
                 <span aria-hidden="true">·</span>
                 <CheckCircle2 className="size-3.5 text-[#1FC16B]" />
-                <span className="font-medium text-gray-700">
-                  Parsed ({result.extractedFieldCount}{" "}
-                  {result.extractedFieldCount === 1 ? "section" : "sections"} found)
+                <span className="font-medium text-gray-800">
+                  Extracted {result.extractedFieldCount}{" "}
+                  {result.extractedFieldCount === 1 ? "section" : "sections"} — opening review...
                 </span>
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleReset}
-              aria-label="Remove selected file"
-              className="rounded-md p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"
-            >
-              <X className="size-4" />
-            </button>
+            <Loader2 className="size-4 shrink-0 animate-spin text-[#335CFF]" />
           </div>
 
           {result.storage.uploaded ? (
@@ -269,29 +308,12 @@ export function ResumeUploadModal({
             </div>
           ) : null}
 
-          {result.warnings.length > 0 ? (
-            <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              {result.warnings.map((warn, idx) => (
-                <p key={idx}>{warn}</p>
-              ))}
-            </div>
-          ) : null}
-
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#EEF2FF] text-sm font-medium text-[#335CFF] transition-colors hover:bg-[#E0E7FF]"
-          >
-            <Plus className="size-4" />
-            <span>Choose Another File</span>
-          </button>
-
           <Button
             type="button"
-            onClick={handleContinueToReview}
+            onClick={navigateToReview}
             className="h-11 w-full rounded-lg bg-[#335CFF] text-sm font-semibold text-white hover:bg-[#294EE0]"
           >
-            Review Extracted Details
+            Continue to Review
           </Button>
         </div>
       ) : (
@@ -314,9 +336,14 @@ export function ResumeUploadModal({
                 <Loader2 className="mx-auto size-6 animate-spin text-[#335CFF]" />
                 <p className="text-sm font-medium text-gray-800">
                   {stage === "uploading"
-                    ? `Uploading resume (${uploadProgress}%)...`
-                    : "Extracting text & running local OCR if needed..."}
+                    ? `Uploading ${selectedFile?.name ?? "resume"} (${uploadProgress}%)...`
+                    : "Extracting resume details locally..."}
                 </p>
+                {selectedFile ? (
+                  <p className="text-xs text-gray-500">
+                    {formatFileSize(selectedFile.size)} · {selectedFile.extensionLabel}
+                  </p>
+                ) : null}
                 <div className="mx-auto h-2 w-full max-w-[260px] overflow-hidden rounded-full bg-gray-100">
                   <div
                     className="h-full rounded-full bg-[#335CFF] transition-all"
@@ -330,10 +357,10 @@ export function ResumeUploadModal({
               <>
                 <CloudUpload className="mb-3 size-6 text-gray-500" />
                 <p className="text-sm font-medium text-gray-800">
-                  Choose a file or drag &amp; drop it here.
+                  Choose one resume file or drag &amp; drop it here.
                 </p>
                 <p className="mt-1 text-xs text-gray-400">
-                  PDF, DOCX, and TXT formats, up to 10 MB.
+                  Single PDF, DOCX, or TXT file, up to 10 MB. Upload begins automatically.
                 </p>
                 <Button
                   type="button"
@@ -376,7 +403,7 @@ export function ResumeUploadModal({
                 ) : null}
                 <button
                   type="button"
-                  onClick={handleContinueToReview}
+                  onClick={handleContinueManually}
                   className="font-semibold text-[#335CFF] underline underline-offset-2"
                 >
                   Enter details manually
@@ -384,19 +411,6 @@ export function ResumeUploadModal({
               </div>
             </div>
           ) : null}
-
-          <Button
-            type="button"
-            disabled={busy || !selectedFile}
-            onClick={() => {
-              if (rawFile && selectedFile) {
-                void uploadAndParseFile(rawFile, selectedFile);
-              }
-            }}
-            className="h-11 w-full rounded-lg bg-[#335CFF] text-sm font-semibold text-white hover:bg-[#294EE0] disabled:bg-gray-100 disabled:text-gray-500 disabled:opacity-100"
-          >
-            {busy ? "Processing..." : "Upload & Parse"}
-          </Button>
         </div>
       )}
     </OnboardingModalShell>

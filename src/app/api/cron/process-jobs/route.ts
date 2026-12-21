@@ -5,6 +5,10 @@ import {
   renderFollowUpTemplate,
   type FollowUpPlatform,
 } from "@/features/leads/leads.types";
+import {
+  dispatchUserNotification,
+  type NotificationEventType,
+} from "@/features/notifications/notifications.server";
 import { isServerSupabaseAdminConfigured } from "@/lib/env";
 import {
   sendTransactionalEmail,
@@ -617,15 +621,16 @@ async function handleCronDispatch(request: NextRequest) {
                 : `Scheduled reminder for your meeting with ${personName}.`
               : `Your connection with ${personName} is still pending. Open Connection History to follow up.`;
 
-        const { error: notifError } = await admin.from("notifications").insert({
-          user_id: targetUserId,
-          type: job.job_type,
+        const notifDispatch = await dispatchUserNotification({
+          userId: targetUserId,
+          category: "networking",
+          type: job.job_type as NotificationEventType,
           title,
           body,
-          connection_id: job.connection_id,
+          connectionId: job.connection_id,
         });
-        if (notifError) {
-          throw new Error(notifError.message);
+        if (notifDispatch.inAppError) {
+          throw new Error(notifDispatch.inAppError);
         }
 
         if (job.reminder_id) {

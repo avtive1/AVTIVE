@@ -1,14 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import {
-  Check,
-  ChevronDown,
   Crown,
   Diamond,
   Globe,
   Lock,
-  Search,
   Smartphone,
   Sparkles,
   Star,
@@ -17,11 +14,11 @@ import {
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { LanguageCombobox } from "@/components/ui/language-combobox";
 import { MyCardWorkspaceShell } from "@/features/profile/components/MyCardWorkspaceShell";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import { saveGeneralSettingsAction } from "../cards.actions";
-import { normalizeLanguageCode, SUPPORTED_LANGUAGES } from "../cards.schemas";
+import { normalizeLanguageCode } from "../cards.schemas";
 import {
   isTierAllowed,
   isVCardThemeAllowed,
@@ -53,7 +50,6 @@ export function GeneralSettingsEditor({
   initialProfile,
 }: GeneralSettingsEditorProps) {
   const [section, setSection] = useState<GeneralMenuSection>("subscription");
-  const langDropdownRef = useRef<HTMLDivElement | null>(null);
 
   const normalizedInitialLang = normalizeLanguageCode(
     initialProfile.settings.language
@@ -73,8 +69,6 @@ export function GeneralSettingsEditor({
     savedState.vcardTheme
   );
 
-  const [langDropdownOpen, setLangDropdownOpen] = useState(false);
-  const [langQuery, setLangQuery] = useState("");
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -96,46 +90,7 @@ export function GeneralSettingsEditor({
     setVCardTheme(nextSaved.vcardTheme);
   }
 
-  useEffect(() => {
-    if (!langDropdownOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (
-        langDropdownRef.current &&
-        !langDropdownRef.current.contains(e.target as Node)
-      ) {
-        setLangDropdownOpen(false);
-      }
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLangDropdownOpen(false);
-    };
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleKey);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleKey);
-    };
-  }, [langDropdownOpen]);
-
   const entitledTier = initialProfile.entitledTier;
-
-  const selectedLanguageObj = useMemo(
-    () =>
-      SUPPORTED_LANGUAGES.find((entry) => entry.code === language) ??
-      SUPPORTED_LANGUAGES[0],
-    [language]
-  );
-
-  const filteredLanguages = useMemo(() => {
-    const q = langQuery.trim().toLowerCase();
-    if (!q) return SUPPORTED_LANGUAGES;
-    return SUPPORTED_LANGUAGES.filter(
-      (entry) =>
-        entry.label.toLowerCase().includes(q) ||
-        entry.nativeName.toLowerCase().includes(q) ||
-        entry.code.toLowerCase().includes(q)
-    );
-  }, [langQuery]);
 
   const hasUnsavedChanges =
     language !== savedState.language ||
@@ -258,7 +213,7 @@ export function GeneralSettingsEditor({
           <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-6">
             {section === "subscription" ? (
               <div className="space-y-6">
-                {/* Searchable Language Registry Selector */}
+                {/* Searchable Standardized ISO 639-1 Language Selector */}
                 <div className="space-y-2">
                   <label
                     htmlFor="language-selector-trigger"
@@ -267,87 +222,12 @@ export function GeneralSettingsEditor({
                     Language <span className="text-[#335CFF]">*</span>
                   </label>
 
-                  <div ref={langDropdownRef} className="relative">
-                    <button
-                      id="language-selector-trigger"
-                      type="button"
-                      onClick={() => setLangDropdownOpen((open) => !open)}
-                      aria-expanded={langDropdownOpen}
-                      aria-haspopup="listbox"
-                      className="flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-900 transition-colors hover:border-gray-300"
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <span className="inline-flex h-5 shrink-0 items-center rounded bg-blue-50 px-1.5 text-[10px] font-bold text-[#335CFF]">
-                          {selectedLanguageObj.regionTag}
-                        </span>
-                        <span className="truncate font-medium">
-                          {selectedLanguageObj.label}
-                        </span>
-                      </span>
-                      <ChevronDown className="size-4 shrink-0 text-gray-400" />
-                    </button>
-
-                    {langDropdownOpen ? (
-                      <div className="absolute z-30 mt-1.5 w-full rounded-xl border border-gray-200 bg-white p-2 shadow-lg">
-                        <div className="relative mb-2">
-                          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-gray-400" />
-                          <Input
-                            aria-label="Search languages"
-                            value={langQuery}
-                            onChange={(e) => setLangQuery(e.target.value)}
-                            placeholder="Search language or locale..."
-                            className="h-9 rounded-lg border-gray-200 pl-8 text-xs"
-                          />
-                        </div>
-                        <ul
-                          role="listbox"
-                          aria-label="Available languages"
-                          className="max-h-56 space-y-0.5 overflow-y-auto"
-                        >
-                          {filteredLanguages.map((entry) => {
-                            const selected = entry.code === language;
-                            return (
-                              <li key={entry.code}>
-                                <button
-                                  type="button"
-                                  role="option"
-                                  aria-selected={selected}
-                                  onClick={() => {
-                                    setLanguage(entry.code);
-                                    setLangDropdownOpen(false);
-                                    setLangQuery("");
-                                  }}
-                                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
-                                    selected
-                                      ? "bg-blue-50 font-semibold text-[#335CFF]"
-                                      : "text-gray-700 hover:bg-gray-50"
-                                  }`}
-                                >
-                                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                                    <span className="inline-flex w-7 shrink-0 justify-center rounded bg-gray-100 px-1 py-0.5 text-[10px] font-semibold text-gray-600">
-                                      {entry.regionTag}
-                                    </span>
-                                    <span className="break-words">{entry.label}</span>
-                                    <span className="break-words text-gray-400">
-                                      ({entry.nativeName})
-                                    </span>
-                                  </span>
-                                  {selected ? (
-                                    <Check className="size-3.5 shrink-0 text-[#335CFF]" />
-                                  ) : null}
-                                </button>
-                              </li>
-                            );
-                          })}
-                          {filteredLanguages.length === 0 ? (
-                            <li className="px-3 py-3 text-center text-xs text-gray-400">
-                              No matching languages found.
-                            </li>
-                          ) : null}
-                        </ul>
-                      </div>
-                    ) : null}
-                  </div>
+                  <LanguageCombobox
+                    id="language-selector-trigger"
+                    value={language}
+                    onChange={(nextCode) => setLanguage(nextCode)}
+                    disabled={saving}
+                  />
 
                   <p className="flex items-center gap-1.5 text-[11px] text-gray-500">
                     <Globe className="size-3 shrink-0 text-gray-400" />

@@ -6,6 +6,7 @@ import { hasModulePermission } from "@/features/workspaces/permissions";
 import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import { validateAndNormalizePhone } from "@/lib/validation/phone";
 import type { Json } from "@/types/database.types";
 import {
   normalizeCardVisibilityConfig,
@@ -296,6 +297,38 @@ export async function saveContactInfoAction(
   const normalizedWebsite = data.website
     ? normalizeHttpUrl(data.website)
     : null;
+  const normalizedPrimaryPhone = data.phone?.trim()
+    ? validateAndNormalizePhone({
+        countryCode: data.countryCode,
+        phone: data.phone,
+      })
+    : null;
+  const savedCountryCode =
+    normalizedPrimaryPhone &&
+    normalizedPrimaryPhone.valid &&
+    !normalizedPrimaryPhone.empty
+      ? normalizedPrimaryPhone.countryCode
+      : data.countryCode || "+1";
+  const savedPhone =
+    normalizedPrimaryPhone &&
+    normalizedPrimaryPhone.valid &&
+    !normalizedPrimaryPhone.empty
+      ? normalizedPrimaryPhone.nationalNumber
+      : data.phone || null;
+  const savedAdditionalPhones = data.additionalPhones.map((entry) => {
+    const res = validateAndNormalizePhone({
+      countryCode: entry.countryCode,
+      phone: entry.value,
+    });
+    if (res.valid && !res.empty) {
+      return {
+        ...entry,
+        countryCode: res.countryCode,
+        value: res.nationalNumber,
+      };
+    }
+    return entry;
+  });
   const now = new Date().toISOString();
 
   const wsCtx = await resolveActiveWorkspaceContext(user.id);
@@ -319,12 +352,12 @@ export async function saveContactInfoAction(
       {
         workspace_id: wsCtx.workspaceId,
         contact_email: data.email,
-        contact_country_code: data.countryCode || "+1",
-        contact_phone: data.phone || null,
+        contact_country_code: savedCountryCode,
+        contact_phone: savedPhone,
         contact_address: data.address || null,
         contact_website: normalizedWebsite || null,
         additional_emails: data.additionalEmails as unknown as Json,
-        additional_phones: data.additionalPhones as unknown as Json,
+        additional_phones: savedAdditionalPhones as unknown as Json,
         updated_at: now,
       },
       { onConflict: "workspace_id" }
@@ -363,12 +396,12 @@ export async function saveContactInfoAction(
     {
       user_id: user.id,
       email: data.email,
-      country_code: data.countryCode || "+1",
-      phone: data.phone || null,
+      country_code: savedCountryCode,
+      phone: savedPhone,
       address: data.address || null,
       website: normalizedWebsite || null,
       additional_emails: data.additionalEmails,
-      additional_phones: data.additionalPhones,
+      additional_phones: savedAdditionalPhones,
       updated_at: now,
     },
     { onConflict: "user_id" }
@@ -379,8 +412,8 @@ export async function saveContactInfoAction(
       {
         user_id: user.id,
         email: data.email,
-        country_code: data.countryCode || "+1",
-        phone: data.phone || null,
+        country_code: savedCountryCode,
+        phone: savedPhone,
         address: data.address || null,
         updated_at: now,
       },

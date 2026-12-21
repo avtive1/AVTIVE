@@ -38,7 +38,30 @@ vi.mock("@/features/auth/auth.queries", () => ({
 }));
 
 vi.mock("@/features/notifications/notifications.server", () => ({
-  dispatchUserNotification: vi.fn(async () => ({ ok: true })),
+  dispatchUserNotification: vi.fn(
+    async (opts: {
+      userId: string;
+      type: string;
+      title: string;
+      body: string;
+      connectionId?: string | null;
+      skipInApp?: boolean;
+    }) => {
+      if (!opts.skipInApp) {
+        state.insertedRows.push({
+          table: "notifications",
+          payload: {
+            user_id: opts.userId,
+            type: opts.type,
+            title: opts.title,
+            body: opts.body,
+            connection_id: opts.connectionId ?? null,
+          },
+        });
+      }
+      return { inAppSent: !opts.skipInApp, emailSent: false };
+    }
+  ),
 }));
 
 vi.mock("@/lib/providers/email", () => ({

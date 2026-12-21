@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { requireAuthenticatedUser } from "@/features/auth/auth.queries";
 import { normalizeLanguageCode } from "@/features/cards/cards.schemas";
 import {
@@ -118,8 +119,9 @@ function deriveFallbackSlug(name: string, userId: string): string {
 /**
  * Loads the complete authenticated individual profile, card preview state,
  * settings, and server-managed subscription entitlement.
+ * Deduplicated per server request via React `cache()`.
  */
-export async function getFullUserProfile(): Promise<UserProfileBundle> {
+export const getFullUserProfile = cache(async function getFullUserProfile(): Promise<UserProfileBundle> {
   const user = await requireAuthenticatedUser();
   const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
   const accountType = meta.account_type === "team" ? "team" : "self";
@@ -569,4 +571,4 @@ export async function getFullUserProfile(): Promise<UserProfileBundle> {
       entitlements: entitlementsReady,
     },
   };
-}
+});

@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -20,6 +21,10 @@ import {
   User,
   X,
 } from "lucide-react";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { useModalFocusTrap } from "@/lib/accessibility/use-modal-focus";
+import { validateEmailSyntaxAndStructure } from "@/lib/validation/email-syntax";
+import { validateAndNormalizePhone } from "@/lib/validation/phone";
 import type {
   LeadCaptureConfig,
   PublicLeadSource,
@@ -76,6 +81,7 @@ export function PublicLeadCaptureModal({
   );
 
   const [values, setValues] = useState<Record<string, string>>({});
+  const [phoneCountryCodes, setPhoneCountryCodes] = useState<Record<string, string>>({});
   const [communicationConsent, setCommunicationConsent] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [syncingQueue, setSyncingQueue] = useState(false);
@@ -120,17 +126,8 @@ export function PublicLeadCaptureModal({
     return () => window.removeEventListener("online", onOnline);
   }, [handleSyncOfflineQueue]);
 
-  useEffect(() => {
-    if (!open) return;
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useModalFocusTrap(open, dialogRef, onClose);
 
   if (!open) return null;
 
@@ -148,12 +145,28 @@ export function PublicLeadCaptureModal({
         });
         return;
       }
-      if (val && field.type === "email" && !SIMPLE_EMAIL_REGEX.test(val)) {
-        setSubmitState({
-          kind: "error",
-          message: "Please enter a valid email address.",
+      if (val && field.type === "email") {
+        const emailCheck = validateEmailSyntaxAndStructure(val);
+        if (!emailCheck.valid) {
+          setSubmitState({
+            kind: "error",
+            message: emailCheck.message,
+          });
+          return;
+        }
+      }
+      if (val && field.type === "phone") {
+        const phoneCheck = validateAndNormalizePhone({
+          countryCode: phoneCountryCodes[field.key] ?? "+1",
+          phone: val,
         });
-        return;
+        if (!phoneCheck.valid) {
+          setSubmitState({
+            kind: "error",
+            message: phoneCheck.message,
+          });
+          return;
+        }
       }
       if (val.length > 300) {
         setSubmitState({
@@ -175,7 +188,19 @@ export function PublicLeadCaptureModal({
       (values.full_name ?? values.name ?? "").trim() ||
       (firstTextField ? (values[firstTextField.key] ?? "").trim() : "");
     const visitorEmail = (values.email ?? "").trim();
-    const visitorPhone = (values.phone ?? "").trim();
+    const rawVisitorPhone = (values.phone ?? "").trim();
+    const normalizedPhoneRes = rawVisitorPhone
+      ? validateAndNormalizePhone({
+          countryCode: phoneCountryCodes.phone ?? "+1",
+          phone: rawVisitorPhone,
+        })
+      : null;
+    const visitorPhone =
+      normalizedPhoneRes &&
+      normalizedPhoneRes.valid &&
+      !normalizedPhoneRes.empty
+        ? normalizedPhoneRes.international
+        : rawVisitorPhone;
     const location = (values.location ?? "").trim();
 
     if (!visitorName) {
@@ -312,7 +337,11 @@ export function PublicLeadCaptureModal({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
     >
-      <div className="relative max-h-[90vh] w-full max-w-[420px] overflow-y-auto rounded-[24px] border border-gray-200 bg-white p-6 shadow-2xl">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative max-h-[90vh] w-full max-w-[420px] overflow-y-auto rounded-[24px] border border-gray-200 bg-white p-6 shadow-2xl outline-none"
+      >
         <button
           type="button"
           onClick={onClose}
@@ -454,6 +483,7 @@ export function PublicLeadCaptureModal({
                     <textarea
                       id={`public-lead-${field.key}`}
                       rows={3}
+                      maxLength={300}
                       required={field.required}
                       value={values[field.key] ?? ""}
                       onChange={(event) =>
@@ -465,6 +495,24 @@ export function PublicLeadCaptureModal({
                       placeholder={field.placeholder}
                       className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900 focus:border-[#335CFF] focus:outline-none"
                     />
+                  ) : field.type === "phone" ? (
+                    <PhoneInput
+                      id={`public-lead-${field.key}`}
+                      size="md"
+                      countryCode={phoneCountryCodes[field.key] ?? "+1"}
+                      phone={values[field.key] ?? ""}
+                      onChange={({ countryCode, phone }) => {
+                        setPhoneCountryCodes((prev) => ({
+                          ...prev,
+                          [field.key]: countryCode,
+                        }));
+                        setValues((prev) => ({
+                          ...prev,
+                          [field.key]: phone,
+                        }));
+                      }}
+                      placeholder={field.placeholder || "Phone number"}
+                    />
                   ) : (
                     <div className="relative">
                       <Icon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-gray-400" />
@@ -473,12 +521,11 @@ export function PublicLeadCaptureModal({
                         type={
                           field.type === "email"
                             ? "email"
-                            : field.type === "phone"
-                              ? "tel"
-                              : field.type === "url"
-                                ? "url"
-                                : "text"
+                            : field.type === "url"
+                              ? "url"
+                              : "text"
                         }
+                        maxLength={field.type === "email" ? 160 : 300}
                         required={field.required}
                         value={values[field.key] ?? ""}
                         onChange={(event) =>

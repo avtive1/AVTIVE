@@ -32,7 +32,7 @@ export async function getOnboardingState(): Promise<OnboardingProfileState> {
       const [profileResult, companyResult] = await Promise.all([
         supabase
           .from("profiles")
-          .select("name, title, avatar_url")
+          .select("name, title, organization, avatar_url")
           .eq("id", user.id)
           .maybeSingle(),
         supabase
@@ -48,6 +48,9 @@ export async function getOnboardingState(): Promise<OnboardingProfileState> {
         }
         if (profileResult.data.title?.trim()) {
           profileTitle = profileResult.data.title.trim();
+        }
+        if (profileResult.data.organization?.trim()) {
+          organization = profileResult.data.organization.trim();
         }
         if (profileResult.data.avatar_url?.trim()) {
           avatarUrl = profileResult.data.avatar_url.trim();

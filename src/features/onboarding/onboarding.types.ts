@@ -61,6 +61,8 @@ export type ParsedResumeData = {
   services: string[];
   socialLinks: ExtractedSocialLink[];
   portfolioLinks: ExtractedPortfolioLink[];
+  experienceHighlights?: string[];
+  educationHighlights?: string[];
 };
 
 export type ResumeStorageStatus = {

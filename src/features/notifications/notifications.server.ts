@@ -40,7 +40,8 @@ export async function dispatchUserNotification(options: {
   connectionId?: string | null;
   emailSubject?: string;
   emailText?: string;
-}): Promise<{ inAppSent: boolean; emailSent: boolean }> {
+  skipInApp?: boolean;
+}): Promise<{ inAppSent: boolean; emailSent: boolean; inAppError?: string }> {
   if (!isServerSupabaseAdminConfigured()) {
     return { inAppSent: false, emailSent: false };
   }
@@ -56,6 +57,7 @@ export async function dispatchUserNotification(options: {
       .maybeSingle();
 
     const inAppEnabled =
+      !options.skipInApp &&
       (prefs?.in_app_enabled ?? true) &&
       (options.category === "workspace"
         ? (prefs?.workspace_events_in_app ?? true)
@@ -69,6 +71,7 @@ export async function dispatchUserNotification(options: {
 
     let inAppSent = false;
     let emailSent = false;
+    let inAppError: string | undefined;
 
     if (inAppEnabled) {
       const { error } = await admin.from("notifications").insert({
@@ -79,6 +82,9 @@ export async function dispatchUserNotification(options: {
         connection_id: options.connectionId ?? null,
       });
       inAppSent = !error;
+      if (error) {
+        inAppError = error.message;
+      }
     }
 
     if (emailEnabled && isEmailProviderConfigured()) {
@@ -96,9 +102,13 @@ export async function dispatchUserNotification(options: {
       }
     }
 
-    return { inAppSent, emailSent };
-  } catch {
-    return { inAppSent: false, emailSent: false };
+    return { inAppSent, emailSent, ...(inAppError ? { inAppError } : {}) };
+  } catch (err) {
+    return {
+      inAppSent: false,
+      emailSent: false,
+      inAppError: err instanceof Error ? err.message : undefined,
+    };
   }
 }
 

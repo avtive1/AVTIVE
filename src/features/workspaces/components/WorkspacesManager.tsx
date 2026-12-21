@@ -409,7 +409,8 @@ export function WorkspacesManager({
         workspaceId: activeWs.id,
         email: inviteEmail,
         role: inviteRole,
-        departmentName: inviteRole === "manager" ? inviteDept : "",
+        departmentName:
+          inviteRole === "manager" || inviteRole === "member" ? inviteDept : "",
         grantPriorDataAccess: activeWs.role === "owner" ? grantPriorData : false,
       });
       if (!res.ok) {
@@ -465,7 +466,10 @@ export function WorkspacesManager({
         workspaceId: activeWs.id,
         memberId: editingMemberId,
         role: editingMemberRole,
-        departmentName: editingMemberRole === "manager" ? editingMemberDept : null,
+        departmentName:
+          editingMemberRole === "manager" || editingMemberRole === "member"
+            ? editingMemberDept
+            : null,
         modulePermissions: editingPerms,
       });
       setFeedback({
@@ -1245,16 +1249,20 @@ export function WorkspacesManager({
                   </div>
                 </div>
 
-                {inviteRole === "manager" ? (
+                {inviteRole === "manager" || inviteRole === "member" ? (
                   <div className="space-y-1">
                     <Label htmlFor="invite-dept" className="text-[11px]">
-                      Assigned Team / Department (Manager Scope)
+                      Assigned Team / Department{" "}
+                      <span className="text-gray-400">
+                        ({inviteRole === "manager" ? "Manager Scope" : "Optional — pairs Member with Department Manager"})
+                      </span>
                     </Label>
                     <Input
                       id="invite-dept"
+                      maxLength={80}
                       value={inviteDept}
                       onChange={(e) => setInviteDept(e.target.value)}
-                      placeholder="e.g. Enterprise Sales or Design"
+                      placeholder="e.g. Sales or Design"
                       className="h-9 rounded-lg border-gray-200 bg-white text-xs"
                     />
                   </div>
@@ -1396,17 +1404,19 @@ export function WorkspacesManager({
                               <option value="viewer">Viewer</option>
                             </select>
                           </div>
-                          {editingMemberRole === "manager" ? (
+                          {editingMemberRole === "manager" ||
+                          editingMemberRole === "member" ? (
                             <div>
                               <Label className="text-[11px]">
                                 Assigned Team / Department
                               </Label>
                               <Input
+                                maxLength={80}
                                 value={editingMemberDept}
                                 onChange={(e) =>
                                   setEditingMemberDept(e.target.value)
                                 }
-                                placeholder="e.g. Sales"
+                                placeholder="e.g. Sales or Design"
                                 className="mt-1 h-8 rounded-lg text-xs"
                               />
                             </div>

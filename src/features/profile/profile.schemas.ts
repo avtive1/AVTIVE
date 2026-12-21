@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { validateEmailSyntaxAndStructure } from "@/lib/validation/email-syntax";
+import { validateAndNormalizePhone } from "@/lib/validation/phone";
 
 export type SocialPlatformMeta = {
   id: string;
@@ -334,46 +336,97 @@ export const userInfoSchema = z.object({
 
 export type UserInfoInput = z.infer<typeof userInfoSchema>;
 
-export const contactInfoSchema = z.object({
-  email: z
-    .string()
-    .trim()
-    .min(1, "Email address is required.")
-    .email("Please enter a valid email address."),
-  countryCode: z.string().trim().max(8).optional().default("+1"),
-  phone: z.string().trim().max(30).optional().default(""),
-  address: z.string().trim().max(250).optional().default(""),
-  website: z
-    .string()
-    .trim()
-    .optional()
-    .default("")
-    .refine(
-      (val) => !val || normalizeHttpUrl(val) !== null,
-      "Please enter a valid website URL."
-    ),
-  additionalEmails: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        label: z.string().trim().min(1).max(30),
-        value: z.string().trim().email("Additional email must be valid."),
-      })
-    )
-    .max(5, "You can add up to 5 additional email addresses.")
-    .default([]),
-  additionalPhones: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        label: z.string().trim().min(1).max(30),
-        countryCode: z.string().trim().max(8).default("+1"),
-        value: z.string().trim().min(4, "Phone number is too short.").max(30),
-      })
-    )
-    .max(5, "You can add up to 5 additional phone numbers.")
-    .default([]),
-});
+export const contactInfoSchema = z
+  .object({
+    email: z
+      .string()
+      .trim()
+      .min(1, "Email address is required.")
+      .max(160, "Email address must be 160 characters or fewer.")
+      .email("Please enter a valid email address.")
+      .superRefine((val, ctx) => {
+        const check = validateEmailSyntaxAndStructure(val);
+        if (!check.valid) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: check.message,
+          });
+        }
+      }),
+    countryCode: z.string().trim().max(8).optional().default("+1"),
+    phone: z.string().trim().max(30).optional().default(""),
+    address: z
+      .string()
+      .trim()
+      .max(250, "Address must be 250 characters or fewer.")
+      .optional()
+      .default(""),
+    website: z
+      .string()
+      .trim()
+      .max(250, "Website URL must be 250 characters or fewer.")
+      .optional()
+      .default("")
+      .refine(
+        (val) => !val || normalizeHttpUrl(val) !== null,
+        "Please enter a valid website URL."
+      ),
+    additionalEmails: z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          label: z.string().trim().min(1).max(30),
+          value: z
+            .string()
+            .trim()
+            .max(160)
+            .email("Additional email must be valid."),
+        })
+      )
+      .max(5, "You can add up to 5 additional email addresses.")
+      .default([]),
+    additionalPhones: z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          label: z.string().trim().min(1).max(30),
+          countryCode: z.string().trim().max(8).default("+1"),
+          value: z.string().trim().min(4, "Phone number is too short.").max(30),
+        })
+      )
+      .max(5, "You can add up to 5 additional phone numbers.")
+      .default([]),
+  })
+  .superRefine((data, ctx) => {
+    if (data.phone && data.phone.trim()) {
+      const check = validateAndNormalizePhone({
+        countryCode: data.countryCode,
+        phone: data.phone,
+      });
+      if (!check.valid) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["phone"],
+          message: check.message,
+        });
+      }
+    }
+    data.additionalPhones.forEach((entry, index) => {
+      if (entry.value.trim()) {
+        const check = validateAndNormalizePhone({
+          countryCode: entry.countryCode,
+          phone: entry.value,
+        });
+        if (!check.valid) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["additionalPhones", index, "value"],
+            message: check.message,
+          });
+        }
+      }
+    });
+  });
 
 export type ContactInfoInput = z.infer<typeof contactInfoSchema>;
 

@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   BellRing,
   Building2,
+  Check,
   CheckCircle2,
   Download,
   Edit3,
@@ -22,13 +23,21 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { PhoneInput } from "@/components/ui/phone-input";
 import { DashboardToolShell } from "@/features/dashboard/components/DashboardToolShell";
 import { CONNECTION_SOURCE_LABELS } from "@/features/leads/leads.types";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
+import { useModalFocusTrap } from "@/lib/accessibility/use-modal-focus";
+import {
+  splitSavedPhoneForEdit,
+  validateAndNormalizePhone,
+} from "@/lib/validation/phone";
 import {
   createContactTagAction,
   deleteContactAction,
+  deleteContactTagAction,
   disconnectContactAction,
+  renameContactTagAction,
   saveContactAction,
   toggleContactTagAction,
 } from "../contacts.actions";
@@ -60,6 +69,7 @@ type ContactFormState = {
   title: string;
   company: string;
   email: string;
+  phoneCountryCode: string;
   phone: string;
   website: string;
   handle: string;
@@ -74,6 +84,7 @@ const EMPTY_FORM: ContactFormState = {
   title: "",
   company: "",
   email: "",
+  phoneCountryCode: "+1",
   phone: "",
   website: "",
   handle: "",
@@ -103,9 +114,16 @@ export function ContactsWorkspace({
   );
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<ContactFormState>(EMPTY_FORM);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap(formOpen, modalRef, () => setFormOpen(false));
 
   const [newTagName, setNewTagName] = useState("");
   const [newTagColor, setNewTagColor] = useState<string>(TAG_COLORS[0]);
+  const [editingTagId, setEditingTagId] = useState<string | null>(null);
+  const [editingTagName, setEditingTagName] = useState("");
+  const [editingTagColor, setEditingTagColor] = useState<string>(TAG_COLORS[0]);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
@@ -183,18 +201,21 @@ export function ContactsWorkspace({
 
   const openCreateForm = () => {
     setForm(EMPTY_FORM);
+    setPhoneError(null);
     setFormOpen(true);
     setFeedback(null);
   };
 
   const openEditForm = (c: ContactRecord) => {
+    const splitPhone = splitSavedPhoneForEdit(c.phone);
     setForm({
       id: c.id,
       fullName: c.fullName,
       title: c.title,
       company: c.company,
       email: c.email,
-      phone: c.phone,
+      phoneCountryCode: splitPhone.countryCode,
+      phone: splitPhone.nationalInput,
       website: c.website,
       handle: c.handle,
       location: c.location,
@@ -202,15 +223,42 @@ export function ContactsWorkspace({
       notes: c.notes,
       relationshipType: c.relationshipType,
     });
+    setPhoneError(null);
     setFormOpen(true);
     setFeedback(null);
   };
 
   const handleSaveContact = () => {
     setFeedback(null);
+    setPhoneError(null);
+
+    let normalizedPhoneValue = "";
+    if (form.phone.trim()) {
+      const checked = validateAndNormalizePhone({
+        countryCode: form.phoneCountryCode,
+        phone: form.phone,
+      });
+      if (!checked.valid) {
+        setPhoneError(checked.message);
+        return;
+      }
+      normalizedPhoneValue = checked.international || checked.e164;
+    }
+
     startTransition(async () => {
       const result = await saveContactAction({
-        ...form,
+        id: form.id,
+        fullName: form.fullName,
+        title: form.title,
+        company: form.company,
+        email: form.email,
+        phone: normalizedPhoneValue,
+        website: form.website,
+        handle: form.handle,
+        location: form.location,
+        category: form.category,
+        notes: form.notes,
+        relationshipType: form.relationshipType,
         source: "manual",
       });
       if (!result.ok) {
@@ -228,7 +276,7 @@ export function ContactsWorkspace({
                   title: form.title,
                   company: form.company,
                   email: form.email,
-                  phone: form.phone,
+                  phone: normalizedPhoneValue,
                   website: form.website,
                   handle: form.handle,
                   location: form.location,
@@ -253,7 +301,7 @@ export function ContactsWorkspace({
           title: form.title,
           company: form.company,
           email: form.email,
-          phone: form.phone,
+          phone: normalizedPhoneValue,
           website: form.website,
           handle: form.handle,
           location: form.location,
@@ -310,6 +358,11 @@ export function ContactsWorkspace({
                 ...c,
                 isDisconnected: nextState,
                 disconnectedAt: nextState ? new Date().toISOString() : null,
+                connectionStatus: c.connectionId
+                  ? nextState
+                    ? "rejected"
+                    : "accepted"
+                  : c.connectionStatus,
               }
             : c
         )
@@ -344,6 +397,72 @@ export function ContactsWorkspace({
         ]);
       }
       setNewTagName("");
+      setFeedback({ type: "success", text: res.message });
+    });
+  };
+
+  const handleStartEditTag = (tag: ContactTag) => {
+    setEditingTagId(tag.id);
+    setEditingTagName(tag.name);
+    setEditingTagColor(tag.color);
+    setFeedback(null);
+  };
+
+  const handleSaveTagEdit = (tagId: string) => {
+    const trimmed = editingTagName.trim();
+    if (!trimmed) return;
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await renameContactTagAction({
+        tagId,
+        name: trimmed,
+        color: editingTagColor,
+      });
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.message });
+        return;
+      }
+      const nextName = res.data?.name ?? trimmed;
+      const nextColor = res.data?.color ?? editingTagColor;
+      setTags((prev) =>
+        prev.map((t) =>
+          t.id === tagId ? { ...t, name: nextName, color: nextColor } : t
+        )
+      );
+      setContacts((prev) =>
+        prev.map((c) => ({
+          ...c,
+          tags: c.tags.map((t) =>
+            t.id === tagId ? { ...t, name: nextName, color: nextColor } : t
+          ),
+        }))
+      );
+      setEditingTagId(null);
+      setFeedback({ type: "success", text: res.message });
+    });
+  };
+
+  const handleDeleteTag = (tag: ContactTag) => {
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await deleteContactTagAction(tag.id);
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.message });
+        return;
+      }
+      setTags((prev) => prev.filter((t) => t.id !== tag.id));
+      setContacts((prev) =>
+        prev.map((c) => ({
+          ...c,
+          tags: c.tags.filter((t) => t.id !== tag.id),
+        }))
+      );
+      if (tagFilter === tag.id) {
+        setTagFilter("all");
+      }
+      if (editingTagId === tag.id) {
+        setEditingTagId(null);
+      }
       setFeedback({ type: "success", text: res.message });
     });
   };
@@ -508,18 +627,93 @@ export function ContactsWorkspace({
                 <Tag className="size-3.5 text-[#335CFF]" />
                 <span>Workspace Tags:</span>
               </span>
-              {tags.map((tag) => (
-                <span
-                  key={tag.id}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-gray-50 px-2.5 py-0.5 text-[11px] font-medium text-gray-700"
-                >
+              {tags.map((tag) =>
+                editingTagId === tag.id ? (
+                  <div
+                    key={tag.id}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#335CFF] bg-blue-50/50 px-2 py-0.5"
+                  >
+                    <input
+                      type="text"
+                      value={editingTagName}
+                      maxLength={40}
+                      aria-label="Edit tag name"
+                      onChange={(e) => setEditingTagName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleSaveTagEdit(tag.id);
+                        } else if (e.key === "Escape") {
+                          setEditingTagId(null);
+                        }
+                      }}
+                      className="h-5 w-24 rounded border border-gray-200 bg-white px-1.5 text-[11px] text-gray-800 focus:border-[#335CFF] focus:outline-none"
+                    />
+                    <select
+                      aria-label="Edit tag color"
+                      value={editingTagColor}
+                      onChange={(e) => setEditingTagColor(e.target.value)}
+                      className="h-5 rounded border border-gray-200 bg-white px-1 text-[10px]"
+                    >
+                      {TAG_COLORS.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={isPending || !editingTagName.trim()}
+                      onClick={() => handleSaveTagEdit(tag.id)}
+                      aria-label={`Save tag ${tag.name}`}
+                      className="inline-flex size-5 items-center justify-center rounded-full bg-[#335CFF] text-white hover:bg-[#294EE0] disabled:opacity-50"
+                    >
+                      <Check className="size-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingTagId(null)}
+                      aria-label="Cancel tag rename"
+                      className="inline-flex size-5 items-center justify-center rounded-full text-gray-500 hover:bg-gray-200"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </div>
+                ) : (
                   <span
-                    className="size-2 rounded-full"
-                    style={{ backgroundColor: tag.color }}
-                  />
-                  <span>{tag.name}</span>
-                </span>
-              ))}
+                    key={tag.id}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-gray-50 px-2.5 py-0.5 text-[11px] font-medium text-gray-700"
+                  >
+                    <span
+                      className="size-2 rounded-full"
+                      style={{ backgroundColor: tag.color }}
+                    />
+                    <span>{tag.name}</span>
+                    {permissions.canEdit ? (
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={() => handleStartEditTag(tag)}
+                        aria-label={`Rename tag ${tag.name}`}
+                        className="text-gray-400 hover:text-[#335CFF]"
+                      >
+                        <Edit3 className="size-2.5" />
+                      </button>
+                    ) : null}
+                    {permissions.canDelete ? (
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={() => handleDeleteTag(tag)}
+                        aria-label={`Delete tag ${tag.name}`}
+                        className="text-gray-400 hover:text-red-600"
+                      >
+                        <X className="size-2.5" />
+                      </button>
+                    ) : null}
+                  </span>
+                )
+              )}
               <div className="ml-auto flex items-center gap-1.5">
                 <input
                   type="text"
@@ -914,7 +1108,9 @@ export function ContactsWorkspace({
               onClick={() => setFormOpen(false)}
             >
               <div
-                className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-gray-200 bg-white p-5 shadow-xl"
+                ref={modalRef}
+                tabIndex={-1}
+                className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-gray-200 bg-white p-5 shadow-xl focus:outline-none"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="mb-4 flex items-center justify-between">
@@ -923,6 +1119,7 @@ export function ContactsWorkspace({
                   </h3>
                   <button
                     type="button"
+                    aria-label="Close contact dialog"
                     onClick={() => setFormOpen(false)}
                     className="text-gray-400 hover:text-gray-700"
                   >
@@ -932,11 +1129,17 @@ export function ContactsWorkspace({
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="sm:col-span-2">
-                    <label className="text-xs font-medium text-gray-700">
-                      Full Name *
-                    </label>
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-medium text-gray-700">
+                        Full Name *
+                      </label>
+                      <span className="text-[10px] text-gray-400">
+                        {form.fullName.length}/120
+                      </span>
+                    </div>
                     <input
                       type="text"
+                      maxLength={120}
                       value={form.fullName}
                       onChange={(e) =>
                         setForm((p) => ({ ...p, fullName: e.target.value }))
@@ -950,6 +1153,7 @@ export function ContactsWorkspace({
                     </label>
                     <input
                       type="text"
+                      maxLength={120}
                       value={form.title}
                       onChange={(e) =>
                         setForm((p) => ({ ...p, title: e.target.value }))
@@ -963,6 +1167,7 @@ export function ContactsWorkspace({
                     </label>
                     <input
                       type="text"
+                      maxLength={120}
                       value={form.company}
                       onChange={(e) =>
                         setForm((p) => ({ ...p, company: e.target.value }))
@@ -970,12 +1175,13 @@ export function ContactsWorkspace({
                       className="mt-1 h-9 w-full rounded-lg border border-gray-200 px-3 text-xs text-gray-800"
                     />
                   </div>
-                  <div>
+                  <div className="sm:col-span-2">
                     <label className="text-xs font-medium text-gray-700">
                       Email
                     </label>
                     <input
                       type="email"
+                      maxLength={160}
                       value={form.email}
                       onChange={(e) =>
                         setForm((p) => ({ ...p, email: e.target.value }))
@@ -983,17 +1189,23 @@ export function ContactsWorkspace({
                       className="mt-1 h-9 w-full rounded-lg border border-gray-200 px-3 text-xs text-gray-800"
                     />
                   </div>
-                  <div>
-                    <label className="text-xs font-medium text-gray-700">
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-xs font-medium text-gray-700">
                       Phone
                     </label>
-                    <input
-                      type="text"
-                      value={form.phone}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, phone: e.target.value }))
-                      }
-                      className="mt-1 h-9 w-full rounded-lg border border-gray-200 px-3 text-xs text-gray-800"
+                    <PhoneInput
+                      size="md"
+                      countryCode={form.phoneCountryCode}
+                      phone={form.phone}
+                      error={phoneError ?? undefined}
+                      onChange={(next) => {
+                        setPhoneError(null);
+                        setForm((p) => ({
+                          ...p,
+                          phoneCountryCode: next.countryCode,
+                          phone: next.phone,
+                        }));
+                      }}
                     />
                   </div>
                   <div>
@@ -1002,6 +1214,7 @@ export function ContactsWorkspace({
                     </label>
                     <input
                       type="text"
+                      maxLength={200}
                       value={form.website}
                       onChange={(e) =>
                         setForm((p) => ({ ...p, website: e.target.value }))
@@ -1016,6 +1229,7 @@ export function ContactsWorkspace({
                     </label>
                     <input
                       type="text"
+                      maxLength={120}
                       value={form.location}
                       onChange={(e) =>
                         setForm((p) => ({ ...p, location: e.target.value }))
@@ -1064,11 +1278,17 @@ export function ContactsWorkspace({
                     </select>
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="text-xs font-medium text-gray-700">
-                      Notes
-                    </label>
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-medium text-gray-700">
+                        Notes
+                      </label>
+                      <span className="text-[10px] text-gray-400">
+                        {form.notes.length}/2000
+                      </span>
+                    </div>
                     <textarea
                       rows={3}
+                      maxLength={2000}
                       value={form.notes}
                       onChange={(e) =>
                         setForm((p) => ({ ...p, notes: e.target.value }))

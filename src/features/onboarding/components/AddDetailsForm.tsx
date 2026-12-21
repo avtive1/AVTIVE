@@ -3,10 +3,21 @@
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FileText, Trash2, X } from "lucide-react";
+import {
+  Briefcase,
+  Check,
+  FileText,
+  GraduationCap,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PhoneInput } from "@/components/ui/phone-input";
 import { saveReviewedOnboardingDetails } from "../onboarding.actions";
 import { reviewedOnboardingSchema } from "../onboarding.schemas";
 import type {
@@ -33,10 +44,223 @@ type AddDetailsFormProps = {
   linkedinUrl?: string;
 };
 
+type SkillsEditorProps = {
+  skills: ExtractedSkillItem[];
+  setSkills: React.Dispatch<React.SetStateAction<ExtractedSkillItem[]>>;
+  fromResume: boolean;
+};
+
+function OnboardingSkillsEditor({
+  skills,
+  setSkills,
+  fromResume,
+}: SkillsEditorProps) {
+  const [newSkill, setNewSkill] = useState("");
+  const [skillError, setSkillError] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingValue, setEditingValue] = useState("");
+
+  const handleAddSkill = () => {
+    setSkillError("");
+    const cleaned = newSkill.trim().replace(/\s+/g, " ");
+    if (!cleaned) return;
+    if (cleaned.length > 50) {
+      setSkillError("Skill name must be 50 characters or fewer.");
+      return;
+    }
+    if (skills.length >= 20) {
+      setSkillError("You can add up to 20 skills.");
+      return;
+    }
+    if (
+      skills.some((item) => item.name.trim().toLowerCase() === cleaned.toLowerCase())
+    ) {
+      setSkillError(`"${cleaned}" is already in your skills list.`);
+      return;
+    }
+
+    setSkills((prev) => [
+      ...prev,
+      {
+        id: `manual-skill-${Date.now()}-${prev.length}`,
+        name: cleaned,
+        featured: prev.length < 5,
+      },
+    ]);
+    setNewSkill("");
+  };
+
+  const handleSaveEdit = (id: string) => {
+    setSkillError("");
+    const cleaned = editingValue.trim().replace(/\s+/g, " ");
+    if (!cleaned) {
+      setSkillError("Skill name cannot be empty.");
+      return;
+    }
+    if (cleaned.length > 50) {
+      setSkillError("Skill name must be 50 characters or fewer.");
+      return;
+    }
+    if (
+      skills.some(
+        (item) =>
+          item.id !== id &&
+          item.name.trim().toLowerCase() === cleaned.toLowerCase()
+      )
+    ) {
+      setSkillError(`"${cleaned}" is already in your skills list.`);
+      return;
+    }
+    setSkills((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, name: cleaned } : item))
+    );
+    setEditingId(null);
+    setEditingValue("");
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <Label
+          htmlFor="onboarding-add-skill"
+          className="text-xs font-medium text-gray-700"
+        >
+          Skills ({skills.length}/20)
+        </Label>
+        <span className="text-[11px] text-gray-400">
+          Add, edit, or remove skills before saving
+        </span>
+      </div>
+
+      <div className="flex gap-2">
+        <Input
+          id="onboarding-add-skill"
+          value={newSkill}
+          maxLength={50}
+          onChange={(e) => {
+            setNewSkill(e.target.value);
+            if (skillError) setSkillError("");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              handleAddSkill();
+            }
+          }}
+          placeholder="Add a skill (e.g., Product Strategy, TypeScript)"
+          className="h-9 flex-1 rounded-lg border-gray-200 bg-white text-xs"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          onClick={handleAddSkill}
+          disabled={!newSkill.trim() || skills.length >= 20}
+          className="h-9 shrink-0 gap-1 rounded-lg border-gray-200 px-3 text-xs font-medium text-gray-700 hover:bg-gray-50"
+        >
+          <Plus className="size-3.5" />
+          <span>Add Skill</span>
+        </Button>
+      </div>
+
+      {skillError ? (
+        <p role="alert" className="text-xs font-medium text-red-600">
+          {skillError}
+        </p>
+      ) : null}
+
+      {skills.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-gray-200 bg-gray-50/70 px-3 py-2 text-xs text-gray-500">
+          {fromResume
+            ? "No skills were extracted from your resume. Add any key skills manually above."
+            : "No skills added yet. Add your key skills so contacts know your strengths."}
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-1.5">
+          {skills.map((skill) =>
+            editingId === skill.id ? (
+              <div
+                key={skill.id}
+                className="inline-flex items-center gap-1 rounded-full border border-[#335CFF] bg-blue-50/40 px-2 py-0.5"
+              >
+                <input
+                  type="text"
+                  aria-label={`Edit skill ${skill.name}`}
+                  maxLength={50}
+                  value={editingValue}
+                  onChange={(e) => setEditingValue(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleSaveEdit(skill.id);
+                    } else if (e.key === "Escape") {
+                      setEditingId(null);
+                      setEditingValue("");
+                    }
+                  }}
+                  className="w-28 bg-transparent text-xs text-gray-900 outline-none"
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  aria-label={`Save skill ${skill.name}`}
+                  onClick={() => handleSaveEdit(skill.id)}
+                  className="text-emerald-600 hover:text-emerald-700"
+                >
+                  <Check className="size-3" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Cancel editing skill"
+                  onClick={() => {
+                    setEditingId(null);
+                    setEditingValue("");
+                  }}
+                  className="text-gray-400 hover:text-gray-700"
+                >
+                  <X className="size-3" />
+                </button>
+              </div>
+            ) : (
+              <span
+                key={skill.id}
+                className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs text-gray-700"
+              >
+                <span>{skill.name}</span>
+                <button
+                  type="button"
+                  aria-label={`Edit skill ${skill.name}`}
+                  onClick={() => {
+                    setEditingId(skill.id);
+                    setEditingValue(skill.name);
+                    setSkillError("");
+                  }}
+                  className="text-gray-400 hover:text-[#335CFF]"
+                >
+                  <Pencil className="size-3" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove skill ${skill.name}`}
+                  onClick={() =>
+                    setSkills((prev) =>
+                      prev.filter((item) => item.id !== skill.id)
+                    )
+                  }
+                  className="text-gray-400 hover:text-red-600"
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
+            )
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 type ReviewedSectionProps = {
   draft: PendingResumeDraft;
-  initialFullName: string;
-  initialEmail: string;
   onDiscard: () => void;
   reviewedFullName: string;
   setReviewedFullName: (v: string) => void;
@@ -46,6 +270,7 @@ type ReviewedSectionProps = {
   setReviewedCountryCode: (v: string) => void;
   reviewedPhone: string;
   setReviewedPhone: (v: string) => void;
+  phoneError?: string;
   reviewedWebsite: string;
   setReviewedWebsite: (v: string) => void;
   reviewedAbout: string;
@@ -75,6 +300,7 @@ function ReviewedSectionPanel({
   setReviewedCountryCode,
   reviewedPhone,
   setReviewedPhone,
+  phoneError,
   reviewedWebsite,
   setReviewedWebsite,
   reviewedAbout,
@@ -88,6 +314,36 @@ function ReviewedSectionPanel({
   reviewedPortfolioLinks,
   setReviewedPortfolioLinks,
 }: ReviewedSectionProps) {
+  const [newService, setNewService] = useState("");
+  const [serviceError, setServiceError] = useState("");
+
+  const handleAddService = () => {
+    setServiceError("");
+    const cleaned = newService.trim().replace(/\s+/g, " ");
+    if (!cleaned) return;
+    if (cleaned.length > 60) {
+      setServiceError("Service name must be 60 characters or fewer.");
+      return;
+    }
+    if (reviewedServices.length >= 12) {
+      setServiceError("You can add up to 12 services.");
+      return;
+    }
+    if (
+      reviewedServices.some(
+        (item) => item.trim().toLowerCase() === cleaned.toLowerCase()
+      )
+    ) {
+      setServiceError(`"${cleaned}" is already listed.`);
+      return;
+    }
+    setReviewedServices((prev) => [...prev, cleaned]);
+    setNewService("");
+  };
+
+  const experienceHighlights = draft.parsed.experienceHighlights ?? [];
+  const educationHighlights = draft.parsed.educationHighlights ?? [];
+
   return (
     <section
       aria-label="Review extracted resume details"
@@ -101,21 +357,30 @@ function ReviewedSectionPanel({
               Review Extracted Resume Details
             </h2>
             <p className="text-xs text-gray-500">
-              From <span className="font-medium">{draft.fileName}</span>. Edit or
-              remove any field before saving.
+              From <span className="font-medium">{draft.fileName}</span>. Edit,
+              add, or remove fields before saving.
             </p>
           </div>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onDiscard}
-          className="h-8 gap-1 rounded-lg border-gray-200 px-2.5 text-xs text-gray-600 hover:text-red-600"
-        >
-          <Trash2 className="size-3.5" />
-          <span>Discard Extracted Data</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/onboarding/resume"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+          >
+            <RefreshCw className="size-3.5" />
+            <span>Replace Resume</span>
+          </Link>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onDiscard}
+            className="h-8 gap-1 rounded-lg border-gray-200 px-2.5 text-xs text-gray-600 hover:text-red-600"
+          >
+            <Trash2 className="size-3.5" />
+            <span>Discard</span>
+          </Button>
+        </div>
       </div>
 
       {draft.warnings.length > 0 ? (
@@ -128,14 +393,20 @@ function ReviewedSectionPanel({
 
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         <div className="space-y-1">
-          <Label
-            htmlFor="reviewed-full-name"
-            className="text-xs font-medium text-gray-700"
-          >
-            Full Name
-          </Label>
+          <div className="flex items-center justify-between">
+            <Label
+              htmlFor="reviewed-full-name"
+              className="text-xs font-medium text-gray-700"
+            >
+              Full Name
+            </Label>
+            <span className="text-[11px] text-gray-400">
+              {reviewedFullName.length}/100
+            </span>
+          </div>
           <Input
             id="reviewed-full-name"
+            maxLength={100}
             value={reviewedFullName}
             onChange={(e) => setReviewedFullName(e.target.value)}
             placeholder="Full name"
@@ -153,6 +424,7 @@ function ReviewedSectionPanel({
           <Input
             id="reviewed-email"
             type="email"
+            maxLength={160}
             value={reviewedEmail}
             onChange={(e) => setReviewedEmail(e.target.value)}
             placeholder="Work email"
@@ -167,22 +439,18 @@ function ReviewedSectionPanel({
           >
             Phone Number
           </Label>
-          <div className="flex gap-2">
-            <Input
-              aria-label="Country code"
-              value={reviewedCountryCode}
-              onChange={(e) => setReviewedCountryCode(e.target.value)}
-              placeholder="+1"
-              className="h-10 w-20 rounded-lg border-gray-200 bg-white text-sm"
-            />
-            <Input
-              id="reviewed-phone"
-              value={reviewedPhone}
-              onChange={(e) => setReviewedPhone(e.target.value)}
-              placeholder="Phone number"
-              className="h-10 flex-1 rounded-lg border-gray-200 bg-white text-sm"
-            />
-          </div>
+          <PhoneInput
+            id="reviewed-phone"
+            size="md"
+            countryCode={reviewedCountryCode || "+1"}
+            phone={reviewedPhone}
+            error={phoneError}
+            onChange={({ countryCode, phone }) => {
+              setReviewedCountryCode(countryCode);
+              setReviewedPhone(phone);
+            }}
+            placeholder="Phone number"
+          />
         </div>
 
         <div className="space-y-1">
@@ -194,6 +462,7 @@ function ReviewedSectionPanel({
           </Label>
           <Input
             id="reviewed-website"
+            maxLength={250}
             value={reviewedWebsite}
             onChange={(e) => setReviewedWebsite(e.target.value)}
             placeholder="https://company.com"
@@ -225,37 +494,56 @@ function ReviewedSectionPanel({
         />
       </div>
 
-      {reviewedSkills.length > 0 ? (
-        <div className="space-y-1.5">
-          <p className="text-xs font-medium text-gray-700">Skills</p>
-          <div className="flex flex-wrap gap-1.5">
-            {reviewedSkills.map((skill) => (
-              <span
-                key={skill.id}
-                className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs text-gray-700"
-              >
-                <span>{skill.name}</span>
-                <button
-                  type="button"
-                  aria-label={`Remove skill ${skill.name}`}
-                  onClick={() =>
-                    setReviewedSkills((prev) =>
-                      prev.filter((item) => item.id !== skill.id)
-                    )
-                  }
-                  className="text-gray-400 hover:text-red-600"
-                >
-                  <X className="size-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-        </div>
-      ) : null}
+      <OnboardingSkillsEditor
+        skills={reviewedSkills}
+        setSkills={setReviewedSkills}
+        fromResume
+      />
 
-      {reviewedServices.length > 0 ? (
-        <div className="space-y-1.5">
-          <p className="text-xs font-medium text-gray-700">Services</p>
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <Label
+            htmlFor="onboarding-add-service"
+            className="text-xs font-medium text-gray-700"
+          >
+            Services ({reviewedServices.length}/12)
+          </Label>
+        </div>
+        <div className="flex gap-2">
+          <Input
+            id="onboarding-add-service"
+            value={newService}
+            maxLength={60}
+            onChange={(e) => {
+              setNewService(e.target.value);
+              if (serviceError) setServiceError("");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleAddService();
+              }
+            }}
+            placeholder="Add a service you offer (optional)"
+            className="h-9 flex-1 rounded-lg border-gray-200 bg-white text-xs"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleAddService}
+            disabled={!newService.trim() || reviewedServices.length >= 12}
+            className="h-9 shrink-0 gap-1 rounded-lg border-gray-200 px-3 text-xs font-medium text-gray-700 hover:bg-gray-50"
+          >
+            <Plus className="size-3.5" />
+            <span>Add</span>
+          </Button>
+        </div>
+        {serviceError ? (
+          <p role="alert" className="text-xs font-medium text-red-600">
+            {serviceError}
+          </p>
+        ) : null}
+        {reviewedServices.length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
             {reviewedServices.map((service) => (
               <span
@@ -278,6 +566,41 @@ function ReviewedSectionPanel({
               </span>
             ))}
           </div>
+        ) : null}
+      </div>
+
+      {experienceHighlights.length > 0 || educationHighlights.length > 0 ? (
+        <div className="grid grid-cols-1 gap-3 rounded-xl border border-gray-100 bg-gray-50/70 p-3 sm:grid-cols-2">
+          {experienceHighlights.length > 0 ? (
+            <div className="space-y-1">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-gray-700">
+                <Briefcase className="size-3.5 text-[#335CFF]" />
+                <span>Detected Experience</span>
+              </p>
+              <ul className="space-y-1 text-xs text-gray-600">
+                {experienceHighlights.map((line, i) => (
+                  <li key={i} className="truncate" title={line}>
+                    • {line}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {educationHighlights.length > 0 ? (
+            <div className="space-y-1">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-gray-700">
+                <GraduationCap className="size-3.5 text-[#335CFF]" />
+                <span>Detected Education</span>
+              </p>
+              <ul className="space-y-1 text-xs text-gray-600">
+                {educationHighlights.map((line, i) => (
+                  <li key={i} className="truncate" title={line}>
+                    • {line}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -295,6 +618,7 @@ function ReviewedSectionPanel({
                 </span>
                 <Input
                   aria-label={`Edit ${link.platform} URL`}
+                  maxLength={250}
                   value={link.username}
                   onChange={(e) =>
                     setReviewedSocialLinks((prev) =>
@@ -336,6 +660,7 @@ function ReviewedSectionPanel({
               >
                 <Input
                   aria-label={`Edit portfolio link ${link.platform}`}
+                  maxLength={250}
                   value={link.username}
                   onChange={(e) =>
                     setReviewedPortfolioLinks((prev) =>
@@ -371,7 +696,7 @@ function ReviewedSectionPanel({
 
 /**
  * Step 3 onboarding work details form matching Avtive.pdf Page 7 ("Where do you work?")
- * with an explicit review-before-save panel for parsed resume fields.
+ * with an explicit review-before-save panel for parsed resume fields and full manual skills management.
  */
 export function AddDetailsForm({
   userId,
@@ -408,7 +733,7 @@ export function AddDetailsForm({
   const [editsKey, setEditsKey] = useState<string>("");
   const [reviewedFullName, setReviewedFullName] = useState(initialFullName);
   const [reviewedEmail, setReviewedEmail] = useState(initialEmail);
-  const [reviewedCountryCode, setReviewedCountryCode] = useState("");
+  const [reviewedCountryCode, setReviewedCountryCode] = useState("+1");
   const [reviewedPhone, setReviewedPhone] = useState("");
   const [reviewedWebsite, setReviewedWebsite] = useState("");
   const [reviewedAbout, setReviewedAbout] = useState("");
@@ -425,7 +750,7 @@ export function AddDetailsForm({
     setEditsKey(draftKey);
     setReviewedFullName(draft.parsed.fullName || initialFullName);
     setReviewedEmail(draft.parsed.email || initialEmail || "");
-    setReviewedCountryCode(draft.parsed.countryCode);
+    setReviewedCountryCode(draft.parsed.countryCode || "+1");
     setReviewedPhone(draft.parsed.phone);
     setReviewedWebsite(draft.parsed.websiteUrl);
     setReviewedAbout(draft.parsed.about);
@@ -448,12 +773,17 @@ export function AddDetailsForm({
     setFieldErrors({});
     setFormError("");
 
-    const cleanedSocialLinks = reviewedSocialLinks.filter((l) => l.username.trim().length > 0);
+    const cleanedSocialLinks = reviewedSocialLinks.filter(
+      (l) => l.username.trim().length > 0
+    );
     if (
       linkedinUrl.trim() &&
       !cleanedSocialLinks.some((l) => l.platform.toLowerCase() === "linkedin")
     ) {
-      cleanedSocialLinks.push({ platform: "linkedin", username: linkedinUrl.trim() });
+      cleanedSocialLinks.push({
+        platform: "linkedin",
+        username: linkedinUrl.trim(),
+      });
     }
     const cleanedPortfolioLinks = reviewedPortfolioLinks.filter(
       (l) => l.username.trim().length > 0
@@ -462,6 +792,7 @@ export function AddDetailsForm({
     const payload = {
       title: effectiveTitle,
       organization: effectiveOrganization,
+      ...(reviewedSkills.length > 0 ? { skills: reviewedSkills.slice(0, 20) } : {}),
       ...(draft
         ? {
             fullName: reviewedFullName,
@@ -491,7 +822,10 @@ export function AddDetailsForm({
       }
       setFieldErrors(nextErrors);
       const nonPrimaryIssue = parsed.error.issues.find(
-        (issue) => issue.path[0] !== "title" && issue.path[0] !== "organization"
+        (issue) =>
+          issue.path[0] !== "title" &&
+          issue.path[0] !== "organization" &&
+          issue.path[0] !== "phone"
       );
       if (nonPrimaryIssue) {
         setFormError(nonPrimaryIssue.message);
@@ -524,20 +858,21 @@ export function AddDetailsForm({
       avatarUrl={avatarUrl}
       backFallbackHref="/onboarding"
     >
-      <div className={`w-full ${draft ? "max-w-[680px]" : "max-w-[380px]"}`}>
+      <div className={`w-full ${draft ? "max-w-[700px]" : "max-w-[440px]"}`}>
         <div className="space-y-1.5">
           <h1 className="text-2xl font-semibold tracking-tight text-gray-900 sm:text-[26px]">
             Where do you work?
           </h1>
           <p className="text-sm text-gray-500">
-            Add title and organization to your digital business card.
+            Add your role, organization, and skills to personalize your digital business card.
           </p>
         </div>
 
         {linkedinUrl ? (
           <div className="mt-4 rounded-lg border border-blue-100 bg-blue-50/70 px-3 py-2 text-xs text-blue-800">
-            LinkedIn URL attached:{" "}
-            <span className="font-medium break-words">{linkedinUrl}</span>
+            LinkedIn URL saved:{" "}
+            <span className="font-medium break-words">{linkedinUrl}</span>{" "}
+            — complete your role and organization below.
           </div>
         ) : null}
 
@@ -548,16 +883,22 @@ export function AddDetailsForm({
             }
           >
             <div className="space-y-1.5">
-              <Label
-                htmlFor="onboarding-title"
-                className="text-xs font-medium text-gray-800"
-              >
-                Title <span className="text-[#335CFF]">*</span>
-              </Label>
+              <div className="flex items-center justify-between">
+                <Label
+                  htmlFor="onboarding-title"
+                  className="text-xs font-medium text-gray-800"
+                >
+                  Title / Role <span className="text-[#335CFF]">*</span>
+                </Label>
+                <span className="text-[11px] text-gray-400">
+                  {effectiveTitle.length}/120
+                </span>
+              </div>
               <Input
                 id="onboarding-title"
                 type="text"
-                placeholder="Enter your title"
+                maxLength={120}
+                placeholder="Enter your job title or role"
                 value={effectiveTitle}
                 onChange={(e) => {
                   setTitleInput(e.target.value);
@@ -580,16 +921,22 @@ export function AddDetailsForm({
             </div>
 
             <div className="space-y-1.5">
-              <Label
-                htmlFor="onboarding-organization"
-                className="text-xs font-medium text-gray-800"
-              >
-                Organization <span className="text-[#335CFF]">*</span>
-              </Label>
+              <div className="flex items-center justify-between">
+                <Label
+                  htmlFor="onboarding-organization"
+                  className="text-xs font-medium text-gray-800"
+                >
+                  Organization / Company <span className="text-[#335CFF]">*</span>
+                </Label>
+                <span className="text-[11px] text-gray-400">
+                  {effectiveOrganization.length}/120
+                </span>
+              </div>
               <Input
                 id="onboarding-organization"
                 type="text"
-                placeholder="Enter organization name"
+                maxLength={120}
+                placeholder="Enter company or organization name"
                 value={effectiveOrganization}
                 onChange={(e) => {
                   setOrganizationInput(e.target.value);
@@ -615,8 +962,6 @@ export function AddDetailsForm({
           {draft ? (
             <ReviewedSectionPanel
               draft={draft}
-              initialFullName={initialFullName}
-              initialEmail={initialEmail}
               onDiscard={handleDiscardDraft}
               reviewedFullName={reviewedFullName}
               setReviewedFullName={setReviewedFullName}
@@ -626,6 +971,7 @@ export function AddDetailsForm({
               setReviewedCountryCode={setReviewedCountryCode}
               reviewedPhone={reviewedPhone}
               setReviewedPhone={setReviewedPhone}
+              phoneError={fieldErrors.phone}
               reviewedWebsite={reviewedWebsite}
               setReviewedWebsite={setReviewedWebsite}
               reviewedAbout={reviewedAbout}
@@ -639,7 +985,15 @@ export function AddDetailsForm({
               reviewedPortfolioLinks={reviewedPortfolioLinks}
               setReviewedPortfolioLinks={setReviewedPortfolioLinks}
             />
-          ) : null}
+          ) : (
+            <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs">
+              <OnboardingSkillsEditor
+                skills={reviewedSkills}
+                setSkills={setReviewedSkills}
+                fromResume={false}
+              />
+            </div>
+          )}
 
           {formError ? (
             <div
@@ -666,7 +1020,7 @@ export function AddDetailsForm({
               disabled={loading}
               className="h-11 w-full rounded-lg bg-[#335CFF] text-sm font-medium text-white hover:bg-[#294EE0]"
             >
-              {loading ? "Saving..." : "Update"}
+              {loading ? "Saving..." : "Save & Continue"}
             </Button>
           </div>
         </form>

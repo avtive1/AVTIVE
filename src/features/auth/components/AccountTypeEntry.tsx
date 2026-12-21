@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, User, Users } from "lucide-react";
@@ -10,13 +10,34 @@ import { AuthSplitLayout } from "./AuthSplitLayout";
 
 /**
  * Application entry and account-type selection screen matching Avtive.pdf Page 18.
+ * Supports full WCAG APG radiogroup keyboard navigation (ArrowUp/Down/Left/Right).
  */
 export function AccountTypeEntry() {
   const router = useRouter();
   const [selected, setSelected] = useState<AccountType>("self");
+  const teamRef = useRef<HTMLButtonElement | null>(null);
+  const selfRef = useRef<HTMLButtonElement | null>(null);
 
   const handleGetStarted = () => {
     router.push(`/register?accountType=${selected}`);
+  };
+
+  const handleRadioKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (
+      e.key === "ArrowDown" ||
+      e.key === "ArrowUp" ||
+      e.key === "ArrowLeft" ||
+      e.key === "ArrowRight"
+    ) {
+      e.preventDefault();
+      const next: AccountType = selected === "team" ? "self" : "team";
+      setSelected(next);
+      if (next === "team") {
+        teamRef.current?.focus();
+      } else {
+        selfRef.current?.focus();
+      }
+    }
   };
 
   return (
@@ -37,10 +58,13 @@ export function AccountTypeEntry() {
           className="flex w-full flex-col gap-3"
         >
           <button
+            ref={teamRef}
             type="button"
             role="radio"
             aria-checked={selected === "team"}
+            tabIndex={selected === "team" ? 0 : -1}
             onClick={() => setSelected("team")}
+            onKeyDown={handleRadioKeyDown}
             className={`flex w-full items-center gap-3.5 rounded-xl border p-4 text-left transition-all ${
               selected === "team"
                 ? "border-[#335CFF] bg-blue-50/40 ring-1 ring-[#335CFF]/20"
@@ -72,10 +96,13 @@ export function AccountTypeEntry() {
           </button>
 
           <button
+            ref={selfRef}
             type="button"
             role="radio"
             aria-checked={selected === "self"}
+            tabIndex={selected === "self" ? 0 : -1}
             onClick={() => setSelected("self")}
+            onKeyDown={handleRadioKeyDown}
             className={`flex w-full items-center gap-3.5 rounded-xl border p-4 text-left transition-all ${
               selected === "self"
                 ? "border-[#335CFF] bg-blue-50/40 ring-1 ring-[#335CFF]/20"

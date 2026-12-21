@@ -163,9 +163,14 @@ export async function saveScannedConnectionAction(
     };
   }
 
+  const serverDept = wsCtx.workspaceId
+    ? (wsCtx.departmentName?.trim() || null)
+    : null;
+
   const insertPayload = {
     user_id: user.id,
     ...(wsCtx.workspaceId ? { workspace_id: wsCtx.workspaceId } : {}),
+    ...(serverDept ? { department_name: serverDept } : {}),
     contact_name: data.name,
     contact_title: data.title || null,
     contact_company: data.company || null,
@@ -238,6 +243,7 @@ export async function saveScannedConnectionAction(
     await supabase.from("contacts").insert({
       user_id: user.id,
       workspace_id: wsCtx.workspaceId,
+      department_name: serverDept,
       connection_id: inserted.id,
       relationship_type: "captured_contact",
       full_name: data.name,
@@ -327,6 +333,8 @@ export async function saveMeetingNoteAction(
       module: "smart_notes",
       action: d.id ? "edit" : "create",
       moduleOverrides: wsCtx.modulePermissions,
+      viewerShares: wsCtx.viewerShares,
+      recordId: d.id ?? null,
     })
   ) {
     return {
@@ -340,6 +348,36 @@ export async function saveMeetingNoteAction(
     : new Date(d.meetingDate).toISOString();
 
   if (d.id) {
+    if (wsCtx.workspaceId) {
+      const { data: existingNote } = await supabase
+        .from("meeting_notes")
+        .select("id, user_id, department_name")
+        .eq("id", d.id)
+        .eq("workspace_id", wsCtx.workspaceId)
+        .maybeSingle();
+
+      if (!existingNote) {
+        return { ok: false, message: "Meeting note not found in this workspace." };
+      }
+
+      if (wsCtx.role === "member" && existingNote.user_id !== user.id) {
+        return { ok: false, message: "Members can only edit their own Smart Notes." };
+      }
+
+      if (
+        wsCtx.role === "manager" &&
+        existingNote.user_id !== user.id &&
+        ((existingNote.department_name ?? "").trim().toLowerCase() !==
+          (wsCtx.departmentName ?? "").trim().toLowerCase() ||
+          !(wsCtx.departmentName ?? "").trim())
+      ) {
+        return {
+          ok: false,
+          message: "Managers can only edit Smart Notes within their assigned department.",
+        };
+      }
+    }
+
     const { error } = await supabase
       .from("meeting_notes")
       .update({
@@ -369,6 +407,9 @@ export async function saveMeetingNoteAction(
     .insert({
       user_id: user.id,
       ...(wsCtx.workspaceId ? { workspace_id: wsCtx.workspaceId } : {}),
+      ...(wsCtx.workspaceId && wsCtx.departmentName?.trim()
+        ? { department_name: wsCtx.departmentName.trim() }
+        : {}),
       title: d.title,
       meeting_date: isoDate,
       connection_id: d.connectionId ?? null,
@@ -420,12 +461,44 @@ export async function deleteMeetingNoteAction(
       module: "smart_notes",
       action: "delete",
       moduleOverrides: wsCtx.modulePermissions,
+      viewerShares: wsCtx.viewerShares,
+      recordId: noteId,
     })
   ) {
     return {
       ok: false,
       message: "You do not have permission to delete Smart Notes in this workspace.",
     };
+  }
+
+  if (wsCtx.workspaceId) {
+    const { data: existingNote } = await supabase
+      .from("meeting_notes")
+      .select("id, user_id, department_name")
+      .eq("id", noteId)
+      .eq("workspace_id", wsCtx.workspaceId)
+      .maybeSingle();
+
+    if (!existingNote) {
+      return { ok: false, message: "Meeting note not found in this workspace." };
+    }
+
+    if (wsCtx.role === "member" && existingNote.user_id !== user.id) {
+      return { ok: false, message: "Members can only delete their own Smart Notes." };
+    }
+
+    if (
+      wsCtx.role === "manager" &&
+      existingNote.user_id !== user.id &&
+      ((existingNote.department_name ?? "").trim().toLowerCase() !==
+        (wsCtx.departmentName ?? "").trim().toLowerCase() ||
+        !(wsCtx.departmentName ?? "").trim())
+    ) {
+      return {
+        ok: false,
+        message: "Managers can only delete Smart Notes within their assigned department.",
+      };
+    }
   }
 
   const { error } = await supabase

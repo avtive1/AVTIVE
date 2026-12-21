@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { connectionResponseSchema } from "@/features/leads/leads.schemas";
+import { dispatchUserNotification } from "@/features/notifications/notifications.server";
 import { isServerSupabaseAdminConfigured } from "@/lib/env";
 import { extractTrustedClientIp } from "@/lib/security/client-ip";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -105,6 +106,8 @@ export async function POST(request: NextRequest) {
     const result = (data ?? {}) as {
       status?: string;
       decision?: string;
+      owner_user_id?: string;
+      connection_id?: string;
       owner_name?: string;
       contact_name?: string;
     };
@@ -139,6 +142,20 @@ export async function POST(request: NextRequest) {
         { error: "Unable to record your decision." },
         { status: 400 }
       );
+    }
+
+    if (result.owner_user_id) {
+      const contactLabel = result.contact_name || "A contact";
+      const decisionLabel = result.decision || parsed.data.decision;
+      await dispatchUserNotification({
+        userId: result.owner_user_id,
+        category: "networking",
+        type: "connection_responded",
+        title: `${contactLabel} ${decisionLabel} your connection`,
+        body: `${contactLabel} marked your connection request as ${decisionLabel}.`,
+        connectionId: result.connection_id ?? null,
+        skipInApp: true,
+      }).catch(() => {});
     }
 
     return NextResponse.json(

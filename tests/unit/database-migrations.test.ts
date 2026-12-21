@@ -577,4 +577,61 @@ describe("Versioned SQL migrations & RLS policies", () => {
     expect(v1CoreSql).not.toMatch(/truncate\s+/i);
     expect(v1CoreSql).not.toMatch(/disable row level security/i);
   });
+
+  it("defines Migration #15 department scope trigger, Viewer action RLS, and preference-aware RPC notifications safely", () => {
+    const mig15Sql = fs.readFileSync(
+      path.join(
+        ROOT,
+        "supabase",
+        "migrations",
+        "20261220180000_v1_departments_notifications_and_rls_polish.sql"
+      ),
+      "utf8"
+    );
+
+    // Department columns + partial indexes
+    expect(mig15Sql).toContain("alter table public.meeting_recordings");
+    expect(mig15Sql).toContain("alter table public.reminders");
+    for (const idx of [
+      "idx_contacts_ws_dept",
+      "idx_connections_ws_dept",
+      "idx_meeting_notes_ws_dept",
+      "idx_meeting_recordings_ws_dept",
+      "idx_reminders_ws_dept",
+    ]) {
+      expect(mig15Sql).toContain(`create index if not exists ${idx}`);
+    }
+
+    // Action-level Viewer helper + Manager department helper + anti-spoofing trigger
+    expect(mig15Sql).toContain("create or replace function public.can_viewer_perform_action(");
+    expect(mig15Sql).toContain("coalesce(s.allowed_actions, '[\"view\"]'::jsonb) ? p_action");
+    expect(mig15Sql).toContain("create or replace function public.is_workspace_manager_of_department(");
+    expect(mig15Sql).toContain("create or replace function public.enforce_workspace_department_scope()");
+    expect(mig15Sql).toContain(
+      "revoke all on function public.enforce_workspace_department_scope() from public, anon, authenticated;"
+    );
+    expect(mig15Sql).toContain(
+      "revoke all on function public.protect_workspace_member_privilege_escalation() from public, anon, authenticated;"
+    );
+
+    // Notification preferences SQL helper strictly service_role-only & used in all 3 public RPCs
+    expect(mig15Sql).toContain("create or replace function public.should_send_in_app_notification(");
+    expect(mig15Sql).toContain(
+      "revoke all on function public.should_send_in_app_notification(uuid, text) from public, anon, authenticated;"
+    );
+    expect(mig15Sql).toContain(
+      "grant execute on function public.should_send_in_app_notification(uuid, text) to service_role;"
+    );
+    expect(mig15Sql).toContain("'owner_user_id', v_owner_id");
+    expect(mig15Sql).toContain("'owner_user_id', v_req.owner_user_id");
+    expect(mig15Sql).toContain("'owner_user_id', v_conn.user_id");
+    expect(mig15Sql).not.toMatch(
+      /grant execute on function public\.(?:submit_public_lead|submit_public_recommendation|respond_to_connection)[^;]*to\s+(?:anon|authenticated)/i
+    );
+
+    // Forward-only non-destructive guarantees
+    expect(mig15Sql).not.toMatch(/drop\s+table/i);
+    expect(mig15Sql).not.toMatch(/truncate\s+/i);
+    expect(mig15Sql).not.toMatch(/disable row level security/i);
+  });
 });

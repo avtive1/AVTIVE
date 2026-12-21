@@ -31,7 +31,8 @@ export type WorkspacePermissionAction =
   | "invite"
   | "remove"
   | "assign_roles"
-  | "use_ai";
+  | "use_ai"
+  | "manage_settings";
 
 export type WorkspaceModulePermissions = Partial<
   Record<WorkspaceModuleKey, WorkspacePermissionAction[]>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizeWebsiteUrl } from "@/features/dashboard/card-scanner.helpers";
+import { validateEmailSyntaxAndStructure } from "@/lib/validation/email-syntax";
 
 export const createOrUpdateContactSchema = z.object({
   id: z.string().uuid().optional(),
@@ -13,8 +14,11 @@ export const createOrUpdateContactSchema = z.object({
   email: z
     .string()
     .trim()
-    .email("Please enter a valid email address.")
     .max(160)
+    .refine(
+      (v) => !v || validateEmailSyntaxAndStructure(v).valid,
+      "Please enter a valid email address with a complete domain."
+    )
     .optional()
     .or(z.literal("")),
   phone: z.string().trim().max(40).optional().default(""),

@@ -1,4 +1,5 @@
 import mammoth from "mammoth";
+import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { extractLinks, extractText } from "unpdf";
 import type {
   ExtractedPortfolioLink,
@@ -310,12 +311,26 @@ function extractPhone(text: string): { countryCode: string; phone: string } {
     const digits = trimmed.replace(/\D/g, "");
     if (digits.length < 8 || digits.length > 15) continue;
 
-    const ccMatch = trimmed.match(/^(\+\d{1,3})[\s.-]+(.+)$/);
-    if (ccMatch) {
-      return {
-        countryCode: ccMatch[1],
-        phone: cleanLine(ccMatch[2]),
-      };
+    if (trimmed.startsWith("+")) {
+      const parsed = parsePhoneNumberFromString(trimmed);
+      if (parsed && parsed.isPossible() && parsed.countryCallingCode) {
+        const countryCode = `+${parsed.countryCallingCode}`;
+        const intl = parsed.formatInternational();
+        const subscriber = intl.startsWith(countryCode)
+          ? cleanLine(intl.slice(countryCode.length))
+          : parsed.nationalNumber;
+        return {
+          countryCode,
+          phone: subscriber,
+        };
+      }
+      const ccMatch = trimmed.match(/^(\+\d{1,3})[\s.-]+(.+)$/);
+      if (ccMatch) {
+        return {
+          countryCode: ccMatch[1],
+          phone: cleanLine(ccMatch[2]),
+        };
+      }
     }
 
     return {
@@ -419,7 +434,9 @@ function groupLinesBySection(lines: string[]): SectionBuckets {
       matchedSection = "experience";
     } else if (/^(?:portfolio|projects|selected projects)$/.test(normalizedHeading)) {
       matchedSection = "portfolio";
-    } else if (/^(?:education|certifications|awards|languages)$/.test(normalizedHeading)) {
+    } else if (/^(?:education|academic background|qualifications|academic qualifications)$/.test(normalizedHeading)) {
+      matchedSection = "education";
+    } else if (/^(?:certifications|awards|languages)$/.test(normalizedHeading)) {
       matchedSection = "other";
     }
 
@@ -695,6 +712,16 @@ export function parseResumeText(
     }
   }
 
+  const experienceHighlights = (sections.experience ?? [])
+    .map((line) => line.replace(/^[\u2022•\-*▪◦]+\s*/, "").trim())
+    .filter((line) => line.length >= 6 && line.length <= 160)
+    .slice(0, 4);
+
+  const educationHighlights = (sections.education ?? [])
+    .map((line) => line.replace(/^[\u2022•\-*▪◦]+\s*/, "").trim())
+    .filter((line) => line.length >= 6 && line.length <= 160)
+    .slice(0, 3);
+
   const parsed: ParsedResumeData = {
     fullName,
     email,
@@ -708,6 +735,8 @@ export function parseResumeText(
     services,
     socialLinks,
     portfolioLinks,
+    experienceHighlights,
+    educationHighlights,
   };
 
   const extractedFieldCount = [

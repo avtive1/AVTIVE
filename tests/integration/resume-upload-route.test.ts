@@ -383,6 +383,53 @@ describe("POST /api/onboarding/resume", () => {
     const emptyRes = await POST(uploadRequestWithFile(emptyFile));
     expect(emptyRes.status).toBe(400);
 
+    // Multi-file upload rejected atomically with HTTP 400
+    const multiForm = new FormData();
+    multiForm.append(
+      "file",
+      new File(["Jane Doe\nEngineer"], "one.txt", { type: "text/plain" })
+    );
+    multiForm.append(
+      "file",
+      new File(["John Doe\nDesigner"], "two.txt", { type: "text/plain" })
+    );
+    const multiRes = await POST(
+      new NextRequest("http://localhost:3000/api/onboarding/resume", {
+        method: "POST",
+        body: multiForm,
+      })
+    );
+    expect(multiRes.status).toBe(400);
+
+    // Disguised PPTX/ZIP renamed as .docx rejected (lacks word/document.xml)
+    const fakeDocxZip = new File(
+      [Buffer.from("PK\x03\x04ppt/presentation.xml", "latin1")],
+      "slides.docx",
+      {
+        type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      }
+    );
+    const fakeDocxRes = await POST(uploadRequestWithFile(fakeDocxZip));
+    expect(fakeDocxRes.status).toBe(400);
+
+    // Spoofed executable binary renamed as .txt rejected
+    const fakeTxtExe = new File(
+      [Buffer.from("MZ\x90\x00\x03\x00\x00\x00PE\x00\x00", "latin1")],
+      "malware.txt",
+      { type: "text/plain" }
+    );
+    const fakeTxtRes = await POST(uploadRequestWithFile(fakeTxtExe));
+    expect(fakeTxtRes.status).toBe(400);
+
+    // Oversized (>10MB) upload rejected
+    const hugeFile = new File(
+      [new Uint8Array(10 * 1024 * 1024 + 64)],
+      "huge.txt",
+      { type: "text/plain" }
+    );
+    const hugeRes = await POST(uploadRequestWithFile(hugeFile));
+    expect(hugeRes.status).toBe(400);
+
     expect(mockStorageUpload).not.toHaveBeenCalled();
   });
 });

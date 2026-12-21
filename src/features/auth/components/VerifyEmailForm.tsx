@@ -16,10 +16,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { resendVerificationOtp, verifyEmailOtp } from "../auth.actions";
+import { sanitizeRedirectPath } from "../auth.schemas";
+import {
+  getRemainingOtpCooldownSeconds,
+  OTP_RESEND_COOLDOWN_SECONDS,
+  startOtpResendCooldown,
+  subscribeOtpCooldown,
+} from "../otp-cooldown";
 import { AuthSplitLayout } from "./AuthSplitLayout";
 
 const CODE_LENGTH = 6;
-const RESEND_COOLDOWN_SECONDS = 60;
 const PENDING_EMAIL_STORAGE_KEY = "avtive_pending_verify_email";
 
 function subscribeNoop() {
@@ -28,10 +34,17 @@ function subscribeNoop() {
 
 function readStoredPendingEmail(): string {
   try {
-    return window.sessionStorage.getItem(PENDING_EMAIL_STORAGE_KEY)?.trim().toLowerCase() ?? "";
+    return (
+      window.sessionStorage.getItem(PENDING_EMAIL_STORAGE_KEY)?.trim().toLowerCase() ??
+      ""
+    );
   } catch {
     return "";
   }
+}
+
+function getServerZero(): number {
+  return 0;
 }
 
 function getServerStoredEmail(): string {
@@ -40,12 +53,13 @@ function getServerStoredEmail(): string {
 
 /**
  * Email verification code screen matching Avtive.pdf Pages 45 and 55.
- * Note: Supabase Auth email OTP tokens are 6 digits; PDF Pages 45/55 show 4 placeholder boxes.
+ * Persists the 60-second resend cooldown expiry timestamp across refreshes.
  */
 export function VerifyEmailForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryEmail = searchParams.get("email")?.trim().toLowerCase() ?? "";
+  const nextPath = sanitizeRedirectPath(searchParams.get("next"), "");
   const storedEmail = useSyncExternalStore(
     subscribeNoop,
     readStoredPendingEmail,
@@ -53,11 +67,19 @@ export function VerifyEmailForm() {
   );
 
   const [manualEmail, setManualEmail] = useState<string | null>(null);
+  const [editingEmail, setEditingEmail] = useState(false);
   const email = manualEmail !== null ? manualEmail : queryEmail || storedEmail;
+  const normalizedTargetEmail = email.trim().toLowerCase();
+
+  const cooldownSeconds = useSyncExternalStore(
+    subscribeOtpCooldown,
+    () => getRemainingOtpCooldownSeconds(normalizedTargetEmail),
+    getServerZero
+  );
+
   const [code, setCode] = useState<string[]>(Array(CODE_LENGTH).fill(""));
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
-  const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
@@ -71,16 +93,14 @@ export function VerifyEmailForm() {
     }
   }, [queryEmail]);
 
-  useEffect(() => {
-    if (cooldownSeconds <= 0) return;
-    const timer = window.setInterval(() => {
-      setCooldownSeconds((prev) => (prev > 1 ? prev - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [cooldownSeconds]);
-
   const supabaseConfigured = isPublicSupabaseConfigured();
   const hasError = Boolean(errorMessage);
+  const loginHref = nextPath
+    ? `/login?next=${encodeURIComponent(nextPath)}`
+    : "/login";
+  const registerHref = nextPath
+    ? `/register?next=${encodeURIComponent(nextPath)}`
+    : "/register";
 
   const handleChange = (index: number, raw: string) => {
     const digits = raw.replace(/\D/g, "");
@@ -148,6 +168,8 @@ export function VerifyEmailForm() {
       const result = await verifyEmailOtp({
         email: normalizedEmail,
         token: code.join(""),
+        flow: "signup",
+        next: nextPath || undefined,
       });
       if (!result.ok) {
         setErrorMessage(result.formError);
@@ -179,14 +201,16 @@ export function VerifyEmailForm() {
 
     setResending(true);
     try {
-      const result = await resendVerificationOtp(normalizedEmail);
+      const result = await resendVerificationOtp(normalizedEmail, {
+        next: nextPath || undefined,
+      });
       if (!result.ok) {
         setErrorMessage(result.formError);
         return;
       }
 
       setCode(Array(CODE_LENGTH).fill(""));
-      setCooldownSeconds(RESEND_COOLDOWN_SECONDS);
+      startOtpResendCooldown(normalizedEmail, OTP_RESEND_COOLDOWN_SECONDS);
       inputRefs.current[0]?.focus();
       setSuccessMessage(
         result.message ??
@@ -200,14 +224,14 @@ export function VerifyEmailForm() {
   return (
     <AuthSplitLayout
       variant="light"
-      backFallbackHref="/register"
+      backFallbackHref={registerHref}
       topRight={
         <>
           <span className="text-xs sm:text-sm text-gray-500">
             Already have an account?
           </span>
           <Link
-            href="/login"
+            href={loginHref}
             className="inline-flex h-8 items-center rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 hover:text-gray-900 sm:text-sm"
           >
             Login
@@ -237,7 +261,7 @@ export function VerifyEmailForm() {
           </p>
         </div>
 
-        {!queryEmail ? (
+        {!queryEmail || editingEmail ? (
           <div className="flex w-full flex-col gap-1.5">
             <Label htmlFor="verifyEmailInput" className="text-xs font-medium text-gray-700">
               Registered Email Address
@@ -332,8 +356,20 @@ export function VerifyEmailForm() {
           </button>
           <p className="text-xs text-gray-500">
             Mistyped your email?{" "}
+            {queryEmail && !editingEmail ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setEditingEmail(true)}
+                  className="font-medium text-gray-700 underline underline-offset-4 hover:text-[#335CFF]"
+                >
+                  Edit email here
+                </button>{" "}
+                or{" "}
+              </>
+            ) : null}
             <Link
-              href="/register"
+              href={registerHref}
               className="font-medium text-[#335CFF] underline underline-offset-4 hover:text-[#294EE0]"
             >
               Register with a different address

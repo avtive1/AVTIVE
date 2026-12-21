@@ -54,7 +54,7 @@ export function LanguageSelector() {
           className="absolute right-0 bottom-full z-20 mb-1 min-w-[140px] rounded-lg border border-gray-200 bg-white py-1 shadow-md"
         >
           {LANGUAGES.map((lang) => (
-            <li key={lang.code}>
+            <li key={lang.code} role="presentation">
               <button
                 type="button"
                 role="option"
