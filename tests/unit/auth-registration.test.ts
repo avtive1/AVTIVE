@@ -127,6 +127,46 @@ describe("Phase 2 — Registration duplicate email handling & auth safety", () =
     }
   });
 
+  it("preserves My Team accountType selection through signUp metadata, email callback, and verify-email route", async () => {
+    signUpMock.mockResolvedValue({
+      data: {
+        user: {
+          id: "team-user-1",
+          identities: [{ id: "identity-2", provider: "email" }],
+        },
+        session: null,
+      },
+      error: null,
+    });
+
+    const result = await registerWithEmail({
+      fullName: "Team Founder",
+      email: "founder@example.com",
+      password: "Password1",
+      accountType: "team",
+    });
+
+    expect(signUpMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: "founder@example.com",
+        options: expect.objectContaining({
+          emailRedirectTo:
+            "http://localhost:3000/auth/callback?next=%2Fonboarding%2Fphoto&accountType=team",
+          data: {
+            full_name: "Team Founder",
+            account_type: "team",
+          },
+        }),
+      })
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.redirectTo).toBe(
+        "/verify-email?email=founder%40example.com&accountType=team"
+      );
+    }
+  });
+
   it("hides raw technical Supabase errors during registration and shows safe copy", async () => {
     signUpMock.mockResolvedValue({
       data: { user: null, session: null },

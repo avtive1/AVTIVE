@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
+import { parseAccountTypeParam } from "@/features/auth/account-type-intent";
 import { sanitizeRedirectPath } from "@/features/auth/auth.schemas";
 import { getSiteUrl, isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
@@ -66,6 +67,9 @@ export async function GET(request: NextRequest) {
   const tokenHash = searchParams.get("token_hash");
   const typeParam = searchParams.get("type");
   const rawNext = searchParams.get("next");
+  const requestedAccountType = parseAccountTypeParam(
+    searchParams.get("accountType")
+  );
   const oauthError = searchParams.get("error");
   const oauthDescription = searchParams.get("error_description") ?? "";
 
@@ -110,9 +114,15 @@ export async function GET(request: NextRequest) {
     if (code) {
       const { data, error } = await supabase.auth.exchangeCodeForSession(code);
       if (!error) {
-        const resolvedNext = resolvePostAuthDestination(
-          (data.user?.user_metadata ?? {}) as Record<string, unknown>
-        );
+        const meta = (data.user?.user_metadata ?? {}) as Record<string, unknown>;
+        // Persist onboarding intent ("self" | "team") only for accounts that have
+        // not completed onboarding yet; never grants any workspace role/permission.
+        if (requestedAccountType && !meta.onboarding_completed) {
+          await supabase.auth
+            .updateUser({ data: { account_type: requestedAccountType } })
+            .catch(() => {});
+        }
+        const resolvedNext = resolvePostAuthDestination(meta);
         return NextResponse.redirect(`${origin}${resolvedNext}`);
       }
     }
@@ -123,9 +133,13 @@ export async function GET(request: NextRequest) {
         token_hash: tokenHash,
       });
       if (!error) {
-        const resolvedNext = resolvePostAuthDestination(
-          (data.user?.user_metadata ?? {}) as Record<string, unknown>
-        );
+        const meta = (data.user?.user_metadata ?? {}) as Record<string, unknown>;
+        if (requestedAccountType && !meta.onboarding_completed) {
+          await supabase.auth
+            .updateUser({ data: { account_type: requestedAccountType } })
+            .catch(() => {});
+        }
+        const resolvedNext = resolvePostAuthDestination(meta);
         return NextResponse.redirect(`${origin}${resolvedNext}`);
       }
     }
