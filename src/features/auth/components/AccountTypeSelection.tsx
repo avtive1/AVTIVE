@@ -13,6 +13,7 @@ import { User, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   buildAuthFlowHref,
+  extractAttributionParams,
   getServerPendingAccountType,
   parseAccountTypeParam,
   readPendingAccountType,
@@ -40,6 +41,7 @@ export function AccountTypeSelection() {
   );
   const nextPath = sanitizeRedirectPath(searchParams.get("next"), "");
   const invitedEmail = (searchParams.get("email") ?? "").trim();
+  const attribution = extractAttributionParams(searchParams);
 
   const storedAccountType = useSyncExternalStore(
     subscribePendingAccountType,
@@ -73,6 +75,7 @@ export function AccountTypeSelection() {
       accountType: selected,
       next: nextPath || null,
       email: invitedEmail || null,
+      attribution,
     });
     router.push(registerHref);
   };
@@ -98,6 +101,7 @@ export function AccountTypeSelection() {
   const loginHref = buildAuthFlowHref("/login", {
     next: nextPath || null,
     email: invitedEmail || null,
+    attribution,
   });
 
   return (

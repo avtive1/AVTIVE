@@ -311,6 +311,170 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
   });
 });
 
+test.describe("Integrated Marketing Website & Main App Navigation Suite", () => {
+  test("marketing homepage renders all original sections, loads assets cleanly, toggles Individual/Team tabs & FAQs, opens waitlist modal, and connects CTAs to main app auth with attribution", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const res = await page.goto(
+      "/marketing?utm_source=launch_qa&utm_campaign=integration_test",
+      { waitUntil: "load" }
+    );
+    expect(res?.status()).toBe(200);
+
+    // Core sections preserved from devarsl/avtive
+    await expect(
+      page.getByRole("heading", {
+        name: /Digital Business Card for Smarter Networking/i,
+      })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /EXPLORE OUR POWERFUL FEATURES/i })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /^HOW IT WORKS$/i })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /Frequently Asked Questions/i })
+    ).toBeVisible();
+
+    // Verify Individual / Team tab toggle in How It Works
+    await page.getByRole("tab", { name: /^Team$/i }).click();
+    await expect(
+      page.getByRole("link", { name: /Create Team Account/i })
+    ).toBeVisible();
+    await expect(page.getByText(/^Role 1$/i).first()).toBeVisible();
+    await page.getByRole("tab", { name: /^Individual$/i }).click();
+    await expect(
+      page.getByRole("link", { name: /Create Your Free Digital Card/i })
+    ).toBeVisible();
+
+    // Verify FAQ accordion opens smoothly
+    const faqBtn = page.getByRole("button", {
+      name: /How can I get early access to the Avtive App/i,
+    });
+    await faqBtn.click();
+    await expect(
+      page.getByText(/Early users get priority access to our digital business card app/i)
+    ).toBeVisible();
+
+    // Verify Join Waitlist modal opens and keeps waitlist clearly separate from user accounts
+    await page.getByRole("button", { name: /Join Waitlist/i }).first().click();
+    await expect(
+      page.getByText(/Joining the waitlist does not create a login account/i)
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Scroll through marketing sections so lazy-loaded ScrollAnimation hands & footer images load
+    await page.getByAltText(/Right hand sharing digital business card/i).first().scrollIntoViewIfNeeded();
+    await page.getByRole("contentinfo").scrollIntoViewIfNeeded();
+
+    // Verify every visible marketing <img> loads cleanly with naturalWidth > 0 and 0px horizontal overflow
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(() => {
+            const imgs = Array.from(document.querySelectorAll("img"));
+            return imgs
+              .filter((img) => {
+                const rect = img.getBoundingClientRect();
+                const isVisible = rect.width > 0 && rect.height > 0;
+                return isVisible && (!img.complete || img.naturalWidth === 0);
+              })
+              .map((img) => img.getAttribute("src") || "unknown");
+          }),
+        { timeout: 15_000 }
+      )
+      .toEqual([]);
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    // Scroll back to Hero and verify Get Started Free routes to main app /register preserving attribution
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.getByRole("link", { name: /Get Started Free/i }).click();
+    await expect(page).toHaveURL(
+      /\/register\?source=marketing_hero&utm_source=launch_qa&utm_campaign=integration_test/
+    );
+    await expect(
+      page.getByRole("heading", { name: /Create a new account/i })
+    ).toBeVisible();
+
+    // Switching from /register to /login preserves attribution params
+    await page.getByRole("link", { name: /^Login$/i }).first().click();
+    await expect(page).toHaveURL(
+      /\/login\?source=marketing_hero&utm_source=launch_qa&utm_campaign=integration_test/
+    );
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("beta-access and unsubscribe routes load cleanly across mobile & desktop without horizontal overflow", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(vp);
+
+      const betaRes = await page.goto("/beta-access", {
+        waitUntil: "load",
+      });
+      expect(betaRes?.status()).toBe(200);
+      await expect(
+        page.getByRole("heading", { name: /SOMETHING POWERFUL IS COMING/i })
+      ).toBeVisible();
+      const betaOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(betaOverflow, `/beta-access overflowed at ${vp.width}px`).toBeLessThanOrEqual(0);
+
+      const marketingRes = await page.goto("/marketing", {
+        waitUntil: "load",
+      });
+      expect(marketingRes?.status()).toBe(200);
+      await expect(
+        page.getByRole("heading", {
+          name: /Digital Business Card for Smarter Networking/i,
+        })
+      ).toBeVisible();
+      const marketingOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(
+        marketingOverflow,
+        `/marketing overflowed at ${vp.width}px`
+      ).toBeLessThanOrEqual(0);
+    }
+
+    const unsubRes = await page.goto("/unsubscribe", {
+      waitUntil: "load",
+    });
+    expect(unsubRes?.status()).toBe(200);
+    await expect(
+      page.getByRole("heading", { name: /^Unsubscribe$/i })
+    ).toBeVisible();
+    await page.getByRole("button", { name: /^Unsubscribe$/i }).click();
+    await expect(
+      page.getByText(/Invalid unsubscribe link/i)
+    ).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  });
+});
+
 test.describe("Multi-Viewport Responsive Smoke Suite (320px–1920px)", () => {
   for (const vp of RESPONSIVE_VIEWPORTS) {
     test(`no horizontal overflow or broken images at ${vp.name}`, async ({

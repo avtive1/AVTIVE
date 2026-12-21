@@ -1,11 +1,39 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import localFont from "next/font/local";
 import Providers from "./providers";
 import "./globals.css";
 
 const inter = Inter({
   variable: "--font-sans",
   subsets: ["latin"],
+});
+
+const lufga = localFont({
+  src: [
+    {
+      path: "../../public/fonts/LufgaRegular.ttf",
+      weight: "400",
+      style: "normal",
+    },
+    {
+      path: "../../public/fonts/LufgaMedium.ttf",
+      weight: "500",
+      style: "normal",
+    },
+    {
+      path: "../../public/fonts/LufgaBold.ttf",
+      weight: "700",
+      style: "normal",
+    },
+    {
+      path: "../../public/fonts/LufgaExtraBold.ttf",
+      weight: "800",
+      style: "normal",
+    },
+  ],
+  variable: "--font-lufga",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -21,7 +49,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} min-h-full antialiased`}
+      className={`${inter.variable} ${lufga.variable} min-h-full antialiased`}
       suppressHydrationWarning
     >
       <body

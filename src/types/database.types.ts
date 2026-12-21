@@ -1900,6 +1900,178 @@ export type Database = {
           updated_at?: string;
         }
       >;
+      legacy_import_runs: TableDef<
+        {
+          id: string;
+          source_format:
+            | "csv"
+            | "json"
+            | "ndjson"
+            | "firestore_json"
+            | "sql";
+          source_filename: string;
+          source_sha256: string;
+          mode: "dry_run" | "commit";
+          status: "completed" | "failed" | "rolled_back";
+          total_rows: number;
+          created_count: number;
+          updated_count: number;
+          skipped_count: number;
+          failed_count: number;
+          error_summary: Json;
+          initiated_by: string;
+          started_at: string;
+          completed_at: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          source_format:
+            | "csv"
+            | "json"
+            | "ndjson"
+            | "firestore_json"
+            | "sql";
+          source_filename: string;
+          source_sha256: string;
+          mode: "dry_run" | "commit";
+          status?: "completed" | "failed" | "rolled_back";
+          total_rows?: number;
+          created_count?: number;
+          updated_count?: number;
+          skipped_count?: number;
+          failed_count?: number;
+          error_summary?: Json;
+          initiated_by?: string;
+          started_at?: string;
+          completed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          source_format?:
+            | "csv"
+            | "json"
+            | "ndjson"
+            | "firestore_json"
+            | "sql";
+          source_filename?: string;
+          source_sha256?: string;
+          mode?: "dry_run" | "commit";
+          status?: "completed" | "failed" | "rolled_back";
+          total_rows?: number;
+          created_count?: number;
+          updated_count?: number;
+          skipped_count?: number;
+          failed_count?: number;
+          error_summary?: Json;
+          initiated_by?: string;
+          started_at?: string;
+          completed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      marketing_waitlist_leads: TableDef<
+        {
+          id: string;
+          full_name: string;
+          email: string;
+          email_normalized: string;
+          phone: string | null;
+          phone_normalized: string | null;
+          role: string | null;
+          source_system:
+            | "web_marketing"
+            | "legacy_firebase_export"
+            | "legacy_csv_export"
+            | "legacy_json_export"
+            | "legacy_sql_export";
+          legacy_source_id: string | null;
+          consent_source: string | null;
+          utm_source: string | null;
+          utm_medium: string | null;
+          utm_campaign: string | null;
+          utm_term: string | null;
+          utm_content: string | null;
+          ref_code: string | null;
+          is_subscribed: boolean;
+          unsubscribe_reason: string | null;
+          unsubscribed_at: string | null;
+          unsubscribe_token_hash: string | null;
+          legacy_raw_payload: Json;
+          legacy_created_at: string | null;
+          import_run_id: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          full_name: string;
+          email: string;
+          email_normalized: string;
+          phone?: string | null;
+          phone_normalized?: string | null;
+          role?: string | null;
+          source_system?:
+            | "web_marketing"
+            | "legacy_firebase_export"
+            | "legacy_csv_export"
+            | "legacy_json_export"
+            | "legacy_sql_export";
+          legacy_source_id?: string | null;
+          consent_source?: string | null;
+          utm_source?: string | null;
+          utm_medium?: string | null;
+          utm_campaign?: string | null;
+          utm_term?: string | null;
+          utm_content?: string | null;
+          ref_code?: string | null;
+          is_subscribed?: boolean;
+          unsubscribe_reason?: string | null;
+          unsubscribed_at?: string | null;
+          unsubscribe_token_hash?: string | null;
+          legacy_raw_payload?: Json;
+          legacy_created_at?: string | null;
+          import_run_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          full_name?: string;
+          email?: string;
+          email_normalized?: string;
+          phone?: string | null;
+          phone_normalized?: string | null;
+          role?: string | null;
+          source_system?:
+            | "web_marketing"
+            | "legacy_firebase_export"
+            | "legacy_csv_export"
+            | "legacy_json_export"
+            | "legacy_sql_export";
+          legacy_source_id?: string | null;
+          consent_source?: string | null;
+          utm_source?: string | null;
+          utm_medium?: string | null;
+          utm_campaign?: string | null;
+          utm_term?: string | null;
+          utm_content?: string | null;
+          ref_code?: string | null;
+          is_subscribed?: boolean;
+          unsubscribe_reason?: string | null;
+          unsubscribed_at?: string | null;
+          unsubscribe_token_hash?: string | null;
+          legacy_raw_payload?: Json;
+          legacy_created_at?: string | null;
+          import_run_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
     };
     Views: Record<string, never>;
     Functions: {

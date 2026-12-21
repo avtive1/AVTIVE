@@ -10,7 +10,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isPublicSupabaseConfigured } from "@/lib/env";
-import { buildAuthFlowHref } from "../account-type-intent";
+import {
+  buildAuthFlowHref,
+  type AuthAttributionParams,
+} from "../account-type-intent";
 import { loginWithPassword } from "../auth.actions";
 import { loginSchema } from "../auth.schemas";
 import { AuthSplitLayout } from "./AuthSplitLayout";
@@ -20,6 +23,7 @@ type LoginFormProps = {
   initialError?: string;
   initialEmail?: string;
   nextPath?: string;
+  attribution?: AuthAttributionParams;
 };
 
 /**
@@ -29,6 +33,7 @@ export function LoginForm({
   initialError = "",
   initialEmail = "",
   nextPath = "",
+  attribution,
 }: LoginFormProps) {
   const router = useRouter();
   const isWorkspaceInviteFlow = nextPath.startsWith("/workspaces/invite/");
@@ -110,10 +115,12 @@ export function LoginForm({
                     accountType: "self",
                     next: nextPath,
                     email: initialEmail,
+                    attribution,
                   })
                 : buildAuthFlowHref("/signup", {
                     next: nextPath || null,
                     email: initialEmail || null,
+                    attribution,
                   })
             }
             className="inline-flex h-8 items-center rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 hover:text-gray-900 sm:text-sm"
