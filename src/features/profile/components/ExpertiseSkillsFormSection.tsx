@@ -154,15 +154,21 @@ export function ExpertiseSkillsFormSection({
 
       {/* Services Chips */}
       <div className="space-y-2">
-        <Label
-          htmlFor="add-service-input"
-          className="text-xs font-medium text-gray-800"
-        >
-          Services
-        </Label>
+        <div className="flex items-center justify-between">
+          <Label
+            htmlFor="add-service-input"
+            className="text-xs font-medium text-gray-800"
+          >
+            Services ({values.services.length}/12)
+          </Label>
+          <span className="text-[11px] text-gray-400">
+            {serviceDraft.length}/60
+          </span>
+        </div>
         <div className="flex gap-2">
           <Input
             id="add-service-input"
+            maxLength={60}
             value={serviceDraft}
             onChange={(e) => setServiceDraft(e.target.value)}
             onKeyDown={(e) => handleChipKeyDown(e, addService)}
@@ -261,6 +267,7 @@ export function ExpertiseSkillsFormSection({
             </div>
             <Input
               aria-label="Portfolio link URL"
+              maxLength={250}
               value={row.username}
               onChange={(e) =>
                 onChange({
@@ -323,15 +330,21 @@ export function ExpertiseSkillsFormSection({
 
       {/* Skills Chips */}
       <div className="space-y-2">
-        <Label
-          htmlFor="add-skill-input"
-          className="text-xs font-medium text-gray-800"
-        >
-          Skills
-        </Label>
+        <div className="flex items-center justify-between">
+          <Label
+            htmlFor="add-skill-input"
+            className="text-xs font-medium text-gray-800"
+          >
+            Skills ({values.skills.length}/20)
+          </Label>
+          <span className="text-[11px] text-gray-400">
+            {skillDraft.length}/50
+          </span>
+        </div>
         <div className="flex gap-2">
           <Input
             id="add-skill-input"
+            maxLength={50}
             value={skillDraft}
             onChange={(e) => setSkillDraft(e.target.value)}
             onKeyDown={(e) => handleChipKeyDown(e, addSkill)}

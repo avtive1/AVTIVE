@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { validateAndNormalizePhone } from "@/lib/validation/phone";
 import type {
   ResumeDocumentType,
   ResumeValidationResult,
@@ -24,11 +25,35 @@ const NON_PARSEABLE_MEDIA_EXTENSIONS = [
   ".mp4",
   ".mov",
   ".avi",
+  ".mkv",
   ".jpg",
   ".jpeg",
   ".png",
   ".webp",
   ".gif",
+  ".svg",
+  ".heic",
+  ".bmp",
+];
+
+const UNSUPPORTED_ARCHIVE_OR_OFFICE_EXTENSIONS = [
+  ".zip",
+  ".rar",
+  ".7z",
+  ".tar",
+  ".gz",
+  ".exe",
+  ".msi",
+  ".bat",
+  ".sh",
+  ".dll",
+  ".ppt",
+  ".pptx",
+  ".xls",
+  ".xlsx",
+  ".doc",
+  ".rtf",
+  ".csv",
 ];
 
 /**
@@ -85,6 +110,18 @@ export function validateResumeFile(
       ok: false,
       error:
         "Video and image files (such as MP4, JPG, or PNG) cannot be parsed as resumes. Upload a PDF, DOCX, or TXT file instead.",
+    };
+  }
+
+  if (
+    UNSUPPORTED_ARCHIVE_OR_OFFICE_EXTENSIONS.some((ext) =>
+      lowerName.endsWith(ext)
+    )
+  ) {
+    return {
+      ok: false,
+      error:
+        "This file type is not supported for resumes. Upload a single PDF, DOCX, or TXT resume (legacy .doc, spreadsheets, presentations, archives, and executables are not accepted).",
     };
   }
 
@@ -181,14 +218,50 @@ export function verifyServerResumeBuffer(
         error: "Invalid DOCX file signature. Please upload a valid Word (.docx) document.",
       };
     }
+    // Verify OOXML Word structure inside the ZIP container so generic .zip, .pptx, or .xlsx
+    // archives renamed to .docx are rejected before parsing.
+    const asciiIndex = buffer.toString("latin1");
+    const hasWordDocumentEntry =
+      asciiIndex.includes("word/document.xml") ||
+      asciiIndex.includes("word\\document.xml");
+    const hasPresentationOrSpreadsheet =
+      asciiIndex.includes("ppt/presentation.xml") ||
+      asciiIndex.includes("xl/workbook.xml");
+
+    if (!hasWordDocumentEntry || hasPresentationOrSpreadsheet) {
+      return {
+        valid: false,
+        error:
+          "This file is a ZIP archive or non-Word Office document rather than a valid DOCX resume. Please upload a PDF, DOCX, or TXT resume.",
+      };
+    }
     return { valid: true };
   }
 
-  // TXT validation: reject null bytes or binary payloads
+  // TXT validation: reject null bytes or spoofed binary/executable/image/archive payloads
   if (buffer.includes(0x00)) {
     return {
       valid: false,
       error: "File appears to contain binary data rather than UTF-8 text.",
+    };
+  }
+
+  const head4 = buffer.subarray(0, 8);
+  const headAscii = head4.toString("latin1");
+  const isSpoofedBinary =
+    (buffer[0] === 0x4d && buffer[1] === 0x5a) || // MZ (Windows EXE/DLL)
+    (buffer[0] === 0x7f && headAscii.startsWith("\x7fELF")) || // ELF binary
+    (buffer[0] === 0x89 && headAscii.startsWith("\x89PNG")) || // PNG
+    (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) || // JPEG
+    headAscii.startsWith("GIF8") || // GIF
+    (buffer[0] === 0x50 && buffer[1] === 0x4b && (buffer[2] === 0x03 || buffer[2] === 0x05)) || // ZIP
+    headAscii.startsWith("%PDF-"); // PDF renamed to .txt
+
+  if (isSpoofedBinary) {
+    return {
+      valid: false,
+      error:
+        "This file does not match plain text (.txt) content. Please upload a valid PDF, DOCX, or TXT resume.",
     };
   }
 
@@ -204,17 +277,38 @@ export function normalizeLinkedInUrl(rawValue: string): string {
     return "";
   }
 
-  if (/^(www\.)?linkedin\.com\//i.test(trimmed)) {
-    return `https://${trimmed}`;
+  const withProtocol = /^(www\.|[a-z]{2}\.)?linkedin\.com\//i.test(trimmed)
+    ? `https://${trimmed}`
+    : trimmed;
+
+  try {
+    const parsed = new URL(withProtocol);
+    const host = parsed.hostname.toLowerCase();
+    if (host === "linkedin.com" || host.endsWith(".linkedin.com")) {
+      const segments = parsed.pathname.split("/").filter(Boolean);
+      if (
+        (segments[0]?.toLowerCase() === "in" ||
+          segments[0]?.toLowerCase() === "pub") &&
+        segments[1]
+      ) {
+        const cleanSlug = decodeURIComponent(segments[1]).trim();
+        if (cleanSlug) {
+          return `https://www.linkedin.com/${segments[0].toLowerCase()}/${encodeURIComponent(cleanSlug)}`;
+        }
+      }
+    }
+  } catch {
+    // Fall through to raw string for schema validation
   }
 
-  return trimmed;
+  return withProtocol;
 }
 
 export const linkedinUrlSchema = z
   .string()
   .trim()
-  .min(1, "Please enter your LinkedIn URL.")
+  .min(1, "Please enter your LinkedIn profile URL.")
+  .max(250, "LinkedIn URL must be 250 characters or fewer.")
   .transform(normalizeLinkedInUrl)
   .refine((value) => {
     try {
@@ -226,12 +320,23 @@ export const linkedinUrlSchema = z
       const host = parsed.hostname.toLowerCase();
       const isLinkedInHost =
         host === "linkedin.com" || host.endsWith(".linkedin.com");
-      const hasProfilePath = parsed.pathname.replace(/\//g, "").length > 0;
-      return isLinkedInHost && hasProfilePath;
+      if (!isLinkedInHost) {
+        return false;
+      }
+
+      const segments = parsed.pathname.split("/").filter(Boolean);
+      const section = segments[0]?.toLowerCase();
+      const slug = segments[1] ?? "";
+      return (
+        (section === "in" || section === "pub") &&
+        slug.length >= 2 &&
+        slug.length <= 120 &&
+        /^[a-z0-9._%-]+$/i.test(slug)
+      );
     } catch {
       return false;
     }
-  }, "Please enter a valid LinkedIn URL (for example, https://www.linkedin.com/in/your-name).");
+  }, "Please enter a valid LinkedIn profile URL (for example, https://www.linkedin.com/in/your-name).");
 
 /**
  * Validates and normalizes an optional external HTTP/HTTPS URL, rejecting dangerous schemes
@@ -293,52 +398,75 @@ export const workDetailsSchema = z.object({
     .max(120, "Organization must be 120 characters or fewer"),
 });
 
-export const reviewedOnboardingSchema = workDetailsSchema.extend({
-  fullName: z.string().trim().max(100).optional(),
-  email: z
-    .string()
-    .trim()
-    .max(160)
-    .refine(
-      (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v),
-      "Please enter a valid email address."
-    )
-    .optional(),
-  countryCode: z.string().trim().max(8).optional(),
-  phone: z.string().trim().max(30).optional(),
-  about: z.string().trim().max(200).optional(),
-  websiteUrl: safeHttpUrlField.optional(),
-  skills: z
-    .array(
-      z.object({
-        id: z.string().trim().min(1),
-        name: z.string().trim().min(1).max(50),
-        featured: z.boolean(),
-      })
-    )
-    .max(20)
-    .optional(),
-  services: z.array(z.string().trim().min(1).max(60)).max(12).optional(),
-  socialLinks: z
-    .array(
-      z.object({
-        platform: z.string().trim().min(1).max(40),
-        username: safeRequiredLinkField,
-      })
-    )
-    .max(12)
-    .optional(),
-  portfolioLinks: z
-    .array(
-      z.object({
-        id: z.string().trim().min(1),
-        platform: z.string().trim().min(1).max(50),
-        username: safeRequiredLinkField,
-      })
-    )
-    .max(10)
-    .optional(),
-});
+export const reviewedOnboardingSchema = workDetailsSchema
+  .extend({
+    fullName: z.string().trim().max(100, "Full name must be 100 characters or fewer.").optional(),
+    email: z
+      .string()
+      .trim()
+      .max(160, "Email must be 160 characters or fewer.")
+      .refine(
+        (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v),
+        "Please enter a valid email address."
+      )
+      .optional(),
+    countryCode: z.string().trim().max(8).optional(),
+    phone: z.string().trim().max(30).optional(),
+    about: z
+      .string()
+      .trim()
+      .max(200, "About section must be 200 characters or fewer.")
+      .optional(),
+    websiteUrl: safeHttpUrlField.optional(),
+    skills: z
+      .array(
+        z.object({
+          id: z.string().trim().min(1),
+          name: z.string().trim().min(1).max(50, "Skill name must be 50 characters or fewer."),
+          featured: z.boolean(),
+        })
+      )
+      .max(20, "You can save up to 20 skills.")
+      .optional(),
+    services: z
+      .array(z.string().trim().min(1).max(60, "Service name must be 60 characters or fewer."))
+      .max(12, "You can save up to 12 services.")
+      .optional(),
+    socialLinks: z
+      .array(
+        z.object({
+          platform: z.string().trim().min(1).max(40),
+          username: safeRequiredLinkField,
+        })
+      )
+      .max(12)
+      .optional(),
+    portfolioLinks: z
+      .array(
+        z.object({
+          id: z.string().trim().min(1),
+          platform: z.string().trim().min(1).max(50),
+          username: safeRequiredLinkField,
+        })
+      )
+      .max(10)
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.phone && data.phone.trim()) {
+      const phoneCheck = validateAndNormalizePhone({
+        countryCode: data.countryCode,
+        phone: data.phone,
+      });
+      if (!phoneCheck.valid) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["phone"],
+          message: phoneCheck.message,
+        });
+      }
+    }
+  });
 
 export type WorkDetailsInput = z.infer<typeof workDetailsSchema>;
 export type ReviewedOnboardingInput = z.infer<typeof reviewedOnboardingSchema>;

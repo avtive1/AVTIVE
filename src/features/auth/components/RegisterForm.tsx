@@ -24,6 +24,7 @@ import {
   accountTypeSchema,
   evaluatePasswordStrength,
   registerSchema,
+  sanitizeRedirectPath,
 } from "../auth.schemas";
 import { AuthSplitLayout } from "./AuthSplitLayout";
 import { SocialLoginButtons } from "./SocialLoginButtons";
@@ -38,6 +39,10 @@ export function RegisterForm() {
     searchParams.get("accountType") ?? "self"
   );
   const accountType = parsedAccountType.success ? parsedAccountType.data : "self";
+  const nextPath = sanitizeRedirectPath(searchParams.get("next"), "");
+  const loginHref = nextPath
+    ? `/login?next=${encodeURIComponent(nextPath)}`
+    : "/login";
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -80,7 +85,10 @@ export function RegisterForm() {
 
     setLoading(true);
     try {
-      const result = await registerWithEmail(clientCheck.data);
+      const result = await registerWithEmail({
+        ...clientCheck.data,
+        next: nextPath || undefined,
+      });
       if (!result.ok) {
         setFieldErrors(result.fieldErrors ?? {});
         setFormError(result.formError);
@@ -104,7 +112,7 @@ export function RegisterForm() {
             Already have an account?
           </span>
           <Link
-            href="/login"
+            href={loginHref}
             className="inline-flex h-8 items-center rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 hover:text-gray-900 sm:text-sm"
           >
             Login
@@ -124,7 +132,7 @@ export function RegisterForm() {
           <p className="text-sm text-gray-500">Enter your details to register.</p>
         </div>
 
-        <SocialLoginButtons onError={setFormError} />
+        <SocialLoginButtons onError={setFormError} nextPath={nextPath || undefined} />
 
         {!supabaseConfigured ? (
           <Alert variant="warning" className="w-full text-xs">
@@ -141,7 +149,7 @@ export function RegisterForm() {
             {showRecoveryLinks ? (
               <div className="mt-1.5 flex flex-wrap items-center gap-3">
                 <Link
-                  href="/login"
+                  href={loginHref}
                   className="font-semibold text-[var(--avtive-primary)] underline underline-offset-4 hover:text-[var(--avtive-primary-hover)]"
                 >
                   Log in
@@ -172,6 +180,7 @@ export function RegisterForm() {
                 name="fullName"
                 type="text"
                 autoComplete="name"
+                maxLength={100}
                 value={fullName}
                 onChange={(e) => {
                   setFullName(e.target.value);

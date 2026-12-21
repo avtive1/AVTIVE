@@ -6,13 +6,13 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PhoneInput } from "@/components/ui/phone-input";
 import { Textarea } from "@/components/ui/textarea";
 import type {
   AdditionalEmailEntry,
   AdditionalPhoneEntry,
 } from "@/features/cards/cards.types";
 import { saveContactInfoAction } from "../profile.actions";
-import { COUNTRY_DIAL_CODES } from "../profile.schemas";
 
 export type ContactFormValues = {
   email: string;
@@ -239,34 +239,16 @@ export function ContactInfoFormSection({
         >
           Phone Number <span className="text-gray-400">(Optional)</span>
         </Label>
-        <div className="flex flex-col gap-2 min-[380px]:flex-row">
-          <select
-            aria-label="Phone country code"
-            value={values.countryCode}
-            onChange={(e) =>
-              onChange({ ...values, countryCode: e.target.value })
-            }
-            className="h-11 w-full shrink-0 rounded-xl border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-800 outline-none focus:border-[#335CFF] min-[380px]:w-auto min-[380px]:max-w-[140px]"
-          >
-            {COUNTRY_DIAL_CODES.map((dial) => (
-              <option key={dial.code} value={dial.code}>
-                {dial.label}
-              </option>
-            ))}
-            {values.countryCode &&
-            !COUNTRY_DIAL_CODES.some((d) => d.code === values.countryCode) ? (
-              <option value={values.countryCode}>{values.countryCode}</option>
-            ) : null}
-          </select>
-          <Input
-            id="contact-phone"
-            type="tel"
-            value={values.phone}
-            onChange={(e) => onChange({ ...values, phone: e.target.value })}
-            placeholder="(000) 000-0000"
-            className="h-11 min-w-0 flex-1 rounded-xl border-gray-200 bg-white text-sm"
-          />
-        </div>
+        <PhoneInput
+          id="contact-phone"
+          countryCode={values.countryCode || "+1"}
+          phone={values.phone}
+          error={fieldErrors.phone}
+          onChange={({ countryCode, phone }) =>
+            onChange({ ...values, countryCode, phone })
+          }
+          placeholder="(000) 000-0000"
+        />
       </div>
 
       {/* Additional Phones */}
@@ -276,56 +258,40 @@ export function ContactInfoFormSection({
             key={entry.id}
             className="flex flex-col gap-2 rounded-xl border border-gray-100 bg-gray-50/50 p-2.5 sm:flex-row sm:items-center sm:border-0 sm:bg-transparent sm:p-0"
           >
-            <div className="flex items-center gap-2 sm:contents">
-              <Input
-                aria-label="Additional phone country code"
-                value={entry.countryCode}
-                onChange={(e) =>
+            <div className="min-w-0 flex-1">
+              <PhoneInput
+                size="md"
+                ariaLabel={`Additional phone number (${entry.label})`}
+                countryCode={entry.countryCode || "+1"}
+                phone={entry.value}
+                onChange={({ countryCode, phone }) =>
                   onChange({
                     ...values,
                     additionalPhones: values.additionalPhones.map((item) =>
                       item.id === entry.id
-                        ? { ...item, countryCode: e.target.value }
+                        ? { ...item, countryCode, value: phone }
                         : item
                     ),
                   })
                 }
-                placeholder="+1"
-                className="h-10 min-w-0 flex-1 rounded-xl border-gray-200 bg-white text-xs sm:w-20 sm:flex-none"
+                placeholder="(000) 000-0000"
               />
-              <button
-                type="button"
-                aria-label={`Remove phone ${entry.value || entry.label}`}
-                onClick={() =>
-                  onChange({
-                    ...values,
-                    additionalPhones: values.additionalPhones.filter(
-                      (item) => item.id !== entry.id
-                    ),
-                  })
-                }
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-400 hover:border-red-200 hover:text-red-600 sm:order-3"
-              >
-                <Trash2 className="size-3.5" />
-              </button>
             </div>
-            <Input
-              aria-label="Additional phone number"
-              type="tel"
-              value={entry.value}
-              onChange={(e) =>
+            <button
+              type="button"
+              aria-label={`Remove phone ${entry.value || entry.label}`}
+              onClick={() =>
                 onChange({
                   ...values,
-                  additionalPhones: values.additionalPhones.map((item) =>
-                    item.id === entry.id
-                      ? { ...item, value: e.target.value }
-                      : item
+                  additionalPhones: values.additionalPhones.filter(
+                    (item) => item.id !== entry.id
                   ),
                 })
               }
-              placeholder="(000) 000-0000"
-              className="h-10 min-w-0 flex-1 rounded-xl border-gray-200 bg-white text-xs sm:order-2"
-            />
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-400 hover:border-red-200 hover:text-red-600"
+            >
+              <Trash2 className="size-3.5" />
+            </button>
           </div>
         ))}
 
@@ -366,15 +332,21 @@ export function ContactInfoFormSection({
 
       {/* Address */}
       <div className="space-y-1.5">
-        <Label
-          htmlFor="contact-address"
-          className="text-xs font-medium text-gray-800"
-        >
-          Address
-        </Label>
+        <div className="flex items-center justify-between">
+          <Label
+            htmlFor="contact-address"
+            className="text-xs font-medium text-gray-800"
+          >
+            Address
+          </Label>
+          <span className="text-[11px] text-gray-400">
+            {values.address.length}/250
+          </span>
+        </div>
         <Textarea
           id="contact-address"
           rows={3}
+          maxLength={250}
           value={values.address}
           onChange={(e) => onChange({ ...values, address: e.target.value })}
           placeholder="Enter your full address here..."

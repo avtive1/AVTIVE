@@ -1,15 +1,19 @@
+import { cache } from "react";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import { sanitizeRedirectPath } from "./auth.schemas";
 
 export type PlatformAdminRole = "super_admin" | "moderator" | "verifier";
 
 /**
  * Retrieves the currently authenticated Supabase user on the server.
+ * Deduplicated per RSC request via React `cache()`.
  * Returns null when Supabase is unconfigured or no valid session exists.
  */
-export async function getCurrentUser(): Promise<User | null> {
+export const getCurrentUser = cache(async (): Promise<User | null> => {
   if (!isPublicSupabaseConfigured()) {
     return null;
   }
@@ -29,7 +33,7 @@ export async function getCurrentUser(): Promise<User | null> {
   } catch {
     return null;
   }
-}
+});
 
 /**
  * Checks whether the authenticated user has an active platform suspension.
@@ -69,10 +73,31 @@ export async function getActiveAccountSuspension(
  */
 export async function requireAuthenticatedUser(options?: {
   allowSuspended?: boolean;
+  nextPath?: string;
 }): Promise<User> {
   const user = await getCurrentUser();
 
   if (!user) {
+    let rawNext = options?.nextPath ?? null;
+    if (!rawNext) {
+      try {
+        const hdrs = await headers();
+        rawNext = hdrs.get("x-avtive-pathname");
+      } catch {
+        rawNext = null;
+      }
+    }
+
+    const safeNext = rawNext ? sanitizeRedirectPath(rawNext, "") : "";
+    if (
+      safeNext &&
+      safeNext !== "/" &&
+      !safeNext.startsWith("/login") &&
+      !safeNext.startsWith("/register") &&
+      !safeNext.startsWith("/verify-email")
+    ) {
+      redirect(`/login?next=${encodeURIComponent(safeNext)}`);
+    }
     redirect("/login");
   }
 

@@ -53,6 +53,7 @@ const moduleActionEnum = z.enum([
   "remove",
   "assign_roles",
   "use_ai",
+  "manage_settings",
 ]);
 
 const modulePermissionsSchema = z

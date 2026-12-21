@@ -39,7 +39,7 @@ const JOB_STATUS_STYLES: Record<string, { label: string; className: string }> = 
     className: "bg-blue-50 text-blue-700 border-blue-200",
   },
   sent: {
-    label: "Sent",
+    label: "Accepted by Provider",
     className: "bg-emerald-100 text-emerald-800 border-emerald-200",
   },
   provider_unconfigured: {

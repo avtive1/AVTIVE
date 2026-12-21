@@ -1,3 +1,4 @@
+import { sanitizeRedirectPath } from "@/features/auth/auth.schemas";
 import { LoginForm } from "@/features/auth/components/LoginForm";
 
 const CALLBACK_ERROR_MESSAGES: Record<string, string> = {
@@ -10,7 +11,7 @@ const CALLBACK_ERROR_MESSAGES: Record<string, string> = {
 };
 
 type LoginPageProps = {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; next?: string }>;
 };
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
@@ -18,6 +19,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const initialError = params.error
     ? CALLBACK_ERROR_MESSAGES[params.error] ?? ""
     : "";
+  const nextPath = params.next ? sanitizeRedirectPath(params.next, "") : "";
 
-  return <LoginForm initialError={initialError} />;
+  return <LoginForm initialError={initialError} nextPath={nextPath} />;
 }

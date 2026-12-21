@@ -2,6 +2,7 @@
 
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/client";
+import { validateAndNormalizePhone } from "@/lib/validation/phone";
 import {
   linkedinUrlSchema,
   reviewedOnboardingSchema,
@@ -319,13 +320,28 @@ export async function saveReviewedOnboardingDetails(
     ];
 
     if (data.email?.trim() || data.phone?.trim() || data.websiteUrl?.trim()) {
+      const normalizedPhone = data.phone?.trim()
+        ? validateAndNormalizePhone({
+            countryCode: data.countryCode,
+            phone: data.phone,
+          })
+        : null;
+      const savedCountryCode =
+        normalizedPhone && normalizedPhone.valid && !normalizedPhone.empty
+          ? normalizedPhone.countryCode
+          : data.countryCode?.trim() || null;
+      const savedPhone =
+        normalizedPhone && normalizedPhone.valid && !normalizedPhone.empty
+          ? normalizedPhone.nationalNumber
+          : data.phone?.trim() || null;
+
       coreWrites.push(
         supabase.from("contact_information").upsert(
           {
             user_id: user.id,
             email: data.email?.trim() || null,
-            country_code: data.countryCode?.trim() || null,
-            phone: data.phone?.trim() || null,
+            country_code: savedCountryCode,
+            phone: savedPhone,
             ...(data.websiteUrl?.trim()
               ? { website: data.websiteUrl.trim() }
               : {}),
@@ -336,8 +352,20 @@ export async function saveReviewedOnboardingDetails(
       );
     }
 
+    const dedupedSkills = (() => {
+      const seen = new Set<string>();
+      const out: NonNullable<typeof data.skills> = [];
+      for (const skill of data.skills ?? []) {
+        const key = skill.name.trim().toLowerCase();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        out.push({ ...skill, name: skill.name.trim() });
+      }
+      return out;
+    })();
+
     const hasExpertise =
-      (data.skills && data.skills.length > 0) ||
+      dedupedSkills.length > 0 ||
       (data.services && data.services.length > 0) ||
       (data.portfolioLinks && data.portfolioLinks.length > 0);
 
@@ -346,7 +374,7 @@ export async function saveReviewedOnboardingDetails(
         supabase.from("profile_expertise_skills").upsert(
           {
             user_id: user.id,
-            skills: data.skills ?? [],
+            skills: dedupedSkills,
             services: data.services ?? [],
             portfolio_links: data.portfolioLinks ?? [],
             updated_at: now,

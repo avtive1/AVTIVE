@@ -39,7 +39,7 @@ export const WORKSPACE_MODULES: readonly {
   {
     key: "ai_assistant",
     label: "AI Assistant",
-    actions: ["view", "use_ai"],
+    actions: ["view", "use_ai", "manage_settings"],
   },
   {
     key: "workspace_members",
@@ -70,7 +70,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     digital_cards: ["view", "create", "edit", "delete", "share"],
     contacts: ["view", "create", "edit", "delete", "export"],
     smart_notes: ["view", "create", "edit", "delete", "share"],
-    ai_assistant: ["view", "use_ai"],
+    ai_assistant: ["view", "use_ai", "manage_settings"],
     workspace_members: ["view", "invite", "remove", "assign_roles"],
     follow_ups: ["view", "create", "edit", "delete"],
     workspace_settings: ["view", "edit"],
@@ -79,7 +79,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     digital_cards: ["view", "create", "edit", "delete", "share"],
     contacts: ["view", "create", "edit", "delete", "export"],
     smart_notes: ["view", "create", "edit", "delete", "share"],
-    ai_assistant: ["view", "use_ai"],
+    ai_assistant: ["view", "use_ai", "manage_settings"],
     workspace_members: ["view", "invite", "remove", "assign_roles"],
     follow_ups: ["view", "create", "edit", "delete"],
     workspace_settings: ["view", "edit"],
@@ -196,9 +196,10 @@ export function hasModulePermission(options: {
     return true;
   }
 
-  // Non-owners/non-admins can NEVER manage workspace members or workspace settings
+  // Non-owners/non-admins can NEVER manage workspace members, workspace settings, or AI settings
   if (
-    (module === "workspace_members" || module === "workspace_settings") &&
+    ((module === "workspace_members" || module === "workspace_settings") ||
+      (module === "ai_assistant" && action === "manage_settings")) &&
     role !== "admin"
   ) {
     if (module === "workspace_members" && action === "view" && role === "manager") {
@@ -254,8 +255,17 @@ export function sanitizeModulePermissions(
     if (!Array.isArray(candidate)) continue;
 
     const allowedSet = new Set<string>(mod.actions);
-    const cleaned = candidate
-      .filter((a): a is WorkspacePermissionAction => typeof a === "string" && allowedSet.has(a));
+    const cleaned = candidate.filter(
+      (a): a is WorkspacePermissionAction =>
+        typeof a === "string" &&
+        allowedSet.has(a) &&
+        !(
+          mod.key === "ai_assistant" &&
+          a === "manage_settings" &&
+          role !== "owner" &&
+          role !== "admin"
+        )
+    );
     out[mod.key] = Array.from(new Set(cleaned));
   }
 

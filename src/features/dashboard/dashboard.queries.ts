@@ -7,7 +7,6 @@ import type {
   DashboardOverview,
   DashboardScheduledReminderSummary,
 } from "./dashboard.types";
-import { getUserNotifications } from "./integrations.queries";
 
 /**
  * Loads authenticated individual user dashboard metrics, connections, notifications,
@@ -19,11 +18,9 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
     ? null
     : profile.activeWorkspace.id;
 
-  const [{ connections, metrics, tablesReady }, notifications] =
-    await Promise.all([
-      getUserConnectionsAndMetrics(profile.userId, scopedWorkspaceId),
-      getUserNotifications(profile.userId),
-    ]);
+  const { connections, metrics, tablesReady } =
+    await getUserConnectionsAndMetrics(profile.userId, scopedWorkspaceId);
+  const notifications = profile.notifications ?? [];
 
   let linkedNotes: DashboardLinkedNoteSummary[] = [];
   let scheduledReminders: DashboardScheduledReminderSummary[] = [];

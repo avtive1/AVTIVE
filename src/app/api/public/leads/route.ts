@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { publicLeadSubmitSchema } from "@/features/leads/leads.schemas";
 import { normalizePublicLeadSource } from "@/features/leads/leads.types";
+import { dispatchUserNotification } from "@/features/notifications/notifications.server";
 import { isServerSupabaseAdminConfigured } from "@/lib/env";
 import { extractTrustedClientIp } from "@/lib/security/client-ip";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -9,6 +10,7 @@ import {
   classifySupabaseRpcError,
   sanitizeDiagnosticMessage,
 } from "@/lib/supabase/rpc-diagnostics";
+import { validateEmailDeliverability } from "@/lib/validation/email-domain";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,6 +62,18 @@ export async function POST(request: NextRequest) {
   }
 
   const data = parsed.data;
+  if (data.visitorEmail) {
+    const emailCheck = await validateEmailDeliverability(data.visitorEmail);
+    if (!emailCheck.ok) {
+      return NextResponse.json(
+        {
+          error: emailCheck.message,
+          fieldErrors: { visitorEmail: [emailCheck.message] },
+        },
+        { status: 400 }
+      );
+    }
+  }
   const normalizedSource = normalizePublicLeadSource(data.source);
   const clientIp = extractTrustedClientIp(request);
   const ipHash = sha256Hex(clientIp).slice(0, 24);
@@ -126,6 +140,7 @@ export async function POST(request: NextRequest) {
 
     const result = (rpcResult ?? {}) as {
       status?: string;
+      owner_user_id?: string;
       submission_id?: string;
       connection_id?: string;
       follow_up_scheduled?: boolean;
@@ -133,6 +148,19 @@ export async function POST(request: NextRequest) {
 
     switch (result.status) {
       case "created":
+        if (result.owner_user_id) {
+          // In-app notification is inserted atomically inside `submit_public_lead`
+          // honoring `notification_preferences`; trigger optional email channel here.
+          await dispatchUserNotification({
+            userId: result.owner_user_id,
+            category: "networking",
+            type: "lead_captured",
+            title: "New Connection Received",
+            body: `${data.visitorName} shared their contact details with you via your Avtive digital card.`,
+            connectionId: result.connection_id ?? null,
+            skipInApp: true,
+          }).catch(() => {});
+        }
         return NextResponse.json(
           {
             status: "created",

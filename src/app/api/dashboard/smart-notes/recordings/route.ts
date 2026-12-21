@@ -72,11 +72,36 @@ export async function GET(request: NextRequest) {
   // RLS strictly validates the caller owns the recording or holds active workspace permission
   const { data: row, error: fetchErr } = await supabase
     .from("meeting_recordings")
-    .select("id, user_id, workspace_id, storage_path, mime_type, retention_expires_at")
+    .select("id, user_id, workspace_id, meeting_note_id, storage_path, mime_type, retention_expires_at")
     .eq("id", id)
     .maybeSingle();
 
   if (fetchErr || !row || !row.storage_path) {
+    return NextResponse.json(
+      { error: "Recording not found." },
+      { status: 404 }
+    );
+  }
+
+  if (row.workspace_id) {
+    const wsCtx = await resolveActiveWorkspaceContext(user.id);
+    if (
+      wsCtx.workspaceId === row.workspace_id &&
+      !hasModulePermission({
+        role: wsCtx.role,
+        module: "smart_notes",
+        action: "view",
+        moduleOverrides: wsCtx.modulePermissions,
+        viewerShares: wsCtx.viewerShares,
+        recordId: row.meeting_note_id ?? row.id,
+      })
+    ) {
+      return NextResponse.json(
+        { error: "You do not have permission to access this meeting recording." },
+        { status: 403 }
+      );
+    }
+  } else if (row.user_id !== user.id) {
     return NextResponse.json(
       { error: "Recording not found." },
       { status: 404 }
@@ -262,29 +287,54 @@ export async function POST(request: NextRequest) {
       ? "transcription_unavailable"
       : "failed";
 
-  const { data: inserted, error: dbError } = await supabase
+  const baseInsertPayload = {
+    user_id: user.id,
+    workspace_id: wsCtx.workspaceId,
+    connection_id: connectionId,
+    storage_path: storagePath,
+    mime_type: baseMime,
+    file_size_bytes: file.size,
+    duration_seconds: durationSeconds,
+    consent_confirmed: true,
+    consent_confirmed_at: now.toISOString(),
+    consent_note:
+      rawConsentNote ||
+      "User confirmed all meeting participants were informed and consented prior to recording.",
+    transcript: transcription.ok ? transcription.transcript : null,
+    status: recordingStatus,
+    retention_expires_at: retentionExpiresAt,
+  };
+
+  let { data: inserted, error: dbError } = await supabase
     .from("meeting_recordings")
     .insert({
-      user_id: user.id,
-      workspace_id: wsCtx.workspaceId,
-      connection_id: connectionId,
-      storage_path: storagePath,
-      mime_type: baseMime,
-      file_size_bytes: file.size,
-      duration_seconds: durationSeconds,
-      consent_confirmed: true,
-      consent_confirmed_at: now.toISOString(),
-      consent_note:
-        rawConsentNote ||
-        "User confirmed all meeting participants were informed and consented prior to recording.",
-      transcript: transcription.ok ? transcription.transcript : null,
-      status: recordingStatus,
-      retention_expires_at: retentionExpiresAt,
-    })
+      ...baseInsertPayload,
+      ...(wsCtx.workspaceId && wsCtx.departmentName?.trim()
+        ? { department_name: wsCtx.departmentName.trim() }
+        : {}),
+    } as typeof baseInsertPayload)
     .select(
       "id, mime_type, file_size_bytes, duration_seconds, consent_confirmed_at, status, retention_expires_at, created_at"
     )
     .single();
+
+  // Graceful compatibility before Migration #15 adds `department_name` to `meeting_recordings`
+  if (
+    dbError &&
+    (dbError.code === "42703" ||
+      dbError.code === "PGRST204" ||
+      (dbError.message ?? "").includes("department_name"))
+  ) {
+    const fallback = await supabase
+      .from("meeting_recordings")
+      .insert(baseInsertPayload)
+      .select(
+        "id, mime_type, file_size_bytes, duration_seconds, consent_confirmed_at, status, retention_expires_at, created_at"
+      )
+      .single();
+    inserted = fallback.data;
+    dbError = fallback.error;
+  }
 
   if (dbError || !inserted) {
     // Best-effort cleanup of uploaded private file if DB insert failed

@@ -1,5 +1,24 @@
 import type { FollowUpPlatform } from "@/features/leads/leads.types";
 
+/**
+ * Meta WhatsApp Cloud API default Graph API version.
+ * Upgraded from v21.0 (which sunsets Jan 21, 2027) to v25.0 and configurable via
+ * `WHATSAPP_GRAPH_API_VERSION` without code changes.
+ */
+export const DEFAULT_WHATSAPP_GRAPH_API_VERSION = "v25.0";
+
+const GRAPH_VERSION_REGEX = /^v\d+\.\d+$/;
+
+export function resolveWhatsAppGraphApiVersion(
+  envOverride: string | undefined = process.env.WHATSAPP_GRAPH_API_VERSION
+): string {
+  const cleaned = envOverride?.trim() ?? "";
+  if (cleaned && GRAPH_VERSION_REGEX.test(cleaned)) {
+    return cleaned;
+  }
+  return DEFAULT_WHATSAPP_GRAPH_API_VERSION;
+}
+
 export type MessagingSendRequest = {
   platform: FollowUpPlatform;
   toPhone?: string | null;
@@ -11,6 +30,8 @@ export type MessagingSendResult =
       ok: true;
       provider: string;
       messageId: string;
+      apiVersion: string;
+      deliveryState: "accepted_by_provider";
     }
   | {
       ok: false;
@@ -88,8 +109,9 @@ export async function sendFollowUpMessage(
   }
 
   try {
+    const apiVersion = resolveWhatsAppGraphApiVersion();
     const response = await fetch(
-      `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}/messages`,
+      `https://graph.facebook.com/${apiVersion}/${encodeURIComponent(phoneNumberId)}/messages`,
       {
         method: "POST",
         headers: {
@@ -129,6 +151,8 @@ export async function sendFollowUpMessage(
       ok: true,
       provider: "whatsapp",
       messageId,
+      apiVersion,
+      deliveryState: "accepted_by_provider",
     };
   } catch (error) {
     return {

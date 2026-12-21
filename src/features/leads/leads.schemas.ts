@@ -77,6 +77,11 @@ export const leadCaptureConfigSchema = z
     }
   });
 
+/**
+ * Follow-up message template schema (PDF Page 16).
+ * The 200-character body limit is intentional to match the approved Avtive UI design
+ * (`0/200` counter) and keep automated WhatsApp/messaging follow-ups concise.
+ */
 export const followUpMessageSchema = z.object({
   messageEnabled: z.boolean(),
   messagePlatform: z.enum(["whatsapp", "sms", "linkedin"]),

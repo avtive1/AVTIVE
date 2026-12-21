@@ -365,11 +365,17 @@ export function UserInfoFormSection({
       {/* Text Fields */}
       <div className="space-y-4">
         <div className="space-y-1.5">
-          <Label htmlFor="profile-name" className="text-xs font-medium text-gray-800">
-            Your Name <span className="text-[#335CFF]">*</span>
-          </Label>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="profile-name" className="text-xs font-medium text-gray-800">
+              Your Name <span className="text-[#335CFF]">*</span>
+            </Label>
+            <span className="text-[11px] text-gray-400">
+              {values.name.length}/120
+            </span>
+          </div>
           <Input
             id="profile-name"
+            maxLength={120}
             value={values.name}
             onChange={(e) => onChange({ ...values, name: e.target.value })}
             placeholder="Enter your name"
@@ -384,11 +390,17 @@ export function UserInfoFormSection({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="profile-title" className="text-xs font-medium text-gray-800">
-            Title <span className="text-[#335CFF]">*</span>
-          </Label>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="profile-title" className="text-xs font-medium text-gray-800">
+              Title <span className="text-[#335CFF]">*</span>
+            </Label>
+            <span className="text-[11px] text-gray-400">
+              {values.title.length}/120
+            </span>
+          </div>
           <Input
             id="profile-title"
+            maxLength={120}
             value={values.title}
             onChange={(e) => onChange({ ...values, title: e.target.value })}
             placeholder="Enter your designation"
@@ -404,14 +416,20 @@ export function UserInfoFormSection({
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label
-              htmlFor="profile-organization"
-              className="text-xs font-medium text-gray-800"
-            >
-              Organization <span className="text-gray-400">(Optional)</span>
-            </Label>
+            <div className="flex items-center justify-between">
+              <Label
+                htmlFor="profile-organization"
+                className="text-xs font-medium text-gray-800"
+              >
+                Organization <span className="text-gray-400">(Optional)</span>
+              </Label>
+              <span className="text-[11px] text-gray-400">
+                {values.organization.length}/120
+              </span>
+            </div>
             <Input
               id="profile-organization"
+              maxLength={120}
               value={values.organization}
               onChange={(e) =>
                 onChange({ ...values, organization: e.target.value })
@@ -422,14 +440,20 @@ export function UserInfoFormSection({
           </div>
 
           <div className="space-y-1.5">
-            <Label
-              htmlFor="profile-location"
-              className="text-xs font-medium text-gray-800"
-            >
-              Location <span className="text-gray-400">(Optional)</span>
-            </Label>
+            <div className="flex items-center justify-between">
+              <Label
+                htmlFor="profile-location"
+                className="text-xs font-medium text-gray-800"
+              >
+                Location <span className="text-gray-400">(Optional)</span>
+              </Label>
+              <span className="text-[11px] text-gray-400">
+                {values.location.length}/120
+              </span>
+            </div>
             <Input
               id="profile-location"
+              maxLength={120}
               value={values.location}
               onChange={(e) =>
                 onChange({ ...values, location: e.target.value })
@@ -489,6 +513,7 @@ export function UserInfoFormSection({
               <input
                 id="profile-slug"
                 type="text"
+                maxLength={50}
                 value={values.usernameSlug}
                 onChange={(e) =>
                   onChange({

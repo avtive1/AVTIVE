@@ -85,7 +85,7 @@ describe("Google OAuth client action & callback route", () => {
       provider: "google",
       options: {
         redirectTo:
-          "http://localhost:3000/auth/callback?next=/onboarding/photo",
+          "http://localhost:3000/auth/callback?next=%2Fonboarding%2Fphoto",
       },
     });
   });

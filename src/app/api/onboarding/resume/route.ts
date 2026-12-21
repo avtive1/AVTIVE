@@ -77,7 +77,19 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const fileEntry = formData.get("file");
+  const fileEntries = formData.getAll("file");
+  if (fileEntries.length > 1) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "UNSUPPORTED_FILE",
+        error: "Please upload only one resume file at a time.",
+      },
+      { status: 400 }
+    );
+  }
+
+  const fileEntry = fileEntries[0];
   if (!(fileEntry instanceof File)) {
     return NextResponse.json(
       {

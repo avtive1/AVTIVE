@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { validateEmailSyntaxAndStructure } from "@/lib/validation/email-syntax";
 import type { PasswordStrengthChecks } from "./auth.types";
 
 export const accountTypeSchema = z.enum(["self", "team"]).default("self");
@@ -7,7 +8,16 @@ export const emailSchema = z
   .string()
   .trim()
   .min(1, "Email address is required.")
-  .email("Incorrect Email");
+  .email("Incorrect Email")
+  .superRefine((value, ctx) => {
+    const check = validateEmailSyntaxAndStructure(value);
+    if (!check.valid) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: check.reason === "syntax" ? "Incorrect Email" : check.message,
+      });
+    }
+  });
 
 export const passwordPolicySchema = z
   .string()
@@ -53,7 +63,16 @@ export const forgotPasswordSchema = z.object({
     .string()
     .trim()
     .min(1, "Please enter your email address.")
-    .email("Please enter a valid email address."),
+    .email("Please enter a valid email address.")
+    .superRefine((value, ctx) => {
+      const check = validateEmailSyntaxAndStructure(value);
+      if (!check.valid) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: check.message,
+        });
+      }
+    }),
 });
 
 export const updatePasswordSchema = z

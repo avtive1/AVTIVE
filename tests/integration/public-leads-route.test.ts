@@ -20,6 +20,35 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: serverCreateClientMock,
 }));
 
+const validateEmailDeliverabilityMock = vi.fn(async (email: string) => {
+  const normalized = email.trim().toLowerCase();
+  const domain = normalized.split("@")[1] ?? "";
+  if (domain === "abcemail.com") {
+    return {
+      ok: false as const,
+      status: "null_mx" as const,
+      normalizedEmail: normalized,
+      domain,
+      message:
+        "This email domain does not accept incoming email. Please use an active email address.",
+      mailboxVerified: false as const,
+    };
+  }
+  return {
+    ok: true as const,
+    status: "deliverable" as const,
+    normalizedEmail: normalized,
+    domain,
+    mxCount: 1,
+    mailboxVerified: false as const,
+  };
+});
+
+vi.mock("@/lib/validation/email-domain", () => ({
+  validateEmailDeliverability: (email: string) =>
+    validateEmailDeliverabilityMock(email),
+}));
+
 import { POST as submitLeadPost } from "@/app/api/public/leads/route";
 import { POST as respondConnectionPost } from "@/app/api/public/connections/respond/route";
 import { extractTrustedClientIp } from "@/lib/security/client-ip";

@@ -17,12 +17,13 @@ import { SocialLoginButtons } from "./SocialLoginButtons";
 
 type LoginFormProps = {
   initialError?: string;
+  nextPath?: string;
 };
 
 /**
  * Login view matching Avtive.pdf Pages 3, 20, and 32.
  */
-export function LoginForm({ initialError = "" }: LoginFormProps) {
+export function LoginForm({ initialError = "", nextPath = "" }: LoginFormProps) {
   const router = useRouter();
 
   const [email, setEmail] = useState("");
@@ -69,7 +70,10 @@ export function LoginForm({ initialError = "" }: LoginFormProps) {
 
     setLoading(true);
     try {
-      const result = await loginWithPassword(clientCheck.data);
+      const result = await loginWithPassword({
+        ...clientCheck.data,
+        next: nextPath || undefined,
+      });
       if (!result.ok) {
         setFieldErrors(result.fieldErrors ?? {});
         setFormError(result.formError);
@@ -93,7 +97,11 @@ export function LoginForm({ initialError = "" }: LoginFormProps) {
             Don&apos;t have an account?
           </span>
           <Link
-            href="/register"
+            href={
+              nextPath
+                ? `/register?next=${encodeURIComponent(nextPath)}`
+                : "/register"
+            }
             className="inline-flex h-8 items-center rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 hover:text-gray-900 sm:text-sm"
           >
             Register
@@ -113,7 +121,7 @@ export function LoginForm({ initialError = "" }: LoginFormProps) {
           <p className="text-sm text-gray-500">Enter your details to login.</p>
         </div>
 
-        <SocialLoginButtons onError={setFormError} />
+        <SocialLoginButtons onError={setFormError} nextPath={nextPath || undefined} />
 
         {!supabaseConfigured ? (
           <Alert variant="warning" className="w-full text-xs">
@@ -127,7 +135,11 @@ export function LoginForm({ initialError = "" }: LoginFormProps) {
             <p className="font-medium">{formError}</p>
             {unverifiedEmail ? (
               <Link
-                href={`/verify-email?email=${encodeURIComponent(unverifiedEmail)}`}
+                href={
+                  nextPath
+                    ? `/verify-email?email=${encodeURIComponent(unverifiedEmail)}&next=${encodeURIComponent(nextPath)}`
+                    : `/verify-email?email=${encodeURIComponent(unverifiedEmail)}`
+                }
                 className="mt-1 inline-block font-semibold text-[var(--avtive-primary)] underline underline-offset-4"
               >
                 Enter verification code

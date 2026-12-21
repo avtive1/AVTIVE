@@ -108,14 +108,45 @@ export async function POST(request: NextRequest) {
 
   const scopedWorkspaceId =
     activeWs && !activeWs.isPersonal ? activeWs.id : null;
+  const activeRole = activeWs && !activeWs.isPersonal ? activeWs.role : "owner";
+  const activeDepartment =
+    activeWs && !activeWs.isPersonal
+      ? (activeWs.departmentName ?? "").trim().toLowerCase()
+      : "";
+  const isViewer = activeRole === "viewer";
+  const viewerShares = wsCtx?.viewerShares ?? [];
+
+  const isRowAllowedForRole = (
+    rowUserId: string | null | undefined,
+    rowDepartment: string | null | undefined,
+    moduleKey: "contacts" | "smart_notes" | "follow_ups",
+    rowId?: string | null
+  ): boolean => {
+    if (!scopedWorkspaceId) return true;
+    if (activeRole === "owner" || activeRole === "admin") return true;
+    if (activeRole === "member") return rowUserId === user.id;
+    if (activeRole === "manager") {
+      if (rowUserId === user.id) return true;
+      const rowDept = (rowDepartment ?? "").trim().toLowerCase();
+      return Boolean(activeDepartment && rowDept && rowDept === activeDepartment);
+    }
+    if (isViewer) {
+      return viewerShares.some(
+        (share) =>
+          share.moduleKey === moduleKey &&
+          !share.revokedAt &&
+          share.allowedActions.includes("view") &&
+          (share.recordId === null || (rowId ? share.recordId === rowId : false))
+      );
+    }
+    return false;
+  };
 
   const safeRecentReminders = async () => {
     try {
       const baseQuery = supabase
         .from("reminders")
-        .select("person_name, title, remind_at, reminder_type", {
-          count: "exact",
-        })
+        .select("id, user_id, assigned_to_user_id, person_name, title, remind_at, reminder_type")
         .eq("status", "scheduled");
 
       const scopedQuery = scopedWorkspaceId
@@ -124,12 +155,20 @@ export async function POST(request: NextRequest) {
             .or(`user_id.eq.${user.id},assigned_to_user_id.eq.${user.id}`)
             .is("workspace_id", null);
 
-      const { data, count } = await scopedQuery
+      const { data } = await scopedQuery
         .order("remind_at", { ascending: true })
-        .limit(5);
+        .limit(20);
+      const filtered = (data ?? []).filter((r) =>
+        isRowAllowedForRole(
+          r.assigned_to_user_id === user.id ? user.id : r.user_id,
+          null,
+          "follow_ups",
+          r.id
+        )
+      );
       return {
-        count: count ?? data?.length ?? 0,
-        items: (data ?? []).map((r) => ({
+        count: filtered.length,
+        items: filtered.slice(0, 5).map((r) => ({
           personName: r.person_name,
           title: r.title ?? "",
           remindAt: r.remind_at,
@@ -145,18 +184,21 @@ export async function POST(request: NextRequest) {
     try {
       const baseQuery = supabase
         .from("meeting_notes")
-        .select("title, meeting_date, structured_notes", { count: "exact" });
+        .select("id, user_id, department_name, title, meeting_date, structured_notes");
 
       const scopedQuery = scopedWorkspaceId
         ? baseQuery.eq("workspace_id", scopedWorkspaceId)
         : baseQuery.eq("user_id", user.id).is("workspace_id", null);
 
-      const { data, count } = await scopedQuery
+      const { data } = await scopedQuery
         .order("meeting_date", { ascending: false })
-        .limit(5);
+        .limit(25);
+      const filtered = (data ?? []).filter((n) =>
+        isRowAllowedForRole(n.user_id, n.department_name, "smart_notes", n.id)
+      );
       return {
-        count: count ?? data?.length ?? 0,
-        items: (data ?? []).map((n) => {
+        count: filtered.length,
+        items: filtered.slice(0, 5).map((n) => {
           const sn =
             n.structured_notes &&
             typeof n.structured_notes === "object" &&
@@ -185,12 +227,14 @@ export async function POST(request: NextRequest) {
     try {
       const contactsBase = supabase
         .from("contacts")
-        .select("id", { count: "exact", head: true })
-        .eq("is_disconnected", false);
+        .select("id, user_id, department_name")
+        .eq("is_disconnected", false)
+        .limit(200);
       const commitsBase = supabase
         .from("ai_action_items")
-        .select("id", { count: "exact", head: true })
-        .in("status", ["suggested", "confirmed"]);
+        .select("id, user_id")
+        .in("status", ["suggested", "confirmed"])
+        .limit(200);
 
       const [contactsRes, commitsRes] = await Promise.all([
         scopedWorkspaceId
@@ -200,9 +244,15 @@ export async function POST(request: NextRequest) {
           ? commitsBase.eq("workspace_id", scopedWorkspaceId)
           : commitsBase.eq("user_id", user.id).is("workspace_id", null),
       ]);
+      const allowedContacts = (contactsRes.data ?? []).filter((c) =>
+        isRowAllowedForRole(c.user_id, c.department_name, "contacts", c.id)
+      );
+      const allowedCommits = (commitsRes.data ?? []).filter((c) =>
+        isRowAllowedForRole(c.user_id, null, "follow_ups", c.id)
+      );
       return {
-        totalContacts: contactsRes.count ?? 0,
-        openCommitments: commitsRes.count ?? 0,
+        totalContacts: allowedContacts.length,
+        openCommitments: allowedCommits.length,
       };
     } catch {
       return { totalContacts: 0, openCommitments: 0 };

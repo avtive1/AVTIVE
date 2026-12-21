@@ -365,6 +365,8 @@ export async function saveFollowUpEmailAction(
 
 /**
  * Updates an authenticated owner's connection status (`pending` | `accepted` | `rejected`).
+ * Enforces workspace role & Manager department boundaries and synchronizes any linked
+ * `contacts` record (without deleting history) while cancelling pending follow-ups on rejection.
  */
 export async function updateConnectionStatusAction(input: {
   connectionId: string;
@@ -391,14 +393,75 @@ export async function updateConnectionStatusAction(input: {
     return { ok: false, message: "Your session has expired. Please sign in again." };
   }
 
-  const { error } = await supabase
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (
+    wsCtx.workspaceId &&
+    !hasModulePermission({
+      role: wsCtx.role,
+      module: "contacts",
+      action: "edit",
+      moduleOverrides: wsCtx.modulePermissions,
+      viewerShares: wsCtx.viewerShares,
+    })
+  ) {
+    return {
+      ok: false,
+      message: "You do not have permission to update connections in this workspace.",
+    };
+  }
+
+  const connLookup = supabase
+    .from("connections")
+    .select("id, user_id, workspace_id, department_name")
+    .eq("id", parsed.data.connectionId);
+
+  const { data: existingConn } = wsCtx.workspaceId
+    ? await connLookup.eq("workspace_id", wsCtx.workspaceId).maybeSingle()
+    : await connLookup.eq("user_id", user.id).is("workspace_id", null).maybeSingle();
+
+  if (!existingConn) {
+    return { ok: false, message: "Connection not found in your active workspace." };
+  }
+
+  if (wsCtx.workspaceId) {
+    if (wsCtx.role === "member" && existingConn.user_id !== user.id) {
+      return {
+        ok: false,
+        message: "Members can only update their own workspace connections.",
+      };
+    }
+
+    if (
+      wsCtx.role === "manager" &&
+      existingConn.user_id !== user.id &&
+      ((existingConn.department_name ?? "").trim().toLowerCase() !==
+        (wsCtx.departmentName ?? "").trim().toLowerCase() ||
+        !(wsCtx.departmentName ?? "").trim())
+    ) {
+      return {
+        ok: false,
+        message:
+          "Managers can only update connections within their assigned department.",
+      };
+    }
+  }
+
+  const now = new Date().toISOString();
+  const updateConn = supabase
     .from("connections")
     .update({
       status: parsed.data.status,
-      responded_at:
-        parsed.data.status === "pending" ? null : new Date().toISOString(),
+      responded_at: parsed.data.status === "pending" ? null : now,
+      ...(parsed.data.status === "rejected"
+        ? { follow_up_status: "cancelled" }
+        : {}),
+      updated_at: now,
     })
     .eq("id", parsed.data.connectionId);
+
+  const { error } = wsCtx.workspaceId
+    ? await updateConn.eq("workspace_id", wsCtx.workspaceId)
+    : await updateConn.eq("user_id", user.id).is("workspace_id", null);
 
   if (error) {
     return {
@@ -407,7 +470,49 @@ export async function updateConnectionStatusAction(input: {
     };
   }
 
+  // Keep any linked contact record synchronized without deleting either record
+  const contactSyncPatch =
+    parsed.data.status === "rejected"
+      ? {
+          is_disconnected: true,
+          disconnected_at: now,
+          updated_at: now,
+        }
+      : {
+          is_disconnected: false,
+          disconnected_at: null,
+          ...(parsed.data.status === "accepted"
+            ? { relationship_type: "confirmed_avtive_connection" }
+            : {}),
+          updated_at: now,
+        };
+
+  const contactSync = supabase
+    .from("contacts")
+    .update(contactSyncPatch)
+    .eq("connection_id", parsed.data.connectionId);
+
+  await (wsCtx.workspaceId
+    ? contactSync.eq("workspace_id", wsCtx.workspaceId)
+    : contactSync.eq("user_id", user.id).is("workspace_id", null));
+
+  if (parsed.data.status === "rejected") {
+    await Promise.all([
+      supabase
+        .from("scheduled_jobs")
+        .update({ status: "cancelled", updated_at: now })
+        .eq("connection_id", parsed.data.connectionId)
+        .eq("status", "pending"),
+      supabase
+        .from("reminders")
+        .update({ status: "cancelled", updated_at: now })
+        .eq("connection_id", parsed.data.connectionId)
+        .eq("status", "scheduled"),
+    ]);
+  }
+
   revalidatePath("/dashboard");
+  revalidatePath("/contacts");
   revalidatePath("/dashboard/reminders");
   return {
     ok: true,

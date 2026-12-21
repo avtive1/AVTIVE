@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BadgeCheck,
   Download,
@@ -16,6 +16,7 @@ import {
   Star,
   X,
 } from "lucide-react";
+import { useModalFocusTrap } from "@/lib/accessibility/use-modal-focus";
 import {
   normalizeHttpUrl,
   normalizePortfolioUrl,
@@ -96,6 +97,13 @@ export function CardLivePreview({
     message?: string;
   }>({ kind: "idle" });
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const enlargedDialogRef = useRef<HTMLDivElement | null>(null);
+  const reportDialogRef = useRef<HTMLDivElement | null>(null);
+  const closeEnlarged = useCallback(() => setEnlargedOpen(false), []);
+  const closeReport = useCallback(() => setReportOpen(false), []);
+
+  useModalFocusTrap(enlargedOpen, enlargedDialogRef, closeEnlarged);
+  useModalFocusTrap(reportOpen && mode === "public", reportDialogRef, closeReport);
 
   const visibility = normalizeCardVisibilityConfig(card.visibilityConfig);
   const visibleTitle = visibility.fields.title ? card.title : "";
@@ -779,7 +787,9 @@ export function CardLivePreview({
           onClick={() => setEnlargedOpen(false)}
         >
           <div
-            className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-2xl"
+            ref={enlargedDialogRef}
+            tabIndex={-1}
+            className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-2xl outline-none"
             onClick={(event) => event.stopPropagation()}
           >
             <div
@@ -907,7 +917,9 @@ export function CardLivePreview({
           onClick={() => setReportOpen(false)}
         >
           <div
-            className="w-full max-w-md space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-xl"
+            ref={reportDialogRef}
+            tabIndex={-1}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-xl outline-none"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -949,12 +961,17 @@ export function CardLivePreview({
                 </select>
               </div>
               <div>
-                <label
-                  htmlFor="report-details"
-                  className="text-xs font-medium text-gray-700"
-                >
-                  Details (optional)
-                </label>
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="report-details"
+                    className="text-xs font-medium text-gray-700"
+                  >
+                    Details (optional)
+                  </label>
+                  <span className="text-[11px] text-gray-400">
+                    {reportDetails.length}/500
+                  </span>
+                </div>
                 <textarea
                   id="report-details"
                   rows={3}

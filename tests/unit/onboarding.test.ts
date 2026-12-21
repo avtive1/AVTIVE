@@ -104,8 +104,36 @@ describe("Onboarding schemas and resume upload security validators", () => {
     ).toBe(false);
 
     expect(
-      verifyServerResumeBuffer(Buffer.from([0x50, 0x4b, 0x03, 0x04]), "DOCX").valid
+      verifyServerResumeBuffer(
+        Buffer.concat([
+          Buffer.from([0x50, 0x4b, 0x03, 0x04]),
+          Buffer.from("word/document.xml"),
+        ]),
+        "DOCX"
+      ).valid
     ).toBe(true);
+    // Reject bare ZIP, PPTX, and XLSX archives renamed to .docx
+    expect(
+      verifyServerResumeBuffer(Buffer.from([0x50, 0x4b, 0x03, 0x04]), "DOCX").valid
+    ).toBe(false);
+    expect(
+      verifyServerResumeBuffer(
+        Buffer.concat([
+          Buffer.from([0x50, 0x4b, 0x03, 0x04]),
+          Buffer.from("ppt/presentation.xml"),
+        ]),
+        "DOCX"
+      ).valid
+    ).toBe(false);
+    expect(
+      verifyServerResumeBuffer(
+        Buffer.concat([
+          Buffer.from([0x50, 0x4b, 0x03, 0x04]),
+          Buffer.from("xl/workbook.xml"),
+        ]),
+        "DOCX"
+      ).valid
+    ).toBe(false);
     expect(
       verifyServerResumeBuffer(Buffer.from("plain text fake docx"), "DOCX").valid
     ).toBe(false);
@@ -116,6 +144,9 @@ describe("Onboarding schemas and resume upload security validators", () => {
     expect(
       verifyServerResumeBuffer(Buffer.from([0x41, 0x00, 0x42]), "TXT").valid
     ).toBe(false);
+    expect(
+      verifyServerResumeBuffer(Buffer.from("MZ executable spoofed"), "TXT").valid
+    ).toBe(false);
   });
 
   it("formats readable KB/MB sizes", () => {
@@ -125,7 +156,7 @@ describe("Onboarding schemas and resume upload security validators", () => {
 
   it("normalizes and validates LinkedIn profile URLs", () => {
     expect(normalizeLinkedInUrl("linkedin.com/in/syed-raza")).toBe(
-      "https://linkedin.com/in/syed-raza"
+      "https://www.linkedin.com/in/syed-raza"
     );
 
     expect(
@@ -134,6 +165,12 @@ describe("Onboarding schemas and resume upload security validators", () => {
     expect(linkedinUrlSchema.safeParse("linkedin.com/in/syed").success).toBe(
       true
     );
+    expect(
+      linkedinUrlSchema.safeParse("https://www.linkedin.com/feed/").success
+    ).toBe(false);
+    expect(
+      linkedinUrlSchema.safeParse("https://www.linkedin.com/jobs").success
+    ).toBe(false);
     expect(
       linkedinUrlSchema.safeParse("https://example.com/in/syed").success
     ).toBe(false);

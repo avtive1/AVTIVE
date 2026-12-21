@@ -11,10 +11,15 @@ import {
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  sanitizeRedirectPath,
   updatePasswordSchema,
   verifyOtpSchema,
 } from "./auth.schemas";
 import type { AuthActionResult, OAuthProvider } from "./auth.types";
+import {
+  clearOtpResendCooldown,
+  startOtpResendCooldown,
+} from "./otp-cooldown";
 
 const UNCONFIGURED_AUTH_MESSAGE =
   "Authentication service is not configured yet. Configure Supabase environment variables to continue.";
@@ -101,6 +106,7 @@ export async function registerWithEmail(input: {
   email: string;
   password: string;
   accountType: "self" | "team";
+  next?: string;
 }): Promise<AuthActionResult> {
   const parsed = registerSchema.safeParse(input);
   if (!parsed.success) {
@@ -115,16 +121,52 @@ export async function registerWithEmail(input: {
     return { ok: false, formError: UNCONFIGURED_AUTH_MESSAGE };
   }
 
+  const normalizedEmail = parsed.data.email.trim().toLowerCase();
+  const safeNext = input.next ? sanitizeRedirectPath(input.next, "") : "";
+
+  // Server-side domain & DNS/MX deliverability check (rejects non-existent domains
+  // and RFC 7505 Null MX domains such as abcemail.com before triggering signup mail).
+  if (typeof fetch === "function") {
+    try {
+      const validateRes = await fetch("/api/auth/validate-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: normalizedEmail }),
+      });
+      if (validateRes.status === 400) {
+        const validateJson = (await validateRes.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        const msg =
+          validateJson.error ||
+          "Please enter a valid email address with an active mail domain.";
+        return {
+          ok: false,
+          fieldErrors: { email: msg },
+          formError: msg,
+        };
+      }
+      if (validateRes.status === 429) {
+        return {
+          ok: false,
+          formError: "Too many attempts right now. Please wait a moment and try again.",
+        };
+      }
+    } catch {
+      // Fail open on transient validation endpoint / network errors so valid users are not blocked.
+    }
+  }
+
   try {
     setBrowserSessionMode(true);
     const supabase = createClient();
-    const normalizedEmail = parsed.data.email.trim().toLowerCase();
+    const callbackNext = safeNext || "/onboarding/photo";
 
     const { data, error } = await supabase.auth.signUp({
       email: normalizedEmail,
       password: parsed.data.password,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=/onboarding/photo`,
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(callbackNext)}`,
         data: {
           full_name: parsed.data.fullName,
           account_type: parsed.data.accountType,
@@ -178,13 +220,19 @@ export async function registerWithEmail(input: {
     if (data.session) {
       return {
         ok: true,
-        redirectTo: "/onboarding/photo",
+        redirectTo: callbackNext,
       };
+    }
+
+    startOtpResendCooldown(normalizedEmail);
+    const verifyParams = new URLSearchParams({ email: normalizedEmail });
+    if (safeNext) {
+      verifyParams.set("next", safeNext);
     }
 
     return {
       ok: true,
-      redirectTo: `/verify-email?email=${encodeURIComponent(normalizedEmail)}`,
+      redirectTo: `/verify-email?${verifyParams.toString()}`,
     };
   } catch {
     return {
@@ -198,6 +246,7 @@ export async function loginWithPassword(input: {
   email: string;
   password: string;
   keepLoggedIn: boolean;
+  next?: string;
 }): Promise<AuthActionResult> {
   const parsed = loginSchema.safeParse(input);
   if (!parsed.success) {
@@ -263,6 +312,14 @@ export async function loginWithPassword(input: {
       };
     }
 
+    const safeNext = input.next ? sanitizeRedirectPath(input.next, "") : "";
+    if (safeNext && safeNext !== "/" && safeNext !== "/dashboard") {
+      return {
+        ok: true,
+        redirectTo: safeNext,
+      };
+    }
+
     const onboardingCompleted = Boolean(
       data.user.user_metadata?.onboarding_completed
     );
@@ -290,6 +347,8 @@ export async function loginWithPassword(input: {
 export async function verifyEmailOtp(input: {
   email: string;
   token: string;
+  flow?: "signup" | "email";
+  next?: string;
 }): Promise<AuthActionResult> {
   const parsed = verifyOtpSchema.safeParse(input);
   if (!parsed.success) {
@@ -307,71 +366,72 @@ export async function verifyEmailOtp(input: {
   try {
     const supabase = createClient();
     const email = parsed.data.email.toLowerCase();
+    const otpType = input.flow === "email" ? "email" : "signup";
 
-    const { error: signupError } = await supabase.auth.verifyOtp({
+    const { error: verifyError } = await supabase.auth.verifyOtp({
       email,
       token: parsed.data.token,
-      type: "signup",
+      type: otpType,
     });
 
-    if (signupError) {
-      const signupErrInfo = signupError as {
+    if (verifyError) {
+      const errInfo = verifyError as {
         message?: string;
         status?: number;
         code?: string;
       };
-      const signupCode = (signupErrInfo.code ?? "").toLowerCase();
-      const signupMsg = (signupErrInfo.message ?? "").toLowerCase();
+      const errCode = (errInfo.code ?? "").toLowerCase();
+      const errMsg = (errInfo.message ?? "").toLowerCase();
 
-      // Do not burn a second rate-limited verifyOtp attempt when rate-limited or expired.
       if (
-        signupErrInfo.status === 429 ||
-        signupCode.includes("rate_limit") ||
-        signupMsg.includes("rate limit") ||
-        signupMsg.includes("too many")
+        errInfo.status === 429 ||
+        errCode.includes("rate_limit") ||
+        errMsg.includes("rate limit") ||
+        errMsg.includes("too many")
       ) {
         const msg = formatSafeAuthError(
-          signupErrInfo,
+          errInfo,
           "Too many verification attempts. Please wait a moment and try again."
         );
         return { ok: false, fieldErrors: { token: msg }, formError: msg };
       }
+
       if (
-        signupCode === "otp_expired" ||
-        signupMsg.includes("expired")
+        errCode === "otp_expired" ||
+        errMsg.includes("expired")
       ) {
         const msg =
           "This verification code has expired. Please request a new 6-digit code.";
         return { ok: false, fieldErrors: { token: msg }, formError: msg };
       }
 
-      const { error: emailOtpError } = await supabase.auth.verifyOtp({
-        email,
-        token: parsed.data.token,
-        type: "email",
-      });
-
-      if (emailOtpError) {
-        const emailErrInfo = emailOtpError as {
-          message?: string;
-          status?: number;
-          code?: string;
-        };
-        const msg = formatSafeAuthError(
-          emailErrInfo,
-          "Invalid or expired verification code."
-        );
-        return {
-          ok: false,
-          fieldErrors: { token: msg },
-          formError: msg,
-        };
+      if (
+        errMsg.includes("already") ||
+        errMsg.includes("used") ||
+        errMsg.includes("confirmed")
+      ) {
+        const msg =
+          "This verification code has already been used or your email is already verified. Try logging in or request a new code.";
+        return { ok: false, fieldErrors: { token: msg }, formError: msg };
       }
+
+      const msg = formatSafeAuthError(
+        errInfo,
+        "Invalid, expired, or already-used verification code. Check the latest 6-digit code or request a new one."
+      );
+      return {
+        ok: false,
+        fieldErrors: { token: msg },
+        formError: msg,
+      };
     }
+
+    clearOtpResendCooldown(email);
+    const safeNext = input.next ? sanitizeRedirectPath(input.next, "") : "";
 
     return {
       ok: true,
-      redirectTo: "/onboarding/photo",
+      redirectTo: safeNext || "/onboarding/photo",
       message: "Email verified successfully.",
     };
   } catch {
@@ -382,7 +442,10 @@ export async function verifyEmailOtp(input: {
   }
 }
 
-export async function resendVerificationOtp(email: string): Promise<AuthActionResult> {
+export async function resendVerificationOtp(
+  email: string,
+  options?: { next?: string }
+): Promise<AuthActionResult> {
   const trimmed = email.trim().toLowerCase();
   if (!trimmed) {
     return {
@@ -395,13 +458,16 @@ export async function resendVerificationOtp(email: string): Promise<AuthActionRe
     return { ok: false, formError: UNCONFIGURED_AUTH_MESSAGE };
   }
 
+  const safeNext = options?.next ? sanitizeRedirectPath(options.next, "") : "";
+
   try {
     const supabase = createClient();
+    const callbackNext = safeNext || "/onboarding/photo";
     const { error } = await supabase.auth.resend({
       type: "signup",
       email: trimmed,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=/onboarding/photo`,
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(callbackNext)}`,
       },
     });
 
@@ -415,9 +481,15 @@ export async function resendVerificationOtp(email: string): Promise<AuthActionRe
       };
     }
 
+    startOtpResendCooldown(trimmed);
+    const verifyParams = new URLSearchParams({ email: trimmed });
+    if (safeNext) {
+      verifyParams.set("next", safeNext);
+    }
+
     return {
       ok: true,
-      redirectTo: `/verify-email?email=${encodeURIComponent(trimmed)}`,
+      redirectTo: `/verify-email?${verifyParams.toString()}`,
       message:
         "Verification code requested. If this email can receive messages, check your inbox and spam folder.",
     };
@@ -526,7 +598,8 @@ export async function updateUserPassword(input: {
 }
 
 export async function signInWithOAuthProvider(
-  provider: OAuthProvider
+  provider: OAuthProvider,
+  options?: { next?: string }
 ): Promise<AuthActionResult> {
   const configured = getConfiguredOAuthProviders();
   const isEnabled =
@@ -569,10 +642,13 @@ export async function signInWithOAuthProvider(
 
     setBrowserSessionMode(true);
     const supabase = createClient();
+    const safeNext = options?.next
+      ? sanitizeRedirectPath(options.next, "/onboarding/photo")
+      : "/onboarding/photo";
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=/onboarding/photo`,
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`,
       },
     });
 

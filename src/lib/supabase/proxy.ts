@@ -13,7 +13,13 @@ import {
  * while preserving session-only cookie persistence and CDN no-store headers.
  */
 export async function updateSession(request: NextRequest) {
-  let supabaseResponse = NextResponse.next({ request });
+  const requestHeaders = new Headers(request.headers);
+  const currentPathWithQuery = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+  requestHeaders.set("x-avtive-pathname", currentPathWithQuery);
+
+  let supabaseResponse = NextResponse.next({
+    request: { headers: requestHeaders },
+  });
 
   if (!isPublicSupabaseConfigured()) {
     return supabaseResponse;
@@ -34,7 +40,9 @@ export async function updateSession(request: NextRequest) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value)
           );
-          supabaseResponse = NextResponse.next({ request });
+          supabaseResponse = NextResponse.next({
+            request: { headers: requestHeaders },
+          });
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(
               name,

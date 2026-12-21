@@ -62,6 +62,68 @@ test.describe("Public & Authentication Smoke Flows", () => {
     ).toBeVisible();
   });
 
+  test("registration rejects non-deliverable Null MX domain (abcemail.com) inline before signup", async ({
+    page,
+  }) => {
+    await page.goto("/register");
+    await page.getByLabel(/Full Name/i).fill("QA Tester");
+    await page.getByLabel(/Email Address/i).fill("qa.tester@abcemail.com");
+    await page.getByLabel(/^Password/i).fill("ValidPass123");
+    await page.getByRole("button", { name: /^Register$/i }).click();
+
+    await expect(
+      page.getByText(/cannot receive email|domain/i).first()
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page).toHaveURL(/\/register/);
+  });
+
+  test("account type radiogroup supports keyboard arrow navigation", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const teamRadio = page.getByRole("radio", { name: /My Team/i });
+    const selfRadio = page.getByRole("radio", { name: /My Self/i });
+
+    // Default active radio is "My Self" (tabIndex=0)
+    await selfRadio.focus();
+    await expect(selfRadio).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("ArrowLeft");
+    await expect(teamRadio).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("ArrowRight");
+    await expect(selfRadio).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("workspace invitation redirect preserves ?next= across login and register navigation", async ({
+    page,
+  }) => {
+    await page.goto("/workspaces/invite/sample-invite-token-12345678");
+    await expect(page).toHaveURL(
+      /\/login\?next=%2Fworkspaces%2Finvite%2Fsample-invite-token-12345678/
+    );
+    await page.getByRole("link", { name: /Register/i }).click();
+    await expect(page).toHaveURL(
+      /\/register\?next=%2Fworkspaces%2Finvite%2Fsample-invite-token-12345678/
+    );
+  });
+
+  test("verify-email persists resend cooldown across full page reload", async ({
+    page,
+  }) => {
+    await page.goto("/verify-email?email=cooldown-qa%40avtive.app");
+    const futureExpiry = Date.now() + 45_000;
+    await page.evaluate(
+      ([key, val]) => {
+        window.localStorage.setItem(key, String(val));
+      },
+      ["avtive_otp_resend_until:cooldown-qa@avtive.app", futureExpiry] as const
+    );
+
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: /Resend code \(\d+s\)/i })
+    ).toBeDisabled();
+  });
+
   test("verify-email uses honest copy, survives browser refresh, and recovers missing email", async ({
     page,
   }) => {

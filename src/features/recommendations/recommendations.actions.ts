@@ -9,6 +9,7 @@ import { isPublicSupabaseConfigured } from "@/lib/env";
 import { sendTransactionalEmail } from "@/lib/providers/email";
 import { resolveRequestSiteUrl } from "@/lib/site-url";
 import { createClient } from "@/lib/supabase/server";
+import { validateEmailDeliverability } from "@/lib/validation/email-domain";
 import {
   createRecommendationRequestSchema,
   type CreateRecommendationRequestInput,
@@ -42,6 +43,13 @@ export async function createRecommendationRequestAction(
       message:
         parsed.error.issues[0]?.message ?? "Please review the request fields.",
     };
+  }
+
+  const emailCheck = await validateEmailDeliverability(
+    parsed.data.recommenderEmail
+  );
+  if (!emailCheck.ok) {
+    return { ok: false, message: emailCheck.message };
   }
 
   const supabase = await createClient();

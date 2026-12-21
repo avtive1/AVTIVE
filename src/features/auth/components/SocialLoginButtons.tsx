@@ -9,13 +9,17 @@ import type { OAuthProvider } from "../auth.types";
 
 type SocialLoginButtonsProps = {
   onError?: (message: string) => void;
+  nextPath?: string;
 };
 
 /**
  * Renders social sign-in buttons ONLY for OAuth providers explicitly
  * configured in the environment.
  */
-export function SocialLoginButtons({ onError }: SocialLoginButtonsProps) {
+export function SocialLoginButtons({
+  onError,
+  nextPath,
+}: SocialLoginButtonsProps) {
   const [loadingProvider, setLoadingProvider] = useState<OAuthProvider | null>(
     null
   );
@@ -30,7 +34,7 @@ export function SocialLoginButtons({ onError }: SocialLoginButtonsProps) {
 
   const handleOAuth = async (provider: OAuthProvider) => {
     setLoadingProvider(provider);
-    const result = await signInWithOAuthProvider(provider);
+    const result = await signInWithOAuthProvider(provider, { next: nextPath });
     if (!result.ok) {
       onError?.(result.formError);
       setLoadingProvider(null);
