@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import {
   buildAuthFlowHref,
+  extractAttributionParams,
   getServerPendingAccountType,
   parseAccountTypeParam,
   readPendingAccountType,
@@ -64,14 +65,18 @@ export function RegisterForm() {
     }
   }, [isWorkspaceInviteFlow, queryAccountType]);
 
+  const attribution = extractAttributionParams(searchParams);
+
   const loginHref = buildAuthFlowHref("/login", {
     next: nextPath || null,
     email: invitedEmailParam || null,
+    attribution,
   });
   const signupHref = buildAuthFlowHref("/signup", {
     accountType,
     next: nextPath || null,
     email: invitedEmailParam || null,
+    attribution,
   });
 
   const [fullName, setFullName] = useState("");

@@ -9,6 +9,7 @@ export type EmailSendRequest = {
   cc?: string[];
   subject: string;
   text: string;
+  html?: string;
   replyTo?: string;
   attachments?: EmailAttachmentPayload[];
 };
@@ -108,6 +109,7 @@ export async function sendTransactionalEmail(
         ...(attachments.length > 0 ? { attachments } : {}),
         subject: request.subject,
         text: request.text,
+        ...(request.html ? { html: request.html } : {}),
       }),
     });
 
