@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore, useTransition } from "react";
+import Link from "next/link";
 import { ChevronDown, Clock, Info, Plus, X } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
@@ -354,49 +355,39 @@ export function FollowUpMessageSection({
           <Switch
             checked={enabled}
             onCheckedChange={setEnabled}
-            aria-label="Enable Follow Up Social Media"
+            aria-label="Enable Follow Up Message Templates"
             className="mt-0.5"
           />
           <div>
             <h1 className="text-sm font-semibold text-gray-900">
-              Follow Up Social Media
+              Follow Up Message Templates
             </h1>
             <p className="mt-0.5 text-xs leading-relaxed text-gray-500">
-              When enabled, a follow-up message is scheduled automatically after
-              a new lead connects. Edit the message and timing below.
+              Prepare reusable post-meeting follow-up message drafts. For
+              automated sending in Avtive V1, configure{" "}
+              <Link
+                href="/leads/follow-up-email"
+                className="font-medium text-[#335CFF] underline underline-offset-2"
+              >
+                Follow Up Email
+              </Link>
+              .
             </p>
           </div>
         </div>
 
-        {/* Honest Provider Status Banner */}
-        {platform !== "whatsapp" ? (
-          <div className="flex items-start gap-2.5 rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-2.5 text-xs text-blue-900">
-            <Info className="mt-0.5 size-4 shrink-0 text-[#335CFF]" />
-            <p>
-              <strong>
-                {platform === "sms" ? "SMS" : "LinkedIn"} provider awaiting
-                integration:
-              </strong>{" "}
-              Your configuration saves and follow-up jobs schedule persistently
-              in Supabase, while automated{" "}
-              {platform === "sms" ? "SMS" : "LinkedIn"} dispatch requires a
-              connected provider adapter. Avtive never simulates message
-              delivery.
-            </p>
-          </div>
-        ) : !providers.messagingConfigured ? (
-          <div className="flex items-start gap-2.5 rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-2.5 text-xs text-blue-900">
-            <Info className="mt-0.5 size-4 shrink-0 text-[#335CFF]" />
-            <p>
-              <strong>Messaging provider awaiting credentials:</strong> Your
-              configuration saves and follow-up jobs schedule persistently in
-              Supabase, but live automated delivery requires server credentials (
-              <code>WHATSAPP_ACCESS_TOKEN</code>,{" "}
-              <code>WHATSAPP_PHONE_NUMBER_ID</code>, and <code>CRON_SECRET</code>
-              ). Avtive never simulates message delivery.
-            </p>
-          </div>
-        ) : null}
+        {/* Honest V1 Channel Scope Banner */}
+        <div className="flex items-start gap-2.5 rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-2.5 text-xs text-blue-900">
+          <Info className="mt-0.5 size-4 shrink-0 text-[#335CFF]" />
+          <p>
+            <strong>Email is the automated follow-up channel in Avtive V1.</strong>{" "}
+            WhatsApp, SMS, and LinkedIn templates are saved for reference and
+            manual follow-up only and are not sent automatically in V1
+            {providers.emailConfigured
+              ? " — automated Email Follow-Up is ready under Follow Up Email."
+              : " — configure your email provider under Follow Up Email for automated sending."}
+          </p>
+        </div>
 
         {/* Platform */}
         <div className="space-y-1.5">

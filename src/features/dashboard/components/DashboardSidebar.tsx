@@ -402,7 +402,7 @@ export function DashboardSidebar({
 
   return (
     <>
-      <aside className="hidden w-[248px] shrink-0 border-r border-gray-200 bg-white lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto">
+      <aside className="hidden w-[228px] shrink-0 border-r border-gray-200 bg-white lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto xl:w-[248px]">
         {sidebarContent}
       </aside>
 

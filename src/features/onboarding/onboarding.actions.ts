@@ -406,10 +406,13 @@ export async function saveReviewedOnboardingDetails(
         return {
           ok: false,
           formError:
-            "Database tables have not been applied to this Supabase project yet (missing table / PGRST205). Apply supabase/migrations/202612090001_core_application_tables.sql first; your reviewed details remain intact here.",
+            "We couldn't save your profile right now because the profile service is not ready. Your details remain intact here — please try again shortly or contact support.",
         };
       }
-      return { ok: false, formError: msg };
+      return {
+        ok: false,
+        formError: "We couldn't save your profile details. Please review your entries and try again.",
+      };
     }
 
     const { error: authError } = await supabase.auth.updateUser({

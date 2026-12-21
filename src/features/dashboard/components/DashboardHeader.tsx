@@ -260,7 +260,7 @@ export function DashboardHeader({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           {/* Notification Bell matching PDF Page 10 */}
           <div className="relative" ref={notifRef}>
             <button

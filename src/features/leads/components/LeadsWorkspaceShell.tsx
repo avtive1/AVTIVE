@@ -16,12 +16,6 @@ const LEADS_MENU_ITEMS: {
   Icon: typeof MessageSquarePlus;
 }[] = [
     {
-      id: "follow-up",
-      label: "Follow Up Message",
-      href: "/leads/follow-up",
-      Icon: MessageSquarePlus,
-    },
-    {
       id: "capture",
       label: "Lead Capture",
       href: "/leads/capture",
@@ -32,6 +26,12 @@ const LEADS_MENU_ITEMS: {
       label: "Follow Up Email",
       href: "/leads/follow-up-email",
       Icon: MailPlus,
+    },
+    {
+      id: "follow-up",
+      label: "Message Templates",
+      href: "/leads/follow-up",
+      Icon: MessageSquarePlus,
     },
   ];
 
@@ -108,7 +108,7 @@ export function LeadsWorkspaceShell({
               Sharing
             </Link>
             <Link
-              href="/leads/follow-up"
+              href="/leads/follow-up-email"
               className="whitespace-nowrap border-b-2 border-[#335CFF] py-3.5 text-sm font-medium text-gray-900"
             >
               Leads Follow up

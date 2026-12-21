@@ -5,10 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Briefcase,
-  Check,
   FileText,
   GraduationCap,
-  Pencil,
   Plus,
   RefreshCw,
   Trash2,
@@ -18,6 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PhoneInput } from "@/components/ui/phone-input";
+import { SkillsPicker } from "@/components/ui/skills-picker";
+import { sanitizeRedirectPath } from "@/features/auth/auth.schemas";
 import { saveReviewedOnboardingDetails } from "../onboarding.actions";
 import { reviewedOnboardingSchema } from "../onboarding.schemas";
 import type {
@@ -42,6 +42,7 @@ type AddDetailsFormProps = {
   initialTitle?: string;
   initialOrganization?: string;
   linkedinUrl?: string;
+  nextPath?: string;
 };
 
 type SkillsEditorProps = {
@@ -55,69 +56,6 @@ function OnboardingSkillsEditor({
   setSkills,
   fromResume,
 }: SkillsEditorProps) {
-  const [newSkill, setNewSkill] = useState("");
-  const [skillError, setSkillError] = useState("");
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingValue, setEditingValue] = useState("");
-
-  const handleAddSkill = () => {
-    setSkillError("");
-    const cleaned = newSkill.trim().replace(/\s+/g, " ");
-    if (!cleaned) return;
-    if (cleaned.length > 50) {
-      setSkillError("Skill name must be 50 characters or fewer.");
-      return;
-    }
-    if (skills.length >= 20) {
-      setSkillError("You can add up to 20 skills.");
-      return;
-    }
-    if (
-      skills.some((item) => item.name.trim().toLowerCase() === cleaned.toLowerCase())
-    ) {
-      setSkillError(`"${cleaned}" is already in your skills list.`);
-      return;
-    }
-
-    setSkills((prev) => [
-      ...prev,
-      {
-        id: `manual-skill-${Date.now()}-${prev.length}`,
-        name: cleaned,
-        featured: prev.length < 5,
-      },
-    ]);
-    setNewSkill("");
-  };
-
-  const handleSaveEdit = (id: string) => {
-    setSkillError("");
-    const cleaned = editingValue.trim().replace(/\s+/g, " ");
-    if (!cleaned) {
-      setSkillError("Skill name cannot be empty.");
-      return;
-    }
-    if (cleaned.length > 50) {
-      setSkillError("Skill name must be 50 characters or fewer.");
-      return;
-    }
-    if (
-      skills.some(
-        (item) =>
-          item.id !== id &&
-          item.name.trim().toLowerCase() === cleaned.toLowerCase()
-      )
-    ) {
-      setSkillError(`"${cleaned}" is already in your skills list.`);
-      return;
-    }
-    setSkills((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, name: cleaned } : item))
-    );
-    setEditingId(null);
-    setEditingValue("");
-  };
-
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
@@ -128,133 +66,21 @@ function OnboardingSkillsEditor({
           Skills ({skills.length}/20)
         </Label>
         <span className="text-[11px] text-gray-400">
-          Add, edit, or remove skills before saving
+          {fromResume
+            ? "Review, edit, or choose from suggestions"
+            : "Search suggestions or add custom skills"}
         </span>
       </div>
 
-      <div className="flex gap-2">
-        <Input
-          id="onboarding-add-skill"
-          value={newSkill}
-          maxLength={50}
-          onChange={(e) => {
-            setNewSkill(e.target.value);
-            if (skillError) setSkillError("");
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              handleAddSkill();
-            }
-          }}
-          placeholder="Add a skill (e.g., Product Strategy, TypeScript)"
-          className="h-9 flex-1 rounded-lg border-gray-200 bg-white text-xs"
-        />
-        <Button
-          type="button"
-          variant="outline"
-          onClick={handleAddSkill}
-          disabled={!newSkill.trim() || skills.length >= 20}
-          className="h-9 shrink-0 gap-1 rounded-lg border-gray-200 px-3 text-xs font-medium text-gray-700 hover:bg-gray-50"
-        >
-          <Plus className="size-3.5" />
-          <span>Add Skill</span>
-        </Button>
-      </div>
-
-      {skillError ? (
-        <p role="alert" className="text-xs font-medium text-red-600">
-          {skillError}
-        </p>
-      ) : null}
-
-      {skills.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-gray-200 bg-gray-50/70 px-3 py-2 text-xs text-gray-500">
-          {fromResume
-            ? "No skills were extracted from your resume. Add any key skills manually above."
-            : "No skills added yet. Add your key skills so contacts know your strengths."}
-        </p>
-      ) : (
-        <div className="flex flex-wrap gap-1.5">
-          {skills.map((skill) =>
-            editingId === skill.id ? (
-              <div
-                key={skill.id}
-                className="inline-flex items-center gap-1 rounded-full border border-[#335CFF] bg-blue-50/40 px-2 py-0.5"
-              >
-                <input
-                  type="text"
-                  aria-label={`Edit skill ${skill.name}`}
-                  maxLength={50}
-                  value={editingValue}
-                  onChange={(e) => setEditingValue(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleSaveEdit(skill.id);
-                    } else if (e.key === "Escape") {
-                      setEditingId(null);
-                      setEditingValue("");
-                    }
-                  }}
-                  className="w-28 bg-transparent text-xs text-gray-900 outline-none"
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  aria-label={`Save skill ${skill.name}`}
-                  onClick={() => handleSaveEdit(skill.id)}
-                  className="text-emerald-600 hover:text-emerald-700"
-                >
-                  <Check className="size-3" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Cancel editing skill"
-                  onClick={() => {
-                    setEditingId(null);
-                    setEditingValue("");
-                  }}
-                  className="text-gray-400 hover:text-gray-700"
-                >
-                  <X className="size-3" />
-                </button>
-              </div>
-            ) : (
-              <span
-                key={skill.id}
-                className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs text-gray-700"
-              >
-                <span>{skill.name}</span>
-                <button
-                  type="button"
-                  aria-label={`Edit skill ${skill.name}`}
-                  onClick={() => {
-                    setEditingId(skill.id);
-                    setEditingValue(skill.name);
-                    setSkillError("");
-                  }}
-                  className="text-gray-400 hover:text-[#335CFF]"
-                >
-                  <Pencil className="size-3" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Remove skill ${skill.name}`}
-                  onClick={() =>
-                    setSkills((prev) =>
-                      prev.filter((item) => item.id !== skill.id)
-                    )
-                  }
-                  className="text-gray-400 hover:text-red-600"
-                >
-                  <X className="size-3" />
-                </button>
-              </span>
-            )
-          )}
-        </div>
-      )}
+      <SkillsPicker
+        inputId="onboarding-add-skill"
+        skills={skills}
+        onChange={(next) => setSkills(next)}
+        maxSkills={20}
+        maxFeatured={5}
+        allowInlineEdit
+        compact
+      />
     </div>
   );
 }
@@ -707,6 +533,7 @@ export function AddDetailsForm({
   initialTitle = "",
   initialOrganization = "",
   linkedinUrl = "",
+  nextPath = "",
 }: AddDetailsFormProps) {
   const router = useRouter();
   const draft = useSyncExternalStore(
@@ -843,7 +670,33 @@ export function AddDetailsForm({
       }
 
       clearPendingResumeDraft();
-      router.push(result.redirectTo);
+      let resolvedDestination = result.redirectTo;
+      const safePropNext = nextPath ? sanitizeRedirectPath(nextPath, "") : "";
+      if (safePropNext) {
+        resolvedDestination = safePropNext;
+      } else {
+        try {
+          const storedNext = window.sessionStorage.getItem(
+            "avtive_pending_invite_next"
+          );
+          const safeStored = storedNext
+            ? sanitizeRedirectPath(storedNext, "")
+            : "";
+          if (safeStored) {
+            resolvedDestination = safeStored;
+          }
+        } catch {
+          // Ignore storage read errors
+        }
+      }
+      if (resolvedDestination.startsWith("/workspaces/invite/")) {
+        try {
+          window.sessionStorage.removeItem("avtive_pending_invite_next");
+        } catch {
+          // Ignore storage cleanup errors
+        }
+      }
+      router.push(resolvedDestination);
       router.refresh();
     } finally {
       setLoading(false);

@@ -6,6 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SkillsPicker } from "@/components/ui/skills-picker";
 import { Textarea } from "@/components/ui/textarea";
 import type {
   ExtractedPortfolioLink,
@@ -39,7 +40,6 @@ export function ExpertiseSkillsFormSection({
   onSaved,
 }: ExpertiseSkillsFormSectionProps) {
   const [serviceDraft, setServiceDraft] = useState("");
-  const [skillDraft, setSkillDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
@@ -53,29 +53,6 @@ export function ExpertiseSkillsFormSection({
     }
     onChange({ ...values, services: [...values.services, clean] });
     setServiceDraft("");
-  };
-
-  const addSkill = () => {
-    const clean = skillDraft.trim();
-    if (!clean || values.skills.length >= 20) return;
-    if (
-      values.skills.some((s) => s.name.toLowerCase() === clean.toLowerCase())
-    ) {
-      setSkillDraft("");
-      return;
-    }
-    onChange({
-      ...values,
-      skills: [
-        ...values.skills,
-        {
-          id: `skill-${Date.now()}`,
-          name: clean,
-          featured: values.skills.length < 5,
-        },
-      ],
-    });
-    setSkillDraft("");
   };
 
   const handleChipKeyDown = (
@@ -328,7 +305,7 @@ export function ExpertiseSkillsFormSection({
         />
       </div>
 
-      {/* Skills Chips */}
+      {/* Skills Catalogue & Custom Chips */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <Label
@@ -337,55 +314,14 @@ export function ExpertiseSkillsFormSection({
           >
             Skills ({values.skills.length}/20)
           </Label>
-          <span className="text-[11px] text-gray-400">
-            {skillDraft.length}/50
-          </span>
         </div>
-        <div className="flex gap-2">
-          <Input
-            id="add-skill-input"
-            maxLength={50}
-            value={skillDraft}
-            onChange={(e) => setSkillDraft(e.target.value)}
-            onKeyDown={(e) => handleChipKeyDown(e, addSkill)}
-            placeholder="Add Skills (press Enter)"
-            className="h-11 min-w-0 flex-1 rounded-xl border-gray-200 bg-white text-sm"
-          />
-          <Button
-            type="button"
-            variant="outline"
-            onClick={addSkill}
-            className="h-11 shrink-0 rounded-xl border-gray-200 px-3.5 text-xs font-medium"
-          >
-            Add
-          </Button>
-        </div>
-
-        {values.skills.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {values.skills.map((skill) => (
-              <span
-                key={skill.id}
-                className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium break-words text-gray-700"
-              >
-                <span className="break-all sm:break-words">{skill.name}</span>
-                <button
-                  type="button"
-                  aria-label={`Remove skill ${skill.name}`}
-                  onClick={() =>
-                    onChange({
-                      ...values,
-                      skills: values.skills.filter((s) => s.id !== skill.id),
-                    })
-                  }
-                  className="text-gray-400 hover:text-red-600"
-                >
-                  <X className="size-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-        ) : null}
+        <SkillsPicker
+          inputId="add-skill-input"
+          skills={values.skills}
+          onChange={(nextSkills) => onChange({ ...values, skills: nextSkills })}
+          maxSkills={20}
+          maxFeatured={5}
+        />
       </div>
 
       {formError ? (
