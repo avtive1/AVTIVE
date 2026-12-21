@@ -7,6 +7,7 @@ export type ProfileCompletionInput = {
   linksCount: number;
   contactConfigured?: boolean;
   skillsCount?: number;
+  cardConfigured?: boolean;
 };
 
 export type ProfileCompletionTier = "low" | "medium" | "complete";
@@ -26,8 +27,9 @@ export type IncompleteProfileTarget = {
 };
 
 /**
- * Calculates genuine percentage of populated profile fields without inventing completion.
- * Guarantees 100% is NEVER returned when required fields (fullName, title) or any tracked field is missing.
+ * Calculates genuine percentage of persisted profile fields without inventing completion.
+ * Guarantees 100% is NEVER returned when required fields (fullName, title, contact, etc.)
+ * or any tracked field in the approved completion checklist is missing.
  */
 export function calculateProfileCompletion(
   input: ProfileCompletionInput
@@ -48,6 +50,9 @@ export function calculateProfileCompletion(
   }
   if (typeof input.skillsCount === "number") {
     checks.push(input.skillsCount > 0);
+  }
+  if (typeof input.cardConfigured === "boolean") {
+    checks.push(input.cardConfigured);
   }
   const completed = checks.filter(Boolean).length;
   if (completed === 0) return 0;

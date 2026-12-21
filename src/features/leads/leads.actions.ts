@@ -550,7 +550,7 @@ export async function schedulePendingReminderAction(input: {
 
   const { data: connection, error: connErr } = await supabase
     .from("connections")
-    .select("id, contact_name, status")
+    .select("id, contact_name, status, workspace_id")
     .eq("id", parsed.data.connectionId)
     .maybeSingle();
 
@@ -636,6 +636,7 @@ export async function schedulePendingReminderAction(input: {
     .from("reminders")
     .insert({
       user_id: user.id,
+      ...(connection.workspace_id ? { workspace_id: connection.workspace_id } : {}),
       reminder_type: "pending_connection",
       connection_id: connection.id,
       person_name: connection.contact_name,
@@ -658,6 +659,7 @@ export async function schedulePendingReminderAction(input: {
   const { error: jobError } = await supabase.from("scheduled_jobs").upsert(
     {
       user_id: user.id,
+      workspace_id: connection.workspace_id ?? null,
       job_type: "pending_connection_reminder",
       connection_id: connection.id,
       reminder_id: insertedReminder.id,
@@ -718,15 +720,21 @@ export async function cancelScheduledJobAction(
     return { ok: false, message: "Your session has expired. Please sign in again." };
   }
 
-  const { error } = await supabase
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  let cancelQuery = supabase
     .from("scheduled_jobs")
     .update({
       status: "cancelled",
       processed_at: new Date().toISOString(),
     })
     .eq("id", parsedJobId.data)
-    .eq("user_id", user.id)
     .eq("status", "pending");
+
+  cancelQuery = wsCtx.workspaceId
+    ? cancelQuery.eq("workspace_id", wsCtx.workspaceId)
+    : cancelQuery.eq("user_id", user.id).is("workspace_id", null);
+
+  const { error } = await cancelQuery;
 
   if (error) {
     return {

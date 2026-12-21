@@ -639,7 +639,7 @@ export async function generateSupportAssistantReply(input: {
     "- Identity Verification (/verification): submitting ID/selfie/address proof for platform review to earn the Verified Badge.",
     "- Data Export (/exports): exporting Contacts, Connection History, Smart Notes, and Transcripts in CSV, PDF, or ZIP.",
     "- Account & Security (/account, /settings/notifications): changing password, managing in-app & email notification preferences, deactivating or requesting account deletion.",
-    "- Escalation: For billing, account recovery, verification appeals, or urgent bugs, direct the user to Customer Care at support@avtive.app (Mon–Fri, 9:00 AM–6:00 PM UTC).",
+    "- Escalation: For account recovery, verification appeals, or urgent bugs, direct the user to Customer Care at support@avtive.app (Mon–Fri, 9:00 AM–6:00 PM UTC).",
   ].join("\n");
 
   const trimmedHistory = input.history.slice(-10);
@@ -680,7 +680,7 @@ export async function generateAvtiveAssistantReply(input: {
     "3. Avtive Guidance & Personal Activity: Accurately guide users across Avtive features and answer questions about their own authorized workspace activity:",
     "   - Dashboard (/dashboard): My Cards metrics, V-Card preview, Connection History calendar, and the 6 tools (Effortless Sharing / NFC at /dashboard/nfc, Smart Notes & Otter.ai import at /dashboard/notes, Business Card Scanner at /dashboard/scanner, AI Assistant at /dashboard/assistant, Auto-Reminder at /dashboard/reminders, Linked Accounts at /dashboard/linked-accounts).",
     "   - Workspaces (/workspaces): Create additional individual workspaces, switch active workspace from the sidebar, edit workspace details, and share workspaces with role-based collaborator invitations.",
-    "   - General Settings (/settings): Searchable Language preference and Card Themes (Basic themes unlocked; Standard/Premium/Platinum require an upgraded entitlement).",
+    "   - General Settings (/settings): Searchable Language preference and all V1 Card Themes (Classic Split, Teal Modern, Skyline Minimal, Executive Gold — all unlocked in V1 Free Beta).",
     "   - Profile Settings (/profile, /profile/contact, /profile/social-links, /profile/expertise): User info, avatar/cover uploads, contact details, social links, skills, services, and portfolio links.",
     "   - Sharing (/sharing/qr-code, /sharing/badge, /sharing/virtual-background, /sharing/email-signature): Custom QR code PNG, Event Badge, Virtual Background, Email Signature, and Share modal.",
     "   - Leads Follow Up (/leads/follow-up, /leads/capture, /leads/follow-up-email): Follow-up messages, Lead Capture form builder (online & offline sync), and automated follow-up emails.",

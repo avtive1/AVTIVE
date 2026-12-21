@@ -159,30 +159,33 @@ export function ProfileSettingsEditor({
     ]
   );
 
-  const completionInput = useMemo(
+  // Compute completion strictly from persisted (saved) fields — never unsaved keystrokes!
+  const savedCompletionInput = useMemo(
     () => ({
-      fullName: userInfo.name,
-      title: userInfo.title,
-      organization: userInfo.organization,
-      about: userInfo.about,
-      avatarUrl: userInfo.avatarUrl,
-      linksCount: socialLinks.filter((l) => l.username.trim()).length,
+      fullName: savedUserInfo.name,
+      title: savedUserInfo.title,
+      organization: savedUserInfo.organization,
+      about: savedUserInfo.about,
+      avatarUrl: savedUserInfo.avatarUrl,
+      linksCount: savedSocialLinks.filter((l) => l.username.trim()).length,
       contactConfigured: Boolean(
-        contact.email.trim() && (contact.phone.trim() || contact.address.trim())
+        savedContact.email.trim() &&
+          (savedContact.phone.trim() || savedContact.address.trim())
       ),
-      skillsCount: expertise.skills.length + expertise.services.length,
+      skillsCount:
+        savedExpertise.skills.length + savedExpertise.services.length,
     }),
-    [userInfo, contact, socialLinks, expertise]
+    [savedUserInfo, savedContact, savedSocialLinks, savedExpertise]
   );
 
   const liveCompletionPercent = useMemo(
-    () => calculateProfileCompletion(completionInput),
-    [completionInput]
+    () => calculateProfileCompletion(savedCompletionInput),
+    [savedCompletionInput]
   );
 
   const nextIncompleteTarget = useMemo(
-    () => getNextIncompleteProfileTarget(completionInput),
-    [completionInput]
+    () => getNextIncompleteProfileTarget(savedCompletionInput),
+    [savedCompletionInput]
   );
 
   const schemaNotice = !initialProfile.schemaReady.profileExtensions

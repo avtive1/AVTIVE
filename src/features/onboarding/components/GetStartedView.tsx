@@ -16,6 +16,7 @@ type GetStartedViewProps = {
   avatarUrl?: string | null;
   linkedinUrl?: string;
   initialModal?: "resume" | "linkedin" | null;
+  nextPath?: string;
 };
 
 /**
@@ -29,9 +30,13 @@ export function GetStartedView({
   avatarUrl,
   linkedinUrl = "",
   initialModal = null,
+  nextPath = "",
 }: GetStartedViewProps) {
   const [resumeOpen, setResumeOpen] = useState(initialModal === "resume");
   const [linkedInOpen, setLinkedInOpen] = useState(initialModal === "linkedin");
+  const manualHref = nextPath
+    ? `/onboarding/style?source=manual&next=${encodeURIComponent(nextPath)}`
+    : "/onboarding/style?source=manual";
 
   return (
     <OnboardingShell
@@ -101,7 +106,7 @@ export function GetStartedView({
           </div>
         </div>
 
-        <Link href="/onboarding/details" className="w-full max-w-[300px]">
+        <Link href={manualHref} className="w-full max-w-[300px]">
           <Button className="h-11 w-full rounded-lg bg-[#335CFF] text-sm font-medium text-white shadow-2xs hover:bg-[#294EE0]">
             Enter Manually
           </Button>
@@ -112,11 +117,14 @@ export function GetStartedView({
         open={resumeOpen}
         onOpenChange={setResumeOpen}
         userId={userId}
+        nextPath={nextPath}
       />
       <LinkedInImportModal
         open={linkedInOpen}
         onOpenChange={setLinkedInOpen}
+        userId={userId}
         initialUrl={linkedinUrl}
+        nextPath={nextPath}
       />
     </OnboardingShell>
   );

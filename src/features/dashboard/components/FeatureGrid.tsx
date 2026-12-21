@@ -76,19 +76,19 @@ const DASHBOARD_TILES: FeatureTile[] = [
 export function FeatureGrid() {
   return (
     <section aria-label="Workspace feature tiles">
-      <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-3 sm:gap-4">
+      <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-3 sm:gap-4 xl:gap-x-[22px] xl:gap-y-[25px]">
         {DASHBOARD_TILES.map((tile) => {
           const Icon = tile.icon;
           return (
             <Link
               key={tile.id}
               href={tile.href}
-              className="group flex h-full min-h-[120px] min-w-0 flex-col items-center justify-center rounded-2xl border border-gray-200 bg-white px-3 py-5 text-center shadow-2xs transition-all hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-sm sm:px-4 sm:py-6"
+              className="group flex h-full min-h-[132px] min-w-0 flex-col items-center justify-center rounded-2xl border border-gray-200 bg-white px-3 py-5 text-center shadow-2xs transition-all hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-sm sm:px-4 sm:py-6 xl:min-h-[158px]"
             >
               <span
-                className={`mb-2.5 flex size-10 shrink-0 items-center justify-center rounded-xl transition-transform group-hover:scale-105 ${tile.accentClass}`}
+                className={`mb-3 flex size-12 shrink-0 items-center justify-center rounded-xl transition-transform group-hover:scale-105 ${tile.accentClass}`}
               >
-                <Icon className="size-5" />
+                <Icon className="size-6" />
               </span>
               <p className="max-w-full truncate text-sm font-medium text-gray-900 group-hover:text-[#335CFF]">
                 {tile.label}

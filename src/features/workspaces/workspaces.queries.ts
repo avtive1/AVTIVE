@@ -247,56 +247,110 @@ export async function getUserWorkspacesState(
 
   let workspaceRows = initialWorkspaceRows ?? [];
 
-  const hasPersonal = workspaceRows.some(
+  const personalRow = workspaceRows.find(
     (w) => w.owner_user_id === userId && w.is_personal
   );
+  const needsPersonalBootstrap =
+    !wsError && (!personalRow || !membershipByWs.has(personalRow.id));
 
-  // Auto-provision the user's Personal workspace row once the workspaces migration is live
-  if (!hasPersonal && !wsError) {
-    const personalSlug = deriveUniqueWorkspaceSlug(
-      `${defaultWorkspaceName}-personal`,
-      userId
-    );
-    const { data: createdWs } = await supabase
-      .from("workspaces")
-      .insert({
-        owner_user_id: userId,
-        name: defaultWorkspaceName,
-        slug: personalSlug,
-        workspace_type: "personal",
-        description: "Primary personal workspace",
-        is_personal: true,
-        status: "active",
-      })
-      .select(
-        "id, owner_user_id, name, slug, workspace_type, description, icon_url, is_personal, status, deactivated_at, deletion_requested_at, scheduled_purge_at, archived_at, created_at"
-      )
-      .maybeSingle();
+  // Transaction-safe server RPC bootstrap: guarantees every Owner & Invited User has
+  // an active Personal Workspace + verified Owner row in `workspace_members` + valid active workspace.
+  if (needsPersonalBootstrap) {
+    const safeDefaultName = defaultWorkspaceName.trim().slice(0, 80) || "Personal Workspace";
+    let bootstrapped = false;
 
-    if (createdWs) {
-      await supabase.from("workspace_members").upsert(
-        {
-          workspace_id: createdWs.id,
-          user_id: userId,
-          role: "owner",
-        },
-        { onConflict: "workspace_id,user_id" }
-      );
-      membershipByWs.set(createdWs.id, {
-        role: "owner",
-        departmentName: null,
-        modulePermissions: {},
+    try {
+      const rpcRes = await supabase.rpc("ensure_personal_workspace", {
+        p_default_name: safeDefaultName,
       });
-      workspaceRows = [createdWs, ...workspaceRows];
+      const rec =
+        rpcRes.data && typeof rpcRes.data === "object" && !Array.isArray(rpcRes.data)
+          ? (rpcRes.data as Record<string, unknown>)
+          : null;
+      if (!rpcRes.error && rec?.ok === true) {
+        bootstrapped = true;
+      }
+    } catch {
+      bootstrapped = false;
+    }
+
+    // Pre-Migration #17 fallback: repair missing personal workspace / membership and check errors explicitly
+    if (!bootstrapped) {
+      let targetPersonalId = personalRow?.id ?? null;
+      if (!targetPersonalId) {
+        const personalSlug = deriveUniqueWorkspaceSlug(
+          `${safeDefaultName}-personal`,
+          userId
+        );
+        const { data: createdWs, error: insertWsErr } = await supabase
+          .from("workspaces")
+          .insert({
+            owner_user_id: userId,
+            name: safeDefaultName,
+            slug: personalSlug,
+            workspace_type: "personal",
+            description: "Primary personal workspace",
+            is_personal: true,
+            status: "active",
+          })
+          .select("id")
+          .maybeSingle();
+        if (!insertWsErr && createdWs?.id) {
+          targetPersonalId = createdWs.id;
+        }
+      }
+      if (targetPersonalId && !membershipByWs.has(targetPersonalId)) {
+        await supabase
+          .from("workspace_members")
+          .insert({
+            workspace_id: targetPersonalId,
+            user_id: userId,
+            role: "owner",
+          });
+      }
+    }
+
+    // Re-read verified memberships and workspaces from PostgreSQL after bootstrap/repair
+    const [refreshedMem, refreshedWs] = await Promise.all([
+      supabase
+        .from("workspace_members")
+        .select("workspace_id, role, department_name, module_permissions")
+        .eq("user_id", userId),
+      supabase
+        .from("workspaces")
+        .select(
+          "id, owner_user_id, name, slug, workspace_type, description, icon_url, is_personal, status, deactivated_at, deletion_requested_at, scheduled_purge_at, archived_at, created_at"
+        )
+        .order("is_personal", { ascending: false })
+        .order("created_at", { ascending: true }),
+    ]);
+
+    if (!refreshedMem.error && refreshedMem.data) {
+      membershipByWs.clear();
+      for (const row of refreshedMem.data) {
+        const role = normalizeWorkspaceRole(row.role);
+        membershipByWs.set(row.workspace_id, {
+          role,
+          departmentName:
+            typeof row.department_name === "string" && row.department_name.trim()
+              ? row.department_name.trim()
+              : null,
+          modulePermissions: sanitizeModulePermissions(role, row.module_permissions),
+        });
+      }
+    }
+    if (!refreshedWs.error && refreshedWs.data) {
+      workspaceRows = refreshedWs.data;
     }
   }
 
+  // Only surface workspaces with a verified `workspace_members` row so users never see
+  // an inaccessible workspace that fails on switch.
   const mappedAll: WorkspaceSummary[] = workspaceRows
-    .filter((row) => membershipByWs.has(row.id) || row.owner_user_id === userId)
+    .filter((row) => membershipByWs.has(row.id))
     .map((row) => {
-      const mem = membershipByWs.get(row.id);
-      const role: WorkspaceRole =
-        mem?.role ?? (row.owner_user_id === userId ? "owner" : "member");
+      const mem = membershipByWs.get(row.id)!;
+      const role: WorkspaceRole = mem.role;
       const status = normalizeLifecycleStatus(row.status, row.archived_at);
       return {
         id: row.id,
@@ -315,8 +369,8 @@ export async function getUserWorkspacesState(
         scheduledPurgeAt: row.scheduled_purge_at ?? null,
         archivedAt: row.archived_at,
         role,
-        departmentName: mem?.departmentName ?? null,
-        modulePermissions: mem?.modulePermissions ?? {},
+        departmentName: mem.departmentName ?? null,
+        modulePermissions: mem.modulePermissions ?? {},
         ownerUserId: row.owner_user_id,
         createdAt: row.created_at,
       };

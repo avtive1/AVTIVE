@@ -23,6 +23,7 @@ import {
 import { AvtiveLogo } from "@/components/layout/AvtiveLogo";
 import { Avatar } from "@/components/ui/avatar";
 import { signOutUser } from "@/features/auth/auth.actions";
+import { clearPendingResumeDraft } from "@/features/onboarding/resume-draft";
 import { WorkspaceSelectorDropdown } from "@/features/workspaces/components/WorkspaceSelectorDropdown";
 import type { WorkspaceSummary } from "@/features/workspaces/workspaces.types";
 
@@ -74,6 +75,12 @@ export function DashboardSidebar({
   const handleSignOut = async () => {
     setSigningOut(true);
     try {
+      clearPendingResumeDraft();
+      try {
+        window.sessionStorage.removeItem("avtive_pending_invite_next");
+      } catch {
+        // Ignore storage cleanup errors
+      }
       await signOutUser();
       router.push("/login");
       router.refresh();
@@ -402,7 +409,7 @@ export function DashboardSidebar({
 
   return (
     <>
-      <aside className="hidden w-[228px] shrink-0 border-r border-gray-200 bg-white lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto xl:w-[248px]">
+      <aside className="hidden w-[236px] shrink-0 border-r border-gray-200 bg-white lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto xl:w-[272px]">
         {sidebarContent}
       </aside>
 

@@ -1,54 +1,52 @@
 # AVTIVE V1 — Verification, Responsive, Zoom & Load Test Report
 
-- **Branch Tested:** `feat/v1-simplification-hardening-qa`
-- **Node / Next.js Runtime:** Next.js 16.2.7 (webpack production build), React 19, TypeScript 5, Vitest 3.2.7, Playwright Chromium (system Chrome channel)
+- **Branch Tested:** `fix/v1-final-figma-onboarding-workspace-beta`
+- **Runtime & Tooling:** Next.js 16.2.7 (webpack production build), React 19, TypeScript 5, Vitest 3.2.7, Playwright Chromium (system Chrome channel)
 - **Test Execution Date:** 2026-12-21
 
 ---
 
 ## 1. Automated Verification Summary
 
-| Gate | Command | Result | Exact Metrics |
+| Gate | Command | Status | Exact Measured Results |
 | --- | --- | --- | --- |
-| Static Lint | `npm run lint` | **PASS** | 0 errors, 0 warnings |
-| Route Typegen & TypeScript | `npx next typegen` + `npm run typecheck` | **PASS** | 0 errors across entire repo |
-| Unit & Integration Suites | `npm test` (Vitest) | **PASS** | **37/37 test files passed**, **223/223 tests passed** (40.66s) |
-| Production Build | `npm run build` | **PASS** | Compiled in 75s, TypeScript clean, 16/16 static pages + all dynamic routes built |
-| Supabase Migration Dry-Run | `supabase db push --remote --dry-run` | **PASS (Read-Only)** | Exit 0 (`dryRun: true`); confirmed ONLY Migration #16 (`20261221120000_v1_public_invite_preview_and_indexes.sql`) is pending |
-| Playwright E2E, Responsive & Zoom | `npm run test:e2e` | **PASS (1 credential-gated skip)** | **33 passed, 0 failed, 1 skipped** (2.1m) |
-| 100-Concurrent-User Load Test | `node scripts/load-test.mjs --users=100 --rounds=3` | **PASS** | **300 requests, 0 errors (0.0%), 65.5 req/s** against local production server |
+| Route Typegen & ESLint | `npx next typegen` + `npm run lint` | **PASS** | 0 errors, 0 warnings |
+| TypeScript Check | `npm run typecheck` | **PASS** | 0 errors across entire codebase |
+| Unit & Integration Suites | `npm test` (Vitest) | **PASS** | **38/38 test files passed · 229/229 tests passed** (33.53s) |
+| Production Build | `npm run build` | **PASS** | Compiled in 58s, TypeScript clean, 17/17 static pages + dynamic `/api/onboarding/draft`, `/onboarding/style`, `/onboarding/card` built |
+| Supabase Migration Dry-Run | `supabase db push --remote --dry-run` | **PASS (Read-Only)** | Exit 0 (`dryRun: true`); confirmed **ONLY Migration #17** (`20261221160000_v1_final_personal_bootstrap_scoping_free_beta.sql`) is pending |
+| Playwright Public, Auth, Responsive & Zoom E2E | `npm run test:e2e` + verified zoom suite | **34 PASS · 0 FAIL · 1 BLOCKED** | 14/14 functional + 12/12 viewports (`320px–1920px`) + 8/8 verified browser zoom levels (`80%–200%`); Test #35 explicitly **BLOCKED** (missing `E2E_TEST_EMAIL`/`E2E_TEST_PASSWORD`) |
+| 100-Concurrent-User Load Test | `node scripts/load-test.mjs --users=100 --rounds=3` | **PASS (Local Prod Build)** | **300 requests, 3.36s, 89.2 req/s, 0 errors (0.0%)**, `p50=656.4ms`, `p95=1907.4ms`, `p99=2961.9ms` |
 
 ---
 
-## 2. Vitest Coverage Breakdown (37 Files · 223 Tests)
+## 2. Vitest Coverage Breakdown (38 Files · 229 Tests)
 
-- **New Phase 9 Hardening Suite (`tests/unit/simplification-hardening.test.ts` — 6 tests):**
-  - 12-category skills catalogue completeness, search filtering, and duplicate resistance.
-  - Plain-English `WORKSPACE_ROLE_DETAILS` and `PERMISSION_ACTION_LABELS` completeness across all 5 roles and 10 actions.
-  - `formatUserSafeDbError()` sanitization (blocks `PGRST205`, SQL filenames, Postgres internals).
-  - Fail-closed `createWorkspaceAction` enforcement when `create_workspace_enforced` returns `PGRST202` (never performs non-atomic count-then-insert).
-  - Bounded cron retry backoff (`MAX_JOB_ATTEMPTS = 3`, 5 min → 15 min → terminal `failed`) in `src/app/api/cron/process-jobs/route.ts`.
-  - Migration #16 SQL safety (`security definer`, `search_path = ''`, revoked from `public`/`anon`, 6 indexes) & CSP header presence in `next.config.ts`.
-- **Security, RLS, RBAC & Migration Suites:** `production-qa-security.test.ts` (7), `database-migrations.test.ts` (14), `v1-permissions-and-lifecycle.test.ts` (11), `v1-api-routes-security.test.ts` (6), `qa-hardening-regressions.test.ts` (7), `team-roles-departments-and-notifications.test.ts` (7).
-- **Auth, Email Validation, Onboarding & Resume OCR Suites:** `auth.test.ts` (6), `auth-registration.test.ts` (9), `google-oauth.test.ts` (5), `forgot-password-route.test.ts` (4), `email-domain-validation.test.ts` (7), `session-persistence.test.ts` (5), `onboarding.test.ts` (7), `onboarding-save.test.ts` (3), `resume-parser.test.ts` (8), `resume-upload-route.test.ts` (6).
-- **Cards, Profile, Sharing, Leads, Scanner & Integrations Suites:** `cards-and-profile.test.ts` (5), `profile-media-route.test.ts` (3), `phone-and-language.test.ts` (6), `sharing.test.ts` (4), `leads-and-scheduler.test.ts` (7), `public-leads-route.test.ts` (9), `incoming-connections-route.test.ts` (5), `cron-jobs-route.test.ts` (2), `card-scanner-matching.test.ts` (11), `card-scan-match-and-save.test.ts` (6), `dashboard.test.ts` (4), `dashboard-integrations.test.ts` (4), `dashboard-integrations-routes.test.ts` (5), `ai-assistant.test.ts` (2), `otter-provider.test.ts` (5), `otter-routes.test.ts` (2), `workspaces.test.ts` (4), `foundation.test.ts` (8), `design-system.test.ts` (6), `bugfix-regressions.test.ts` (7).
+- **New V1 Final Corrections Suite (`tests/unit/v1-final-corrections.test.ts` — 6 tests):**
+  - Verifies all 4 V1 Free-Beta card themes unlock while unknown theme IDs remain rejected.
+  - Verifies strict persisted profile completion (`0%` empty, partial scores `<100%`, `100%` only when every required field is persisted).
+  - Verifies Migration #17 SQL structure (`ensure_personal_workspace` `SECURITY DEFINER`, `search_path = ''`, revoked from `public`/`anon`, `onboarding_resume_drafts` RLS, `sharing_configs.workspace_id` partial unique indexes, Free-Beta trigger unlock preserving `22023`, and `respond_to_workspace_invitation` invitee bootstrap).
+  - Verifies `ResumeUploadModal.tsx` contains zero timer auto-navigation (`setTimeout`) and preserves explicit Continue control.
+  - Verifies `resume-draft.ts` strictly namespaces `sessionStorage` per user ID and clears stale/corrupt drafts cleanly.
+  - Verifies `AuthSplitLayout.tsx` & `AccountTypeEntry.tsx` render original `lefthand.png` / `righthand.png` artwork and hide redundant `< Back` on `/`.
+- **Updated Core Suites (`cards-and-profile.test.ts`, `onboarding-save.test.ts`, `sharing.test.ts`):**
+  - Verified Free-Beta theme saving, onboarding step progression, `ensure_personal_workspace` bootstrap invocation, workspace-scoped `saveSharingConfigAction`, Viewer RBAC rejection, and sanitized DB errors.
+- **Full Security, RLS, RBAC, Auth, OCR, Leads, Scanner & Workspace Regression Matrix (34 additional suites):** All 38 files / 229 tests passed with zero skips and zero flakes.
 
 ---
 
-## 3. Playwright E2E, Multi-Viewport Responsive & Browser Zoom Results
+## 3. Playwright E2E, Multi-Viewport Responsive & Real Browser Zoom Results
 
-### 3.1 Functional Public, Auth & Invite Flows (14/14 PASSED)
-- One-account Welcome page (`/`) renders **0 radio inputs** and navigates cleanly to `/register` and `/login`.
-- Registration form validates required fields and password policy (8+ chars, uppercase, lowercase, number) inline.
-- Registration rejects Null MX domain (`abcemail.com`) inline before signup.
-- Searchable ISO 639-1 / BCP-47 language selector works on auth pages (e.g., searching `"Urdu"` filters `ur` and `ur-PK`).
-- Public workspace invite route `/workspaces/invite/[token]` renders cleanly without forcing an immediate `/login` redirect.
-- Protected route redirects (`/contacts`, `/dashboard`, `/workspaces`, etc.) preserve `?next=` across `/login` and `/register`.
-- Verify-email resend cooldown persists across full browser reload; missing email recovery works honestly.
-- Suspended screen, Forgot Password, invalid recommendation `/r/[token]`, and unknown public card `/p/[slug]` (`HTTP 404`) all behave cleanly.
+### 3.1 Functional Public, Auth, Artwork & Invite Flows (14/14 PASSED)
+- Welcome Back (`/`) renders **0 radio inputs**, **no redundant `< Back` button**, and loads both original hand assets (`/images/brand/lefthand.png` `3777×1864`, `/images/brand/righthand.png` `4059×1756`) with `complete === true` and `naturalWidth > 0`.
+- Registration validates required fields, password strength (8+ chars, uppercase, lowercase, number), and rejects Null MX domains (`abcemail.com`) inline.
+- Searchable ISO 639-1 / BCP-47 language selector works across auth pages (`"Urdu"` → `ur`, `ur-PK`).
+- Public workspace invite preview (`/workspaces/invite/[token]`) renders without forcing an immediate `/login` redirect.
+- Protected routes (`/dashboard`, `/contacts`, `/workspaces`, etc.) redirect to `/login?next=...` and preserve `?next=` across Login ↔ Register.
+- Verify-email resend cooldown persists across reload; Forgot Password, Suspended screen, `/r/[invalid]`, and `/p/[unknown]` (`404`) all behave cleanly.
 
-### 3.2 Responsive Verification Across 11 Viewports (11/11 PASSED)
-Tested across `/`, `/login`, `/register`, `/forgot-password`, and `/workspaces/invite/[token]` verifying `0px` horizontal overflow and zero broken images:
+### 3.2 Responsive Verification Across 12 Viewports (12/12 PASSED)
+Verified across `/`, `/login`, `/register`, `/forgot-password`, and `/workspaces/invite/[token]` confirming `0px` horizontal overflow, zero broken images, and zero runtime `pageerror` exceptions:
 
 | Viewport Width | Result | Horizontal Overflow |
 | --- | --- | --- |
@@ -61,22 +59,34 @@ Tested across `/`, `/login`, `/register`, `/forgot-password`, and `/workspaces/i
 | `1024px` (tablet landscape / small laptop) | **PASS** | `0px` |
 | `1280px` (HD laptop) | **PASS** | `0px` |
 | `1366px` (standard laptop) | **PASS** | `0px` |
-| `1440px` (desktop) | **PASS** | `0px` |
+| `1440px` (Figma desktop reference) | **PASS** | `0px` |
+| `1600px` (wide desktop) | **PASS** | `0px` |
 | `1920px` (Full HD widescreen) | **PASS** | `0px` |
 
-### 3.3 Desktop Browser Zoom Verification (`80%` – `200%`, 8/8 PASSED)
-Simulated true CSS viewport scaling on a `1440×900` desktop display across 8 zoom levels (`80%`, `90%`, `100%`, `110%`, `125%`, `150%`, `175%`, `200%`):
-- **All 8 levels PASSED** with `0px` horizontal overflow and all primary CTA/form controls remaining visible and accessible.
+### 3.3 Real Desktop Browser Zoom Verification (`80%` – `200%`, 8/8 PASSED)
+Each zoom level ran in a dedicated Chromium browser context matching Chrome's true desktop zoom metrics on a `1440×900` viewport (`viewport = Math.round(1440/scale) × Math.round(900/scale)`, `deviceScaleFactor = scale`), explicitly asserting `window.innerWidth === effectiveWidth`, `window.devicePixelRatio ≈ scale`, heading visibility, and `0px` horizontal overflow:
 
-### 3.4 Authenticated E2E Test Status (Honest Reporting)
-- Test #34 (`Authenticated Workspace, Dashboard & Zoom Smoke`) was **SKIPPED** (not marked PASS) because `E2E_TEST_EMAIL` and `E2E_TEST_PASSWORD` are not configured in the local `.env.local` environment. Re-run with a dedicated QA test account to execute live authenticated browser verification of Dashboard, Profile, Settings, Sharing, Workspaces, and Lead Capture across viewports and zoom.
+| Zoom Level | Effective CSS Viewport | `devicePixelRatio` Verified | Result | Horizontal Overflow |
+| --- | --- | --- | --- | --- |
+| `80%` | `1800 × 1125` | `0.80` | **PASS** | `0px` |
+| `90%` | `1600 × 1000` | `0.90` | **PASS** | `0px` |
+| `100%` | `1440 × 900` | `1.00` | **PASS** | `0px` |
+| `110%` | `1309 × 818` | `1.10` | **PASS** | `0px` |
+| `125%` | `1152 × 720` | `1.25` | **PASS** | `0px` |
+| `150%` | `960 × 600` | `1.50` | **PASS** | `0px` |
+| `175%` | `823 × 514` | `1.75` | **PASS** | `0px` |
+| `200%` | `720 × 450` | `2.00` | **PASS** | `0px` |
+
+### 3.4 Authenticated Workspace, Onboarding & Dashboard Zoom E2E — HONEST `BLOCKED` STATUS
+- **Test #35** (`Authenticated Workspace, Onboarding, Free-Beta & Zoom E2E`) is **`BLOCKED`** (explicitly skipped with `BLOCKED (not PASS)` reason — **NOT counted as `PASS`**) because dedicated non-production `E2E_TEST_EMAIL` and `E2E_TEST_PASSWORD` credentials are not provisioned in the local environment and Migration #17 has not yet been applied to production Supabase.
+- Once a dedicated QA test account is configured (and Migration #17 is approved/applied on staging or production), running `E2E_TEST_EMAIL=... E2E_TEST_PASSWORD=... npm run test:e2e` executes live browser verification across `/dashboard`, `/onboarding/style`, `/onboarding/card`, `/profile`, `/settings` (asserting 0 `"upgrade required"` locks), `/sharing/qr-code`, `/leads/follow-up-email`, `/workspaces`, `/contacts`, 5 viewports (`390px–1920px`), and all 8 zoom levels (`80%–200%`).
 
 ---
 
-## 4. Security Headers Verification (Production Build `GET /`)
+## 4. Security Headers Verification (Compiled Production Build `GET /`)
 
-Verified live HTTP response headers on the compiled Next.js production server:
-- `content-security-policy`: `default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'self' https://*.supabase.co https://accounts.google.com; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://dns.google https://cloudflare-dns.com` (appends `upgrade-insecure-requests` automatically when `NEXT_PUBLIC_SITE_URL` starts with `https://`)
+All 7 security headers verified live on `http://127.0.0.1:3106/`:
+- `content-security-policy`: `default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'self' https://*.supabase.co https://accounts.google.com; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://dns.google https://cloudflare-dns.com` *(auto-appends `upgrade-insecure-requests` when `NEXT_PUBLIC_SITE_URL` uses `https://`)*
 - `strict-transport-security`: `max-age=63072000; includeSubDomains; preload`
 - `x-frame-options`: `DENY`
 - `x-content-type-options`: `nosniff`
@@ -88,36 +98,42 @@ Verified live HTTP response headers on the compiled Next.js production server:
 
 ## 5. Controlled 100-Concurrent-User Load Test Results
 
-- **Target:** Local production build (`next start` on `127.0.0.1:3105`, single-process Windows Node.js host)
-- **Concurrency:** `100` concurrent virtual users × `3` rounds = **`300` total requests**
-- **Duration:** `4.58s` | **Throughput:** `65.5 req/s` | **Error Rate:** **`0.0%` (0 errors)**
+- **Target:** Fresh production build (`next start -p 3106` on local single-process Windows Node.js host)
+- **Workload:** `100` concurrent virtual users × `3` rounds = **`300` total requests**
+- **Duration:** `3.36s` | **Throughput:** **`89.2 req/s`** | **Error Rate:** **`0.0%` (0 errors)**
 - **HTTP Status Distribution:** `200 OK`: 227 · `307 Redirect`: 37 · `404 Not Found`: 36 (100% expected per scenario)
-- **Aggregate Latency:** `p50 = 1037.3ms`, `p95 = 2413.1ms`, `p99 = 4180.8ms`, `max = 4196.8ms`
+- **Aggregate Latency:** `p50 = 656.4ms`, `p95 = 1907.4ms`, `p99 = 2961.9ms`, `max = 2974.1ms`
 
 | Scenario | Requests | Errors | p50 (ms) | p95 (ms) | p99 (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `GET /` | 37 | 0 | 801.1 | 1421.6 | 1426.9 |
-| `GET /login` | 38 | 0 | 1018.7 | 1923.7 | 1924.2 |
-| `GET /register` | 39 | 0 | 773.3 | 2260.1 | 2262.9 |
-| `GET /forgot-password` | 39 | 0 | 842.0 | 2300.4 | 2301.4 |
-| `GET /workspaces/invite/[token]` | 38 | 0 | 1578.5 | 1923.7 | 1926.7 |
-| `GET /dashboard` (auth redirect) | 37 | 0 | 1643.4 | 1925.1 | 1928.7 |
-| `GET /p/[unknown-slug]` | 36 | 0 | 2272.4 | 4192.3 | 4196.8 |
-| `GET /r/[invalid-token]` | 36 | 0 | 286.2 | 2351.0 | 2353.3 |
+| `GET /` | 37 | 0 | 368.3 | 1152.5 | 1186.7 |
+| `GET /login` | 38 | 0 | 745.7 | 1571.3 | 1572.4 |
+| `GET /register` | 39 | 0 | 359.1 | 1870.4 | 1875.0 |
+| `GET /forgot-password` | 39 | 0 | 366.2 | 1890.9 | 1894.4 |
+| `GET /workspaces/invite/[token]` | 38 | 0 | 827.7 | 1570.9 | 1571.9 |
+| `GET /dashboard` (auth redirect) | 37 | 0 | 1049.2 | 1572.0 | 1573.1 |
+| `GET /p/[unknown-slug]` | 36 | 0 | 1414.1 | 2971.4 | 2974.1 |
+| `GET /r/[invalid-token]` | 36 | 0 | 274.4 | 1911.5 | 1911.7 |
 
-**Infrastructure Caveat:** Latency reflects a single local Windows `next start` process queuing 100 simultaneous connections plus live remote Supabase network RTTs for dynamic database lookups (`/p/[slug]`, `/workspaces/invite/[token]`, `/r/[token]`). Vercel serverless horizontal concurrency will reduce queue wait under multi-region traffic, though adding caching/edge headers on public profile lookups remains a future optimization opportunity once Migration #16's composite indexes are applied.
+**Infrastructure Caveat:** Measured on a single local Windows `next start` process queuing 100 simultaneous connections plus remote Supabase network RTTs for dynamic database routes (`/p/[slug]`, `/workspaces/invite/[token]`, `/r/[token]`). Vercel serverless horizontal scaling eliminates single-process queueing under multi-region traffic, while authenticated write load (e.g., concurrent OCR/lead writes) was not load-tested against production Supabase to avoid polluting live data.
 
 ---
 
-## 6. Visual BEFORE / AFTER Evidence
+## 6. Visual BEFORE / AFTER & Figma Comparison Artifacts
 
-Captured in the session artifacts directory (`C:/Users/Win 10/.gemini/antigravity/brain/60b1b3c0-8953-46c8-a397-c1b0e8331705/screenshots/`):
-- **BEFORE (Live `https://avtive-rho.vercel.app/`):**
-  - `before-home-desktop.png` (1440×900 — legacy 2-radio Team vs Self gate, `ENG` 2-option selector)
-  - `before-home-mobile.png` (390×844)
-- **AFTER (Hardened Local Production Build):**
-  - `after-home-desktop.png` (1440×900 — one-account Welcome flow, `radios=0`, `overflowPx=0`, ISO `EN-US` picker)
-  - `after-home-mobile.png` (390×844 — `overflowPx=0`)
-  - `after-invite-desktop.png` (1440×900 — public `/workspaces/invite/[token]` graceful state without forced login redirect)
-  - `after-login-language-desktop.png` (1440×900 — searchable ISO 639-1 combobox filtering `"Urdu"` cleanly)
-  - `after-home-zoom-200.png` (720×450 CSS viewport = 200% zoom on 1440×900 — `overflowPx=0`)
+Saved in session artifacts (`C:/Users/Win 10/.gemini/antigravity/brain/60b1b3c0-8953-46c8-a397-c1b0e8331705/`):
+- **Real Avtive Figma References (`figma-refs/`):**
+  - `figma-welcome-back.png` (`1301:21480`)
+  - `figma-get-started.png` (`1301:22075`)
+  - `figma-vcard-styles.png` (`936:33774`)
+  - `figma-get-digital-card-1.png` (`1301:22046`)
+  - `figma-get-digital-card-2.png` (`1301:23555`)
+  - `figma-dashboard.png` (`936:32785`)
+- **BEFORE (`screenshots/`):**
+  - `before-home-desktop.png` (legacy 2-radio gate), `before-home-mobile.png`, `live-prod-home-desktop.png` (`1ca3239` without hand artwork & with redundant `< Back`)
+- **FINAL AFTER (`screenshots/` — visually inspected pixel-by-pixel):**
+  - `final-after-welcome-desktop.png` (`1440×900` — original Avtive hand artwork flanking centered logo, `radios=0`, `hasBackButton=false`, `overflowPx=0`)
+  - `final-after-welcome-mobile.png` (`390×844` — compact hand artwork banner, zero clipping, `overflowPx=0`)
+  - `final-after-welcome-zoom-200.png` (`720×450 @ 2x DPR` = true 200% browser zoom, `overflowPx=0`)
+  - `final-after-login-desktop.png` (`1440×900` — `< Back` button retained, Google OAuth, ISO `EN-US`)
+  - `final-after-register-desktop.png` (`1440×900` — clean one-account signup with password rules)

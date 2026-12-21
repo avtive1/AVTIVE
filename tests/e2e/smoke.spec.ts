@@ -11,6 +11,7 @@ const RESPONSIVE_VIEWPORTS = [
   { name: "1280px", width: 1280, height: 800 },
   { name: "1366px", width: 1366, height: 768 },
   { name: "1440px", width: 1440, height: 900 },
+  { name: "1600px", width: 1600, height: 900 },
   { name: "1920px", width: 1920, height: 1080 },
 ] as const;
 
@@ -30,12 +31,20 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
     const pageErrors: string[] = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
-    await page.goto("/");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/", { waitUntil: "networkidle" });
     await expect(
       page.getByRole("heading", { name: /Avtive helps you collect and share/i })
     ).toBeVisible();
     // Legacy My Team / My Self account-type selector must be removed
     await expect(page.getByRole("radio")).toHaveCount(0);
+    // Original Avtive hand artwork must load cleanly on the Welcome Back screen
+    const handArtworkImgs = page.locator('[data-testid="welcome-hand-artwork"] img');
+    await expect(handArtworkImgs).toHaveCount(2);
+    const loadedWidths = await handArtworkImgs.evaluateAll((els) =>
+      els.map((el) => (el as HTMLImageElement).naturalWidth)
+    );
+    expect(loadedWidths.every((w) => w > 0)).toBe(true);
     await expect(page.getByRole("link", { name: /Create Account/i })).toBeVisible();
     await expect(page.getByRole("link", { name: /^Login$/i })).toBeVisible();
 
@@ -285,31 +294,45 @@ test.describe("Multi-Viewport Responsive Smoke Suite (320px–1920px)", () => {
   }
 });
 
-test.describe("Browser Zoom Verification Suite (80%–200% on 1440×900 desktop)", () => {
+test.describe("Browser Zoom Verification Suite (80%–200% real browser zoom on 1440×900 desktop)", () => {
   for (const zoomPct of ZOOM_LEVELS) {
-    test(`no horizontal overflow and controls remain accessible at ${zoomPct}% desktop zoom`, async ({
-      page,
+    test(`no horizontal overflow and controls remain accessible at ${zoomPct}% desktop browser zoom`, async ({
+      browser,
+      baseURL,
     }) => {
-      // Real desktop browser zoom scales CSS viewport pixels inversely (1440 / (zoom/100))
-      const effectiveWidth = Math.round(1440 / (zoomPct / 100));
-      const effectiveHeight = Math.round(900 / (zoomPct / 100));
-      await page.setViewportSize({
-        width: effectiveWidth,
-        height: effectiveHeight,
+      // Create a dedicated context with exact inverse CSS viewport + deviceScaleFactor
+      // matching Chrome's real desktop browser zoom engine on a 1440×900 screen, and
+      // explicitly verify window.innerWidth & devicePixelRatio before checking overflow.
+      const scale = zoomPct / 100;
+      const effectiveWidth = Math.round(1440 / scale);
+      const effectiveHeight = Math.round(900 / scale);
+      const ctx = await browser.newContext({
+        baseURL,
+        viewport: { width: effectiveWidth, height: effectiveHeight },
+        deviceScaleFactor: scale,
       });
+      const page = await ctx.newPage();
 
-      for (const route of PUBLIC_AUTH_ROUTES) {
-        await page.goto(route.path, { waitUntil: "networkidle" });
-        await expect(
-          page.getByRole("heading", { name: route.heading })
-        ).toBeVisible();
-        const overflow = await page.evaluate(
-          () => document.documentElement.scrollWidth - window.innerWidth
-        );
-        expect(
-          overflow,
-          `${route.path} overflowed at ${zoomPct}% zoom (${effectiveWidth}×${effectiveHeight} CSS px)`
-        ).toBeLessThanOrEqual(0);
+      try {
+        for (const route of PUBLIC_AUTH_ROUTES) {
+          await page.goto(route.path, { waitUntil: "networkidle" });
+          await expect(
+            page.getByRole("heading", { name: route.heading })
+          ).toBeVisible();
+          const metrics = await page.evaluate(() => ({
+            innerWidth: window.innerWidth,
+            dpr: window.devicePixelRatio,
+            overflow: document.documentElement.scrollWidth - window.innerWidth,
+          }));
+          expect(metrics.innerWidth).toBe(effectiveWidth);
+          expect(metrics.dpr).toBeCloseTo(scale, 2);
+          expect(
+            metrics.overflow,
+            `${route.path} overflowed at ${zoomPct}% browser zoom (${effectiveWidth}×${effectiveHeight} CSS px @ ${scale}x)`
+          ).toBeLessThanOrEqual(0);
+        }
+      } finally {
+        await ctx.close();
       }
     });
   }
@@ -318,13 +341,13 @@ test.describe("Browser Zoom Verification Suite (80%–200% on 1440×900 desktop)
 const e2eEmail = process.env.E2E_TEST_EMAIL?.trim();
 const e2ePassword = process.env.E2E_TEST_PASSWORD?.trim();
 
-test.describe("Authenticated Workspace, Dashboard & Zoom Smoke (requires E2E_TEST_EMAIL & E2E_TEST_PASSWORD)", () => {
+test.describe("Authenticated Workspace, Onboarding, Free-Beta & Zoom E2E (BLOCKED when E2E_TEST_EMAIL/PASSWORD unset)", () => {
   test.skip(
     !e2eEmail || !e2ePassword,
-    "Set dedicated non-production E2E_TEST_EMAIL and E2E_TEST_PASSWORD to run authenticated workspace smoke tests."
+    "BLOCKED (not PASS): Set dedicated non-production E2E_TEST_EMAIL and E2E_TEST_PASSWORD to execute live authenticated onboarding, Personal/Team workspace switching, and dashboard zoom E2E."
   );
 
-  test("signs in and renders Dashboard, Profile, Settings, Sharing, Workspaces, and Lead Capture across viewports and zoom", async ({
+  test("signs in and verifies Dashboard, Onboarding Style/Card, Free-Beta Settings, Sharing, Workspaces, and real browser zoom", async ({
     page,
   }) => {
     await page.goto("/login");
@@ -335,6 +358,8 @@ test.describe("Authenticated Workspace, Dashboard & Zoom Smoke (requires E2E_TES
 
     const workspaceRoutes = [
       "/dashboard",
+      "/onboarding/style",
+      "/onboarding/card",
       "/profile",
       "/settings",
       "/sharing/qr-code",
@@ -343,10 +368,15 @@ test.describe("Authenticated Workspace, Dashboard & Zoom Smoke (requires E2E_TES
       "/contacts",
     ];
 
+    // Confirm Free-Beta themes show zero commercial Lock badges in Settings
+    await page.goto("/settings", { waitUntil: "networkidle" });
+    await expect(page.getByText(/upgrade required/i)).toHaveCount(0);
+
     for (const vp of [
       { width: 390, height: 844 },
       { width: 768, height: 1024 },
       { width: 1440, height: 900 },
+      { width: 1600, height: 900 },
       { width: 1920, height: 1080 },
     ]) {
       await page.setViewportSize(vp);
@@ -359,16 +389,26 @@ test.describe("Authenticated Workspace, Dashboard & Zoom Smoke (requires E2E_TES
       }
     }
 
+    const cdp = await page.context().newCDPSession(page);
     for (const zoomPct of ZOOM_LEVELS) {
-      await page.setViewportSize({
-        width: Math.round(1440 / (zoomPct / 100)),
-        height: Math.round(900 / (zoomPct / 100)),
+      const scale = zoomPct / 100;
+      const effectiveWidth = Math.round(1440 / scale);
+      const effectiveHeight = Math.round(900 / scale);
+      await page.setViewportSize({ width: effectiveWidth, height: effectiveHeight });
+      await cdp.send("Emulation.setDeviceMetricsOverride", {
+        width: effectiveWidth,
+        height: effectiveHeight,
+        deviceScaleFactor: scale,
+        mobile: false,
       });
       await page.goto("/dashboard", { waitUntil: "networkidle" });
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth
-      );
-      expect(overflow, `/dashboard overflowed at ${zoomPct}% zoom`).toBeLessThanOrEqual(0);
+      const metrics = await page.evaluate(() => ({
+        innerWidth: window.innerWidth,
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      }));
+      expect(metrics.innerWidth).toBe(effectiveWidth);
+      expect(metrics.overflow, `/dashboard overflowed at ${zoomPct}% browser zoom`).toBeLessThanOrEqual(0);
     }
+    await cdp.detach();
   });
 });

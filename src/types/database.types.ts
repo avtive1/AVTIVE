@@ -234,6 +234,7 @@ export type Database = {
         {
           id: string;
           user_id: string;
+          workspace_id: string | null;
           qr_color: string;
           qr_style: string;
           qr_logo_url: string | null;
@@ -255,6 +256,7 @@ export type Database = {
         {
           id?: string;
           user_id: string;
+          workspace_id?: string | null;
           qr_color?: string;
           qr_style?: string;
           qr_logo_url?: string | null;
@@ -276,6 +278,7 @@ export type Database = {
         {
           id?: string;
           user_id?: string;
+          workspace_id?: string | null;
           qr_color?: string;
           qr_style?: string;
           qr_logo_url?: string | null;
@@ -623,6 +626,7 @@ export type Database = {
           id: string;
           user_id: string;
           workspace_id: string | null;
+          department_name: string | null;
           reminder_type: string;
           connection_id: string | null;
           source_note_id: string | null;
@@ -642,6 +646,7 @@ export type Database = {
           id?: string;
           user_id: string;
           workspace_id?: string | null;
+          department_name?: string | null;
           reminder_type: string;
           connection_id?: string | null;
           source_note_id?: string | null;
@@ -661,6 +666,7 @@ export type Database = {
           id?: string;
           user_id?: string;
           workspace_id?: string | null;
+          department_name?: string | null;
           reminder_type?: string;
           connection_id?: string | null;
           source_note_id?: string | null;
@@ -1391,6 +1397,7 @@ export type Database = {
           responsible_party: string;
           responsible_label: string | null;
           assigned_to_user_id: string | null;
+          department_name: string | null;
           due_at: string | null;
           status: string;
           reminder_id: string | null;
@@ -1409,6 +1416,7 @@ export type Database = {
           responsible_party?: string;
           responsible_label?: string | null;
           assigned_to_user_id?: string | null;
+          department_name?: string | null;
           due_at?: string | null;
           status?: string;
           reminder_id?: string | null;
@@ -1427,6 +1435,7 @@ export type Database = {
           responsible_party?: string;
           responsible_label?: string | null;
           assigned_to_user_id?: string | null;
+          department_name?: string | null;
           due_at?: string | null;
           status?: string;
           reminder_id?: string | null;
@@ -1838,6 +1847,59 @@ export type Database = {
           updated_at?: string;
         }
       >;
+      onboarding_resume_drafts: TableDef<
+        {
+          user_id: string;
+          source: string;
+          file_name: string | null;
+          file_size: number | null;
+          mime_type: string | null;
+          extraction_method: string | null;
+          storage_path: string | null;
+          parsed_fields: Json;
+          edited_fields: Json;
+          warnings: Json;
+          missing_fields: Json;
+          selected_theme: string;
+          expires_at: string;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          user_id: string;
+          source?: string;
+          file_name?: string | null;
+          file_size?: number | null;
+          mime_type?: string | null;
+          extraction_method?: string | null;
+          storage_path?: string | null;
+          parsed_fields?: Json;
+          edited_fields?: Json;
+          warnings?: Json;
+          missing_fields?: Json;
+          selected_theme?: string;
+          expires_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          user_id?: string;
+          source?: string;
+          file_name?: string | null;
+          file_size?: number | null;
+          mime_type?: string | null;
+          extraction_method?: string | null;
+          storage_path?: string | null;
+          parsed_fields?: Json;
+          edited_fields?: Json;
+          warnings?: Json;
+          missing_fields?: Json;
+          selected_theme?: string;
+          expires_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
     };
     Views: Record<string, never>;
     Functions: {
@@ -1903,6 +1965,12 @@ export type Database = {
           p_workspace_type?: string;
           p_description?: string | null;
           p_icon_url?: string | null;
+        };
+        Returns: Json;
+      };
+      ensure_personal_workspace: {
+        Args: {
+          p_default_name?: string | null;
         };
         Returns: Json;
       };
