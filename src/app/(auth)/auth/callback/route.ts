@@ -73,7 +73,9 @@ export async function GET(request: NextRequest) {
     const errorCode = oauthDescription.toLowerCase().includes("not enabled")
       ? "google_not_configured"
       : "auth_callback_failed";
-    return NextResponse.redirect(`${origin}/login?error=${errorCode}`);
+    const safeNext = sanitizeRedirectPath(rawNext, "");
+    const nextParam = safeNext ? `&next=${encodeURIComponent(safeNext)}` : "";
+    return NextResponse.redirect(`${origin}/login?error=${errorCode}${nextParam}`);
   }
 
   const defaultNext =

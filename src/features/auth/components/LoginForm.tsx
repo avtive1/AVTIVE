@@ -17,16 +17,22 @@ import { SocialLoginButtons } from "./SocialLoginButtons";
 
 type LoginFormProps = {
   initialError?: string;
+  initialEmail?: string;
   nextPath?: string;
 };
 
 /**
  * Login view matching Avtive.pdf Pages 3, 20, and 32.
  */
-export function LoginForm({ initialError = "", nextPath = "" }: LoginFormProps) {
+export function LoginForm({
+  initialError = "",
+  initialEmail = "",
+  nextPath = "",
+}: LoginFormProps) {
   const router = useRouter();
+  const isWorkspaceInviteFlow = nextPath.startsWith("/workspaces/invite/");
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [keepLoggedIn, setKeepLoggedIn] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -99,7 +105,11 @@ export function LoginForm({ initialError = "", nextPath = "" }: LoginFormProps) 
           <Link
             href={
               nextPath
-                ? `/register?next=${encodeURIComponent(nextPath)}`
+                ? `/register?next=${encodeURIComponent(nextPath)}${
+                    initialEmail
+                      ? `&email=${encodeURIComponent(initialEmail)}`
+                      : ""
+                  }`
                 : "/register"
             }
             className="inline-flex h-8 items-center rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 hover:text-gray-900 sm:text-sm"
@@ -118,7 +128,11 @@ export function LoginForm({ initialError = "", nextPath = "" }: LoginFormProps) 
           <h1 className="text-2xl font-semibold tracking-tight text-gray-900">
             Login to your account
           </h1>
-          <p className="text-sm text-gray-500">Enter your details to login.</p>
+          <p className="text-sm text-gray-500">
+            {isWorkspaceInviteFlow
+              ? "Sign in with your Avtive account to continue to your workspace invitation."
+              : "Enter your details to login."}
+          </p>
         </div>
 
         <SocialLoginButtons onError={setFormError} nextPath={nextPath || undefined} />

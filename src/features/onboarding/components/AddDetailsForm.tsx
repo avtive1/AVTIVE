@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PhoneInput } from "@/components/ui/phone-input";
+import { sanitizeRedirectPath } from "@/features/auth/auth.schemas";
 import { saveReviewedOnboardingDetails } from "../onboarding.actions";
 import { reviewedOnboardingSchema } from "../onboarding.schemas";
 import type {
@@ -42,6 +43,7 @@ type AddDetailsFormProps = {
   initialTitle?: string;
   initialOrganization?: string;
   linkedinUrl?: string;
+  nextPath?: string;
 };
 
 type SkillsEditorProps = {
@@ -707,6 +709,7 @@ export function AddDetailsForm({
   initialTitle = "",
   initialOrganization = "",
   linkedinUrl = "",
+  nextPath = "",
 }: AddDetailsFormProps) {
   const router = useRouter();
   const draft = useSyncExternalStore(
@@ -843,7 +846,33 @@ export function AddDetailsForm({
       }
 
       clearPendingResumeDraft();
-      router.push(result.redirectTo);
+      let resolvedDestination = result.redirectTo;
+      const safePropNext = nextPath ? sanitizeRedirectPath(nextPath, "") : "";
+      if (safePropNext) {
+        resolvedDestination = safePropNext;
+      } else {
+        try {
+          const storedNext = window.sessionStorage.getItem(
+            "avtive_pending_invite_next"
+          );
+          const safeStored = storedNext
+            ? sanitizeRedirectPath(storedNext, "")
+            : "";
+          if (safeStored) {
+            resolvedDestination = safeStored;
+          }
+        } catch {
+          // Ignore storage read errors
+        }
+      }
+      if (resolvedDestination.startsWith("/workspaces/invite/")) {
+        try {
+          window.sessionStorage.removeItem("avtive_pending_invite_next");
+        } catch {
+          // Ignore storage cleanup errors
+        }
+      }
+      router.push(resolvedDestination);
       router.refresh();
     } finally {
       setLoading(false);

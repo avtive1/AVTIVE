@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
-import { isPublicSupabaseConfigured } from "@/lib/env";
+import {
+  isPublicSupabaseConfigured,
+  isServerSupabaseAdminConfigured,
+} from "@/lib/env";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
   normalizeWorkspaceRole,
@@ -699,6 +703,10 @@ export async function getWorkspaceInvitePreviewByToken(
           ? rec.workspace_icon_url
           : null,
       role: inviteRole,
+      invitedEmail:
+        typeof rec.invited_email === "string" ? rec.invited_email : null,
+      departmentName:
+        typeof rec.department_name === "string" ? rec.department_name : null,
       expiresAt: String(rec.expires_at ?? ""),
       emailMatches: Boolean(rec.email_matches),
     };
@@ -709,6 +717,7 @@ export async function getWorkspaceInvitePreviewByToken(
       [
         "not_found",
         "unauthorized",
+        "rate_limited",
         "expired",
         "accepted",
         "rejected",
@@ -721,4 +730,108 @@ export async function getWorkspaceInvitePreviewByToken(
       typeof rec.workspace_name === "string" ? rec.workspace_name : undefined,
     role: typeof rec.role === "string" ? rec.role : undefined,
   };
+}
+
+/**
+ * Rate-limited server-only invitation preview for unauthenticated invitees opening
+ * `/workspaces/invite/[token]`. Looks up strictly by SHA-256 token hash via admin client
+ * and returns ONLY safe display fields (never raw hashes, member rosters, or private data).
+ */
+export async function getPublicWorkspaceInvitePreviewByToken(
+  rawToken: string,
+  rateBucketKey: string
+): Promise<WorkspaceInvitePreview> {
+  if (!isServerSupabaseAdminConfigured()) {
+    return { status: "not_found" };
+  }
+
+  const clean = rawToken.trim();
+  if (clean.length < 16 || clean.length > 256) {
+    return { status: "not_found" };
+  }
+
+  try {
+    const admin = createAdminClient();
+    const { data: rateData, error: rateErr } = await admin.rpc(
+      "check_public_rate_limit",
+      {
+        p_bucket_key: rateBucketKey,
+        p_max_hits: 30,
+        p_window_seconds: 60,
+      }
+    );
+
+    if (
+      !rateErr &&
+      rateData &&
+      typeof rateData === "object" &&
+      (rateData as { allowed?: boolean }).allowed === false
+    ) {
+      return { status: "rate_limited" };
+    }
+
+    const tokenHash = hashWorkspaceInviteToken(clean);
+    const { data: invRow, error: invErr } = await admin
+      .from("workspace_invitations")
+      .select(
+        "workspace_id, email, role, department_name, status, expires_at"
+      )
+      .eq("token_hash", tokenHash)
+      .maybeSingle();
+
+    if (invErr || !invRow) {
+      return { status: "not_found" };
+    }
+
+    const { data: wsRow } = await admin
+      .from("workspaces")
+      .select("id, name, workspace_type, description, icon_url, status, archived_at")
+      .eq("id", invRow.workspace_id)
+      .maybeSingle();
+
+    if (!wsRow || wsRow.archived_at || (wsRow.status && wsRow.status !== "active")) {
+      return { status: "revoked", workspaceName: wsRow?.name };
+    }
+
+    if (invRow.status !== "pending") {
+      const normalizedStatus = (
+        ["accepted", "rejected", "revoked", "expired"].includes(invRow.status)
+          ? invRow.status
+          : "not_found"
+      ) as Exclude<WorkspaceInvitePreview["status"], "pending">;
+      return {
+        status: normalizedStatus,
+        workspaceName: wsRow.name,
+        role: invRow.role,
+      };
+    }
+
+    if (invRow.expires_at && Date.parse(invRow.expires_at) <= Date.now()) {
+      return {
+        status: "expired",
+        workspaceName: wsRow.name,
+        role: invRow.role,
+      };
+    }
+
+    const normalized = normalizeWorkspaceRole(invRow.role);
+    const inviteRole: Exclude<WorkspaceRole, "owner"> =
+      normalized === "owner" ? "member" : normalized;
+
+    return {
+      status: "pending",
+      workspaceId: wsRow.id,
+      workspaceName: wsRow.name,
+      workspaceType: normalizeWorkspaceType(wsRow.workspace_type, false),
+      workspaceDescription: wsRow.description ?? null,
+      workspaceIconUrl: wsRow.icon_url ?? null,
+      role: inviteRole,
+      departmentName: invRow.department_name ?? null,
+      invitedEmail: invRow.email ?? null,
+      expiresAt: invRow.expires_at,
+      emailMatches: false,
+    };
+  } catch {
+    return { status: "not_found" };
+  }
 }

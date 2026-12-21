@@ -112,9 +112,12 @@ export type WorkspaceInvitePreview =
       status: "pending";
       workspaceId: string;
       workspaceName: string;
+      workspaceType?: WorkspaceType;
       workspaceDescription: string | null;
       workspaceIconUrl: string | null;
       role: Exclude<WorkspaceRole, "owner">;
+      departmentName?: string | null;
+      invitedEmail?: string | null;
       expiresAt: string;
       emailMatches: boolean;
     }
@@ -122,6 +125,7 @@ export type WorkspaceInvitePreview =
       status:
         | "not_found"
         | "unauthorized"
+        | "rate_limited"
         | "expired"
         | "accepted"
         | "rejected"

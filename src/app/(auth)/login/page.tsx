@@ -11,7 +11,7 @@ const CALLBACK_ERROR_MESSAGES: Record<string, string> = {
 };
 
 type LoginPageProps = {
-  searchParams: Promise<{ error?: string; next?: string }>;
+  searchParams: Promise<{ error?: string; next?: string; email?: string }>;
 };
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
@@ -20,6 +20,13 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     ? CALLBACK_ERROR_MESSAGES[params.error] ?? ""
     : "";
   const nextPath = params.next ? sanitizeRedirectPath(params.next, "") : "";
+  const initialEmail = (params.email ?? "").trim();
 
-  return <LoginForm initialError={initialError} nextPath={nextPath} />;
+  return (
+    <LoginForm
+      initialError={initialError}
+      initialEmail={initialEmail}
+      nextPath={nextPath}
+    />
+  );
 }
