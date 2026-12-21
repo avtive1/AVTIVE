@@ -10,6 +10,7 @@ import {
 import { hasModulePermission } from "@/features/workspaces/permissions";
 import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
+import { formatUserSafeDbError } from "@/lib/security/safe-error";
 import { createClient } from "@/lib/supabase/server";
 import {
   contactTagSchema,
@@ -22,15 +23,11 @@ export type ContactActionResult<T = undefined> =
   | { ok: true; data?: T; message: string }
   | { ok: false; message: string };
 
-function missingTableMessage(error: { code?: string; message?: string }): string | null {
-  if (
-    error.code === "PGRST205" ||
-    error.code === "42P01" ||
-    error.message?.includes("schema cache")
-  ) {
-    return "Contact Management requires applying the latest V1 database migration.";
-  }
-  return null;
+function safeContactDbError(error: { code?: string; message?: string } | null | undefined): string {
+  return formatUserSafeDbError(
+    error,
+    "We couldn't update your contacts right now. Please try again."
+  );
 }
 
 function isSameDepartment(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -179,7 +176,7 @@ export async function saveContactAction(
     if (error) {
       return {
         ok: false,
-        message: missingTableMessage(error) ?? error.message,
+        message: safeContactDbError(error),
       };
     }
 
@@ -240,7 +237,7 @@ export async function saveContactAction(
     return {
       ok: false,
       message:
-        (error ? missingTableMessage(error) ?? error.message : null) ??
+        (error ? safeContactDbError(error) : null) ??
         "Unable to save contact.",
     };
   }
@@ -292,7 +289,7 @@ export async function deleteContactAction(
   if (error) {
     return {
       ok: false,
-      message: missingTableMessage(error) ?? error.message,
+      message: safeContactDbError(error),
     };
   }
 
@@ -354,7 +351,7 @@ export async function disconnectContactAction(
   if (error) {
     return {
       ok: false,
-      message: missingTableMessage(error) ?? error.message,
+      message: safeContactDbError(error),
     };
   }
 
@@ -464,7 +461,7 @@ export async function createContactTagAction(
     return {
       ok: false,
       message:
-        (error ? missingTableMessage(error) ?? error.message : null) ??
+        (error ? safeContactDbError(error) : null) ??
         "Unable to create tag.",
     };
   }
@@ -547,7 +544,7 @@ export async function renameContactTagAction(input: {
     return {
       ok: false,
       message:
-        (error ? missingTableMessage(error) ?? error.message : null) ??
+        (error ? safeContactDbError(error) : null) ??
         "Tag not found or you do not have permission to rename it.",
     };
   }
@@ -603,7 +600,7 @@ export async function deleteContactTagAction(
   if (error) {
     return {
       ok: false,
-      message: missingTableMessage(error) ?? error.message,
+      message: safeContactDbError(error),
     };
   }
 
@@ -652,7 +649,7 @@ export async function toggleContactTagAction(input: {
       { onConflict: "contact_id,tag_id" }
     );
     if (error) {
-      return { ok: false, message: missingTableMessage(error) ?? error.message };
+      return { ok: false, message: safeContactDbError(error) };
     }
   } else {
     const { error } = await supabase
@@ -661,7 +658,7 @@ export async function toggleContactTagAction(input: {
       .eq("contact_id", input.contactId)
       .eq("tag_id", input.tagId);
     if (error) {
-      return { ok: false, message: missingTableMessage(error) ?? error.message };
+      return { ok: false, message: safeContactDbError(error) };
     }
   }
 
