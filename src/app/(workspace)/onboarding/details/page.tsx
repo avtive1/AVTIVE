@@ -3,7 +3,7 @@ import { AddDetailsForm } from "@/features/onboarding/components/AddDetailsForm"
 import { getOnboardingState } from "@/features/onboarding/onboarding.queries";
 
 type OnboardingDetailsPageProps = {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; source?: string }>;
 };
 
 export default async function OnboardingDetailsPage({
@@ -14,17 +14,28 @@ export default async function OnboardingDetailsPage({
     searchParams,
   ]);
   const nextPath = params.next ? sanitizeRedirectPath(params.next, "") : "";
+  const source = typeof params.source === "string" ? params.source : "";
 
   return (
     <AddDetailsForm
       userId={state.userId}
       fullName={state.fullName}
-      initialEmail={state.email}
+      initialEmail={state.contactEmail || state.email}
       initial={state.initial}
       avatarUrl={state.avatarUrl}
       initialTitle={state.title}
       initialOrganization={state.organization}
+      initialAbout={state.about}
+      initialCountryCode={state.countryCode}
+      initialPhone={state.phone}
+      initialWebsite={state.websiteUrl}
+      initialSkills={state.skills}
+      initialServices={state.services}
+      initialSocialLinks={state.socialLinks}
+      initialPortfolioLinks={state.portfolioLinks}
       linkedinUrl={state.linkedinUrl}
+      serverDraft={state.serverDraft}
+      source={source}
       nextPath={nextPath}
     />
   );

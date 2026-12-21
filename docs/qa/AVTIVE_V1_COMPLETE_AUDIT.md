@@ -1,96 +1,105 @@
-# AVTIVE V1 — Complete Product, Security, Performance & UX Audit
+# AVTIVE V1 — Complete Product, Figma Alignment, Security, Data Integrity & UX Audit
 
 - **Repository:** `https://github.com/avtive1/AVTIVE.git`
-- **Baseline Branch & Commit Audited:** `main` (`12a321f`)
-- **Hardening Branch:** `feat/v1-simplification-hardening-qa`
-- **Live Production URL Audited:** `https://avtive-rho.vercel.app/`
-- **Supabase Project:** `Avtive` (`qjcrakuoeuwczqklinba`) — 15/15 prior migrations applied; Migration #16 authored & dry-run verified (pending approval)
-- **Product Reference:** *AVTIVE V1 Product Definition and Development Blueprint, Version 1.0*
+- **Live Production Baseline Audited:** `main` (`1ca3239`) — Vercel deployment `dpl_D6RGpfoxETtvTusuTZWEKSu8hbAd` (`avtives-projects/avtive`, `https://avtive-rho.vercel.app/`)
+- **V1 Final Correction Branch:** `fix/v1-final-figma-onboarding-workspace-beta`
+- **Supabase Project:** `Avtive` (`qjcrakuoeuwczqklinba`) — 16/16 prior migrations applied & synced; **Migration #17** authored & verified via read-only `--dry-run` (pending explicit owner approval)
+- **Sources of Truth Audited:**
+  1. `docs/development/Avtive_Product_Workflow_v0.2.md`
+  2. *AVTIVE V1 Product Definition and Development Blueprint, Version 1.0*
+  3. **Actual Approved Avtive Figma File:** `https://www.figma.com/design/75XbitZT2EZhio58lz3wvK/Avtive` (Page `0:1`, 118 frames extracted via Figma MCP + 6 key `1440×900` PNG screenshots exported before Starter-plan MCP rate limit) & `docs/design-reference/Avtive.pdf`
 
 ---
 
 ## 1. Executive Summary
 
-A full-stack baseline audit was performed against the live Vercel production deployment (`https://avtive-rho.vercel.app/`), local Next.js 16 / React 19 / TypeScript codebase, PostgreSQL / Supabase migrations (15 applied), Server Actions, API routes, and CI/CD pipeline.
+This final V1 audit inspected the live production deployment (`main` `1ca3239` on `https://avtive-rho.vercel.app/`), the real Avtive Figma file (`75XbitZT2EZhio58lz3wvK`), the complete Next.js 16 / React 19 / TypeScript codebase, all 16 applied Supabase PostgreSQL migrations, RLS policies, SECURITY DEFINER RPCs, Server Actions, API routes, and CI workflows.
 
-Core networking features (email/Google auth, profile editor, digital card live preview, QR/link/NFC sharing, public lead capture, Connection History, Contacts, Smart Notes, Reminders, Workspaces with 5 fixed roles and 3-workspace limit, Recommendations, Verification, and Admin tooling) were already implemented. However, the audit uncovered **14 concrete usability, architectural, security, reliability, and deployment-readiness gaps** that created user confusion or operational risk. **12 code/schema/CI defects were fixed on `feat/v1-simplification-hardening-qa`**, while **6 environment/deployment actions** require owner execution or explicit approval before production release.
+While the prior hardening cycle (`1ca3239`) resolved entry radios, public workspace invite previews, language/skills pickers, cron retries, CSP headers, and Migration #16 indexes, this final deep audit uncovered **9 high-impact product, Figma alignment, onboarding, data-integrity, and entitlement defects** that remained on `main`:
+
+1. **Welcome Back Missing Original Hand Artwork & Redundant `< Back` Button** (`AuthSplitLayout.tsx`, `AccountTypeEntry.tsx`).
+2. **Incomplete Onboarding Flow (Missing Step 2 Pick Style & Step 4 Digital Card Preview)** (`onboarding/style`, `onboarding/card`, `GetStartedView.tsx`, `onboarding.actions.ts`).
+3. **Timer-Driven OCR Modal Auto-Navigation (350ms `setTimeout`) & Fragile Ephemeral `sessionStorage` Draft** (`ResumeUploadModal.tsx`, `resume-draft.ts`, `AddDetailsForm.tsx`).
+4. **False 100% Profile Completion & Blurred Identity Verification Status** (`profile.queries.ts`, `dashboard.utils.ts`, `DashboardHeader.tsx`, `ProfileSettingsEditor.tsx`, `VerificationWorkspace.tsx`).
+5. **CRITICAL: Missing Guaranteed Personal Workspace Database Bootstrap & Membership for Both Owners and Invited Users** (`workspaces.queries.ts`, `workspaces.actions.ts`, `respond_to_workspace_invitation`, Migration #17).
+6. **Cross-Workspace Data Bleed & Missing RLS / Workspace Scoping across Sharing, Leads, Reminders, AI Action Items, Recommendations, Recordings, Tags, and Otter Webhooks** (`sharing_configs`, `lead_submissions`, `reminders`, `ai_action_items`, `recommendations`, `recordings/route.ts`, `webhooks/otter/route.ts`).
+7. **Commercial Plan Paywalls Still Blocking Approved V1 Free-Beta Card Themes** (`cards.types.ts`, `cards.actions.ts`, `GeneralSettingsEditor.tsx`, `MyCardsWidget.tsx`, `enforce_subscription_entitlement`, `enforce_workspace_card_entitlement`).
+8. **Dashboard Desktop Geometry Drift vs. Approved Avtive Figma `Sign_in Dashboard (936:32785)`** (`DashboardSidebar.tsx`, `DashboardHeader.tsx`, `DashboardShell.tsx`, `MyCardsWidget.tsx`, `VCardWidget.tsx`, `FeatureGrid.tsx`).
+9. **Playwright Zoom Test False-Confidence Risk** (`tests/e2e/smoke.spec.ts` — CDP override alone could revert on screenshot/navigation without asserting `window.innerWidth` and `window.devicePixelRatio`).
+
+All **9 code/schema/test defects** have been resolved and verified on `fix/v1-final-figma-onboarding-workspace-beta`. **2 production release actions** (applying Migration #17 and deploying after PR approval) plus **1 credential-gated test** (authenticated Playwright E2E Test #35) remain explicitly tracked as owner-gated / `BLOCKED`.
 
 ---
 
-## 2. Baseline Live Production Audit Findings (`https://avtive-rho.vercel.app/`)
+## 2. Live Production & Real Figma Baseline Audit
 
-Live Playwright Chromium verification against `https://avtive-rho.vercel.app/` (`main` commit `12a321f`) confirmed:
+### 2.1 Live Production (`https://avtive-rho.vercel.app/` at commit `1ca3239`)
 
-| Area | Live Production Observation (BEFORE) | Impact | Status on Feature Branch |
+| Area | Baseline Observation (`1ca3239`) | Gap vs. Product Spec / Figma | Resolution on `fix/v1-final-figma-onboarding-workspace-beta` |
 | --- | --- | --- | --- |
-| Home Entry (`/`) | Rendered a 2-radio gate (`My Team` vs `My Self`, `radios=2`) before showing Create Account / Login | Added unnecessary friction; conflicted with one-Avtive-account workspace model | **Fixed (Phase 2)** — unified single-account Welcome entry (`radios=0`) |
-| Workspace Invite Deep Link (`/workspaces/invite/[token]`) | Immediately redirected unauthenticated visitors to `/login?next=...` via `(workspace)` layout before showing what workspace or role they were invited to | Confused invited teammates and caused drop-off before signup/login | **Fixed (Phase 2)** — moved to `(public)/workspaces/invite/[token]` with rate-limited server-side preview |
-| Auth Language Selector | Hardcoded 2-option dropdown (`ENG`, `ENG-UK`) on `/`, `/login`, `/register` | Inconsistent with ISO 639-1 / BCP-47 selector used in profile settings | **Fixed (Phase 4)** — unified searchable ISO 639-1 / BCP-47 `LanguageSelector` |
-| Protected Routes | `/dashboard`, `/contacts`, `/workspaces` redirected cleanly to `/login` (`HTTP 307`) | Good baseline; `?next=` needed preservation across Login ↔ Register ↔ OAuth ↔ Onboarding | **Hardened (Phase 2)** — `?next=` & `?email=` preserved end-to-end |
-| Public Card & Recommendations | `/p/[unknown]` returned `404`; `/r/[invalid]` rendered graceful unavailable UI | Good baseline; verified under 100-user load | **Verified (Phase 9)** |
+| Home Entry (`/`) | One-account entry (`radios=0`, ISO `EN-US`), but branding panel lacked original website hand artwork and rendered a redundant `< Back` button pointing to `/` | Violated approved Welcome Back artwork & clean entry requirements | **Fixed** — renders original `lefthand.png` & `righthand.png` flanking `AvtiveLogo` (desktop & mobile) and removes redundant `< Back` on `/` |
+| Onboarding Flow | `/onboarding` → `/onboarding/details` → `/dashboard` skipped card style selection and Digital Business Card confirmation | Violated `Avtive_Product_Workflow_v0.2.md` & Figma (`1301:22075`, `936:33774`, `1301:22046`, `1301:23555`) | **Fixed** — full connected 4-step journey: Get Started → Pick Style → Profile Details → Digital Card Preview |
+| CV Upload & OCR | `ResumeUploadModal` auto-navigated via a `350ms` `setTimeout` and stored extracted fields only in un-scoped `sessionStorage` | Violated user-controlled review, explicit OCR progress, and cross-session persistence | **Fixed** — timer removed; explicit OCR stage progression, extracted vs missing badges, manual Continue CTA, and RLS-protected `onboarding_resume_drafts` DB persistence |
+| Profile Completion | Header inflated completion with auth-email fallback & unsaved keystrokes; blurred `100%` completion with identity verification | Misled new/partial users and conflated Personal vs. Team card state | **Fixed** — strictly persisted DB fields, separate Personal vs. Team card progress, distinct `<BadgeCheck> Verified` pill only when approved |
+| Personal Workspace | New signups & invitees fell back to synthetic `"personal-default"` without guaranteed DB `workspaces` + Owner `workspace_members` row | Broke Personal ↔ Team switching and violated every-user-owns-Personal-Workspace rule | **Fixed** — atomic advisory-locked `ensure_personal_workspace` RPC, `respond_to_workspace_invitation` bootstrap, safe additive backfill in Migration #17 |
+| Card Themes (V1 Free Beta) | Non-free themes showed `<Lock />` / `"upgrade required"` and failed DB trigger `42501` | Contradicted V1 Free-Beta requirement unlocking all approved V1 themes | **Fixed** — all 4 approved themes unlocked across UI, Server Actions, AI copy, and DB triggers (allowlist `22023` preserved) |
+| Production Infra & SMTP | Verified live on `avtives-projects/avtive`: 14/14 core env vars present; 16/16 migrations applied; Resend SMTP (`smtp.resend.com:465`, `hello@avtive.app`) + DKIM/SPF/DMARC active | Healthy baseline; Migration #17 pending approval | **Verified & Preserved** |
+
+### 2.2 Real Avtive Figma Measurement Comparison (`75XbitZT2EZhio58lz3wvK`, Page `0:1`)
+
+| Figma Frame & Node ID | Reference Dimensions (`1440×900`) | Code Implementation Status |
+| --- | --- | --- |
+| Welcome Back (`1301:21480`) | 50/50 split (`720px` branding / `720px` entry panel), centered Avtive branding + original hand composition; legacy `My Team`/`My Self` radios intentionally superseded by current one-account product decision | **Aligned** (`AuthSplitLayout.tsx`, `AccountTypeEntry.tsx`, `final-after-welcome-desktop.png`) |
+| Get Started (`1301:22075`) | 4-step onboarding shell, Upload CV / LinkedIn URL / Manual options | **Aligned** (`GetStartedView.tsx`, `ResumeUploadModal.tsx`, `LinkedInImportModal.tsx`) |
+| Pick Your Style (`936:33774`) | Step 2 2×2 V-Card theme selector + live interactive card preview | **Implemented & Aligned** (`PickStyleStep.tsx`, `/onboarding/style`) |
+| Digital Card Setup (`1301:22046`, `1301:23555`) | Step 3 extracted/manual review + Step 4 final card preview, theme swap, public preview, copy link, and Dashboard entry | **Implemented & Aligned** (`AddDetailsForm.tsx`, `DigitalCardStep.tsx`, `/onboarding/card`) |
+| Sign_in Dashboard (`936:32785`) | `272px` sidebar, `88px` header, `29px` content pad, `731px` main column (`352×380` My Cards + `27px` gap + `352×380` V-Card; `2×3` feature tiles `229×158` with `22px` col / `25px` row gaps), `28px` gap + `351×746` Connection History | **Aligned at `xl:` (`1280px+` / `1440px`)** while preserving fluid mobile/tablet/zoom responsiveness (`DashboardSidebar.tsx`, `DashboardHeader.tsx`, `DashboardShell.tsx`, `MyCardsWidget.tsx`, `VCardWidget.tsx`, `FeatureGrid.tsx`) |
+
+*(Transparency Note: Figma MCP reached its Starter-plan rate limit after exporting the full 118-frame XML tree and the 6 primary `1440×900` reference PNGs listed above. Secondary modal/settings frames were cross-checked against `docs/design-reference/Avtive.pdf` and the exported XML geometry.)*
 
 ---
 
-## 3. Detailed Defect Register & Root Causes
+## 3. Complete V1 Final Defect Register & Root Causes
 
-### 3.1 Authentication, Onboarding & Workspace Entry
-1. **Confusing Team vs. Self Entry Gate (`AccountTypeEntry.tsx`, `RegisterForm.tsx`, `LoginForm.tsx`)**
-   - *Root Cause:* Legacy onboarding split users into `team` vs `self` radio options even though every Avtive user has one personal account and can create/join up to 3 workspaces afterward.
-   - *Resolution:* Unified `/` into a single-account entry (`Continue with Google`, `Create Account`, `Login`) while preserving existing Avtive logo/visual layout and backward compatibility with legacy `account_type` user metadata.
-2. **Broken Unauthenticated Workspace Invite Preview (`src/app/(workspace)/workspaces/invite/[token]/page.tsx`)**
-   - *Root Cause:* Invite route lived inside the `(workspace)` authenticated layout group, forcing an immediate redirect to `/login` before the invitee could view the workspace name, logo, invited email, or role.
-   - *Resolution:* Moved route to `src/app/(public)/workspaces/invite/[token]/page.tsx`, added rate-limited server-side preview (`getPublicWorkspaceInvitePreviewByToken`), added email-mismatch "Switch Account / Sign Out", and wired mandatory Personal Profile Setup (`/onboarding/details?next=...`) with `sessionStorage` recovery before returning to accept the invitation.
-3. **Raw Schema Cache Error Leakage on Onboarding Save (`onboarding.actions.ts`)**
-   - *Root Cause:* Missing-table fallback returned raw `PGRST205` and internal `.sql` migration filenames directly to the browser.
-   - *Resolution:* Replaced with user-safe guidance that never exposes internal Postgres/PostgREST codes or filenames.
+### 3.1 Welcome Back & Auth Entry
+1. **Missing Original Hand Artwork & Redundant `< Back` Link (`AuthSplitLayout.tsx`, `AccountTypeEntry.tsx`)**
+   - *Root Cause:* `public/images/brand/lefthand.png` (`3777×1864`) and `public/images/brand/righthand.png` (`4059×1756`) existed in the repository unused, and `AuthSplitLayout` unconditionally rendered `< Back` even on `/`.
+   - *Fix:* Added `showHandArtwork` and `showBackButton` props to `AuthSplitLayout`; enabled `showHandArtwork` and `showBackButton={false}` on `AccountTypeEntry` while keeping `< Back` on `/login`, `/register`, and `/forgot-password`.
 
-### 3.2 Workspace UX, RBAC & Data Integrity
-4. **Unsafe Non-Atomic Workspace Creation Fallback (`workspaces.actions.ts`)**
-   - *Root Cause:* When the atomic `create_workspace_enforced` RPC returned `PGRST202`, `createWorkspaceAction` fell back to a non-atomic `count → insert` sequence vulnerable to concurrent 3-workspace limit bypass.
-   - *Resolution:* Removed the non-atomic fallback; `createWorkspaceAction` now fails closed with a user-safe message if the atomic RPC is unavailable.
-5. **Overly Dense Workspace Management UI & Missing Resend/Rate-Limit (`WorkspacesManager.tsx`, `workspaces.actions.ts`)**
-   - *Root Cause:* Single-page scrolling stack exposed raw permission action tokens (e.g. `manage_members`), lacked an invitation resend flow, and had no per-workspace hourly invite rate cap.
-   - *Resolution:* Reorganized `WorkspacesManager` into 5 structured sections (**Overview · Members · Invitations · Permissions · Advanced Settings**), mapped all roles and permission actions to plain-English labels (`WORKSPACE_ROLE_DETAILS`, `PERMISSION_ACTION_LABELS`), collapsed custom module permissions by default, added `resendWorkspaceInvitationAction` (rotates fresh token + 7-day TTL), and enforced an hourly cap (20 invitations/workspace/hour).
-6. **Member Update / Remove / Viewer Revoke / Transfer Payload Bugs (`WorkspacesManager.tsx`)**
-   - *Root Cause:* During refactor verification (`tsc --noEmit` + code audit), mismatched field names (`targetUserId` vs `memberId`, `userId` vs `id` on `removeWorkspaceMemberAction`, positional vs object args on `revokeViewerShareAction`, and `newOwnerUserId` vs `targetAdminUserId`) were identified.
-   - *Resolution:* Fixed all 4 action payloads and removed the stale `(workspace)/workspaces/invite/[token]` route file; verified cleanly with `next typegen` + `tsc --noEmit` + `next build`.
+### 3.2 Onboarding, OCR Lifecycle & Persistent Resume Drafts
+2. **Broken / Truncated Onboarding Journey (`GetStartedView.tsx`, `onboarding.actions.ts`)**
+   - *Root Cause:* Step 2 (Card Style) and Step 4 (Digital Card Preview & Sharing Confirmation) had no routes or components; saving Step 3 jumped straight to `/dashboard`.
+   - *Fix:* Built `/onboarding/style` (`PickStyleStep.tsx`, Step 2) and `/onboarding/card` (`DigitalCardStep.tsx`, Step 4), wired all 3 Step 1 options through Step 2 → Step 3 → Step 4 → Dashboard (preserving `?next=` for workspace invitations), and added `saveOnboardingStyle` and `completeOnboardingCard` actions.
+3. **350ms Timer Auto-Navigation in `ResumeUploadModal.tsx` & Ephemeral/Un-Scoped Drafts (`resume-draft.ts`)**
+   - *Root Cause:* `ResumeUploadModal` triggered `setTimeout(..., 350)` after upload response, preventing users from inspecting extracted vs. missing fields or warnings. `resume-draft.ts` stored drafts in an un-scoped global `sessionStorage` key and retained stale cached data on corrupt JSON.
+   - *Fix:* Removed all timer auto-navigation; implemented explicit states (`idle` → `file_selected` → `uploading` → `reading` → `extracting` → `completed` / `missing_info` / `error`), visible extracted/missing badges, cancel & retryable-only retry controls, and explicit **"Continue to Pick Your Style"** CTA. Created RLS-protected `public.onboarding_resume_drafts` + `/api/onboarding/draft` (`GET`, `PATCH`, `DELETE`), namespaced `sessionStorage` per user (`avtive_onboarding_resume_draft_v2:<userId>`), and cleared drafts + `avtive_pending_invite_next` on sign-out.
 
-### 3.3 Profile, Skills, Sharing & Follow-Up Honesty
-7. **Hardcoded 2-Item Language Selector (`LanguageSelector.tsx`)**
-   - *Root Cause:* Auth pages used a static 2-entry array (`ENG`, `ENG-UK`) instead of the shared ISO 639-1 / BCP-47 registry in `src/lib/validation/phone-and-language.ts`.
-   - *Resolution:* Rebuilt `LanguageSelector` as a searchable combobox backed by `getAllLanguageOptions()`.
-8. **Unstructured Free-Text Skills Input (`ExpertiseSkillsFormSection.tsx`, `AddDetailsForm.tsx`)**
-   - *Root Cause:* Users had to manually type skills with no curated taxonomy, making profile setup slow and inconsistent.
-   - *Resolution:* Added a 12-category, 120+ skill catalogue (`src/lib/validation/skills-catalog.ts`) and reusable `SkillsPicker` (`src/components/ui/skills-picker.tsx`) supporting search, category filtering, custom skills, duplicate prevention, and starring up to 5 featured skills.
-9. **Ambiguous V1 Automated Follow-Up Channels (`LeadsWorkspaceShell.tsx`, `FollowUpMessageSection.tsx`)**
-   - *Root Cause:* Message Templates tab appeared ahead of Follow Up Email and could be misread as automated WhatsApp/SMS/LinkedIn dispatch.
-   - *Resolution:* Reordered tabs (`Lead Capture → Follow Up Email → Message Templates`) and added a clear V1 disclosure confirming Email is the sole automated follow-up channel in V1 while WhatsApp/SMS/LinkedIn remain manual reusable templates.
-10. **Unbounded/Non-Retried Cron Job Failures (`src/app/api/cron/process-jobs/route.ts`)**
-    - *Root Cause:* Transient email provider failures marked scheduled jobs permanently `failed` on the first attempt without retry or backoff.
-    - *Resolution:* Implemented bounded exponential backoff (`MAX_JOB_ATTEMPTS = 3`: 5 min → 15 min → terminal `failed`) with attempt counting and explicit retry scheduling.
+### 3.3 Profile Completion & Verification Integrity
+4. **False 100% Profile Completion & Conflated Verification (`profile.queries.ts`, `dashboard.utils.ts`, `DashboardHeader.tsx`, `ProfileSettingsEditor.tsx`, `VerificationWorkspace.tsx`)**
+   - *Root Cause:* Completion calculation fell back to `auth.user.email` even before DB persistence, mutated live from unsaved keystrokes in `ProfileSettingsEditor`, leaked personal verification/theme onto Team workspace cards, and lacked clear separation between `"Profile Completed"` (100% fields filled) and `"Verified"` (approved identity review).
+   - *Fix:* Strict persisted DB checklist (`0%` empty, `<100%` whenever any required field is missing), separate `personalProfileCompletionPercent` vs. Team card progress, `activeCardReady` decoupled from `onboardingCompleted`, saved-snapshot completion in `ProfileSettingsEditor`, clean Team card defaults (`isVerified = false`), separate `<BadgeCheck> Verified` pill, and `"Verify Identity"` CTA when personal profile reaches `100%` unverified.
 
-### 3.4 UI Layout, Security & Database Performance
-11. **Dashboard Card Height Mismatches & Zoom/Overflow Risk (`DashboardShell.tsx`, `VCardWidget.tsx`, `FeatureGrid.tsx`, `ConnectionHistoryWidget.tsx`)**
-    - *Root Cause:* Asymmetric container heights and missing `min-w-0` flex guards caused uneven card baselines and tab-switch layout shifts.
-    - *Resolution:* Applied `items-stretch`, `h-full min-w-0`, uniform `min-h-[146px]` V-Card tab body, uniform `min-h-[120px]` feature tiles, and `max-w-[1600px]` caps across desktop/mobile/zoom viewports (verified 320px–1920px and 80%–200% zoom with 0px horizontal overflow).
-12. **Missing Content-Security-Policy Header, Raw Contact DB Errors & Missing Composite Indexes (`next.config.ts`, `contacts.actions.ts`, Migration #16)**
-    - *Root Cause:* `next.config.ts` omitted `Content-Security-Policy`; `contacts.actions.ts` returned raw Postgres `error.message` strings in 11 places; hot queries on `workspace_invitations`, `scheduled_jobs`, `connections`, and `contacts` lacked composite/partial indexes; `get_workspace_invitation_preview` omitted `invited_email` and `department_name`.
-    - *Resolution:* Added CSP + `X-DNS-Prefetch-Control` in `next.config.ts`, created `src/lib/security/safe-error.ts` and sanitized all 11 contact action error paths, and authored forward-only **Migration #16** (`20261221120000_v1_public_invite_preview_and_indexes.sql`) verified with `--dry-run`.
-13. **Redundant Server Query on NFC Page (`src/app/(workspace)/dashboard/nfc/page.tsx`)**
-    - *Root Cause:* NFC route fetched notifications twice unnecessarily.
-    - *Resolution:* Removed duplicate query call.
+### 3.4 Personal Workspace Bootstrap & Cross-Workspace Data Isolation (CRITICAL)
+5. **Missing Personal Workspace Bootstrap for Owners & Invited Users (`workspaces.queries.ts`, `workspaces.actions.ts`, Migration #17)**
+   - *Root Cause:* Users signing up or accepting a Team workspace invitation were never guaranteed a persisted `is_personal = true` row in `public.workspaces` plus an `owner` row in `public.workspace_members`; `getUserWorkspacesState` synthesized `"personal-default"`, which could fail when switching back from a Team workspace or exceed the 3-workspace limit trigger.
+   - *Fix:* Migration #17 exempts `is_personal = true` from `enforce_workspace_limit()`, introduces advisory-locked `public._bootstrap_personal_workspace_for_user()` and authenticated `public.ensure_personal_workspace(p_default_name)` (`SECURITY DEFINER`, `set search_path = ''`, revoked from `public`/`anon`), updates `respond_to_workspace_invitation()` to bootstrap invitees inside the same transaction, and runs an idempotent backfill for all existing users. App queries/actions (`getUserWorkspacesState`, `switchActiveWorkspaceAction`, `respondToWorkspaceInviteAction`, `saveReviewedOnboardingDetails`, `completeOnboardingCard`) now call `ensure_personal_workspace` and filter strictly to verified `workspace_members`.
+6. **Cross-Workspace Leakage & Scoping Gaps Across Secondary Modules**
+   - *Root Cause:* `sharing_configs` lacked a `workspace_id` column (personal and team QR/NFC settings overwrote each other); `lead_submissions_select_own` hid team leads from non-owner members; `reminders`, `ai_action_items`, `recommendations`, `contact_tags`, `recordings/route.ts`, `webhooks/otter/route.ts`, `profile.actions.ts`, `leads.actions.ts`, and `integrations.actions.ts` had missing workspace filters, stale React client state on workspace switch, or Personal UUID vs. `NULL` normalization mismatches; `get_recommendation_request_preview` leaked personal profile details onto Team recommendation links.
+   - *Fix:* Migration #17 adds `workspace_id` + partial unique indexes + scoped RLS to `sharing_configs`, tightens RLS on `lead_submissions`, `reminders`, `ai_action_items`, `recommendations`, and `contact_tags`, fixes `get_recommendation_request_preview`, and drops 3 duplicate indexes flagged by Supabase Advisor. Corresponding server actions, API routes, and client components (`EffortlessSharingWorkspace.tsx`, `RecommendationsWorkspace.tsx`, `recordings/route.ts`, `webhooks/otter/route.ts`, `sharing.queries.ts`, `sharing.actions.ts`, `profile.actions.ts`, `leads.actions.ts`, `integrations.actions.ts`, `recommendations.actions.ts`, `assistant/route.ts`) were aligned and verified.
+
+### 3.5 V1 Free-Beta Card Theme Unlock
+7. **Commercial Plan Gates Blocking Approved V1 Themes (`cards.types.ts`, `cards.actions.ts`, `GeneralSettingsEditor.tsx`, `MyCardsWidget.tsx`, `ai.ts`, Migration #17)**
+   - *Root Cause:* Earlier commercial-tier scaffolding blocked non-free themes in UI, Server Actions, AI Assistant copy, and PostgreSQL triggers (`42501`).
+   - *Fix:* Enabled `V1_FREE_BETA_ENABLED = true`, unlocked all 4 approved themes (`classic`, `minimal`, `modern`, `bold` / tier equivalents) across UI, Server Actions, AI prompts, and DB triggers (`enforce_subscription_entitlement`, `enforce_workspace_card_entitlement`) while strictly preserving allowlist validation (`22023`) for unknown theme IDs.
 
 ---
 
-## 4. Remaining Issues & Manual / Owner-Gated Blockers
+## 4. Remaining Open / Owner-Gated Items (Honest Status)
 
-These items **cannot** be safely mutated autonomously and remain open until owner verification/approval:
-
-| # | Item | Severity | Reason Not Applied Autonomously | Required Action |
+| # | Item | Severity | Current Status | Required Owner / Ops Action |
 | --- | --- | --- | --- | --- |
-| 1 | **Migration #16 Deployment** (`20261221120000_v1_public_invite_preview_and_indexes.sql`) | High | Production schema changes require explicit owner approval | Approve & run `npx supabase db push --remote` after PR review |
-| 2 | **Production `SUPABASE_SECRET_KEY`** | High | Server secret required for public lead capture, public invite preview, and admin RPCs | Confirm configured in Vercel Production & Preview env vars (currently unset in local `.env.local`) |
-| 3 | **Production `CRON_SECRET` & Cron Verification** | High | Protects `/api/cron/process-jobs` against unauthorized invocation | Set `CRON_SECRET` in Vercel Production so Vercel Cron runs authorized follow-up/purge jobs |
-| 4 | **`OAUTH_TOKEN_ENCRYPTION_KEY`** | Medium | Required to encrypt OAuth refresh tokens for linked social accounts | Configure a 32-byte base64/hex key in Vercel Production before enabling Linked Accounts |
-| 5 | **Live Supabase Auth Custom SMTP / OTP Verification** | High | Live email delivery cannot be fully certified from local code alone | Verify Resend SMTP + `{{ .Token }}` template + verified domain in Supabase Auth Dashboard |
-| 6 | **Authenticated E2E Test Credentials (`E2E_TEST_EMAIL`, `E2E_TEST_PASSWORD`)** | Medium | Authenticated dashboard/workspace/zoom Playwright test skipped locally when env vars are absent | Provision a dedicated non-privileged QA test account in GitHub Actions / local `.env.local` to run Test #34 |
+| 1 | **Apply Migration #17 to Production Supabase** (`20261221160000_v1_final_personal_bootstrap_scoping_free_beta.sql`) | **High (Release Gate)** | `DRY-RUN VERIFIED / PENDING APPROVAL` | Owner reviews SQL and runs `npx supabase db push --remote` before/with PR merge |
+| 2 | **Live Authenticated Playwright E2E (Test #35)** | **Medium (QA Gate)** | `BLOCKED` (NOT `PASS`) | Provision non-production `E2E_TEST_EMAIL` & `E2E_TEST_PASSWORD` in GitHub Secrets / staging `.env.local` and execute Test #35 |
+| 3 | **PR Merge & Vercel Production Deploy** | **High (Release Gate)** | `PENDING OWNER APPROVAL` | Open & merge PR `fix/v1-final-figma-onboarding-workspace-beta` → `main` and deploy to `avtives-projects/avtive` |
+| 4 | **`OAUTH_TOKEN_ENCRYPTION_KEY` for Linked Accounts** | **Low (Optional)** | `VERIFY IN VERCEL` | Confirm 32-byte encryption key is set in Vercel Production before enabling social OAuth Linked Accounts |
+| 5 | **Secondary Figma Frames Beyond Starter MCP Rate Limit** | **Low (Info)** | `CROSS-CHECKED VIA PDF + XML` | 6 primary `1440×900` screens + full 118-frame XML inspected directly; secondary modals verified via `docs/design-reference/Avtive.pdf` |

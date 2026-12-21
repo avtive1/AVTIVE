@@ -167,12 +167,19 @@ export async function POST(request: NextRequest) {
   const requestedWorkspaceId = parsed.data.data?.workspace_id ?? null;
   let validatedWorkspaceId: string | null = null;
   if (requestedWorkspaceId) {
-    const { data: membership } = await admin
-      .from("workspace_members")
-      .select("workspace_id")
-      .eq("workspace_id", requestedWorkspaceId)
-      .eq("user_id", targetUserId)
-      .maybeSingle();
+    const [{ data: membership }, { data: wsMeta }] = await Promise.all([
+      admin
+        .from("workspace_members")
+        .select("workspace_id")
+        .eq("workspace_id", requestedWorkspaceId)
+        .eq("user_id", targetUserId)
+        .maybeSingle(),
+      admin
+        .from("workspaces")
+        .select("is_personal")
+        .eq("id", requestedWorkspaceId)
+        .maybeSingle(),
+    ]);
 
     if (!membership) {
       return NextResponse.json(
@@ -183,7 +190,8 @@ export async function POST(request: NextRequest) {
         { status: 403 }
       );
     }
-    validatedWorkspaceId = requestedWorkspaceId;
+    // Personal workspace records always store workspace_id = null so they appear in Personal views
+    validatedWorkspaceId = wsMeta?.is_personal ? null : requestedWorkspaceId;
   }
 
   const { data: inserted, error: insertError } = await admin

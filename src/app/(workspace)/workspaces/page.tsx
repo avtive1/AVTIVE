@@ -22,10 +22,11 @@ export default async function WorkspacesPage({
   ]);
 
   const canViewInvites = canManageWorkspaceMembers(profile.activeWorkspace.role);
+  const personalDefaultName = `${profile.firstName}'s Workspace`;
   const [notifications, collab, wsState] = await Promise.all([
     getUserNotifications(profile.userId),
     getWorkspaceCollaborationData(profile.activeWorkspace.id, canViewInvites),
-    getUserWorkspacesState(profile.userId, profile.workspaceName),
+    getUserWorkspacesState(profile.userId, personalDefaultName),
   ]);
 
   return (

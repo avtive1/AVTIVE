@@ -100,6 +100,13 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
     vcardTheme: profile.card.vcardTheme,
     entitledTier: profile.entitledTier,
     onboardingCompleted: profile.onboardingCompleted,
+    activeCardReady: profile.activeCardReady ?? profile.onboardingCompleted,
+    isVerified: profile.card.isVerified,
+    personalUserName: profile.personalUserName ?? profile.card.name,
+    personalAvatarUrl: profile.personalAvatarUrl ?? profile.card.avatarUrl,
+    personalProfileCompletionPercent:
+      profile.personalProfileCompletionPercent ??
+      profile.profileCompletionPercent,
     isPlatformAdmin: profile.isPlatformAdmin,
     profileCompletionPercent: profile.profileCompletionPercent,
     nextIncompleteProfileHref: profile.nextIncompleteProfileHref,

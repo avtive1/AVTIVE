@@ -49,7 +49,7 @@ export function VCardWidget({
   return (
     <section
       aria-labelledby="vcard-heading"
-      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-5"
+      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs xl:min-h-[380px]"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">

@@ -13,8 +13,10 @@ import {
   isTierAllowed,
   isVCardThemeAllowed,
   normalizeSubscriptionTier,
+  V1_FREE_BETA_ENABLED,
   type SubscriptionTier,
 } from "./cards.types";
+import { formatUserSafeDbError } from "@/lib/security/safe-error";
 
 export type GeneralSettingsActionResult =
   | {
@@ -72,8 +74,9 @@ export async function saveGeneralSettingsAction(
     };
   }
 
-  // Server-side entitlement lookup (defaults strictly to 'basic' if no upgraded row exists)
-  let entitledTier: SubscriptionTier = "basic";
+  // During V1 Free Beta, all approved V1 themes are unlocked across frontend, backend & DB.
+  // Keep entitlement lookup for forward compatibility once paid tiers launch in V2.
+  let entitledTier: SubscriptionTier = V1_FREE_BETA_ENABLED ? "platinum" : "basic";
   try {
     const { data: entitlement } = await supabase
       .from("user_entitlements")
@@ -81,11 +84,11 @@ export async function saveGeneralSettingsAction(
       .eq("user_id", user.id)
       .maybeSingle();
 
-    if (entitlement?.tier) {
+    if (entitlement?.tier && !V1_FREE_BETA_ENABLED) {
       entitledTier = normalizeSubscriptionTier(entitlement.tier);
     }
   } catch {
-    entitledTier = "basic";
+    entitledTier = V1_FREE_BETA_ENABLED ? "platinum" : "basic";
   }
 
   if (!isTierAllowed(parsed.data.subscriptionTheme, entitledTier)) {
@@ -130,8 +133,10 @@ export async function saveGeneralSettingsAction(
     if (wsCardError) {
       return {
         ok: false,
-        formError:
-          wsCardError.message || "Unable to save workspace card design.",
+        formError: formatUserSafeDbError(
+          wsCardError,
+          "Unable to save workspace card design."
+        ),
       };
     }
     publicSlugToRevalidate = wsCard?.username_slug ?? null;
@@ -149,7 +154,10 @@ export async function saveGeneralSettingsAction(
     if (settingsError) {
       return {
         ok: false,
-        formError: settingsError.message || "Unable to save General Settings.",
+        formError: formatUserSafeDbError(
+          settingsError,
+          "Unable to save General Settings."
+        ),
       };
     }
   } else {
@@ -167,7 +175,10 @@ export async function saveGeneralSettingsAction(
     if (error) {
       return {
         ok: false,
-        formError: error.message || "Unable to save General Settings.",
+        formError: formatUserSafeDbError(
+          error,
+          "Unable to save General Settings."
+        ),
       };
     }
 

@@ -8,17 +8,21 @@ type AuthSplitLayoutProps = {
   variant?: "light" | "cloud";
   topRight?: ReactNode;
   backFallbackHref?: string;
+  showBackButton?: boolean;
+  showHandArtwork?: boolean;
 };
 
 /**
- * Shared 50/50 authentication and account-entry split layout matching
- * Avtive.pdf Pages 2-5, 18, 19-22, 31-32, 45, and 55.
+ * Shared 50/50 authentication and Welcome Back split layout aligned with the
+ * approved Avtive Figma screens and Avtive_Product_Workflow_v0.2.md.
  */
 export function AuthSplitLayout({
   children,
   variant = "light",
   topRight,
   backFallbackHref = "/",
+  showBackButton = true,
+  showHandArtwork = false,
 }: AuthSplitLayoutProps) {
   return (
     <div className="flex min-h-screen w-full overflow-x-hidden bg-white">
@@ -40,9 +44,55 @@ export function AuthSplitLayout({
               aria-hidden="true"
               className="pointer-events-none absolute right-0 bottom-10 size-96 rounded-full bg-amber-100/50 blur-3xl"
             />
-            <div className="relative z-10 h-8" />
-            <div className="relative z-10 flex flex-1 items-center justify-center">
-              <AvtiveLogo className="scale-125" />
+            {showHandArtwork ? (
+              <div className="relative z-10 flex items-center justify-between">
+                <AvtiveLogo href="/" />
+                <span className="rounded-full border border-white/70 bg-white/65 px-3 py-1 text-[11px] font-medium text-gray-600 backdrop-blur-xs">
+                  Smart Digital Networking
+                </span>
+              </div>
+            ) : (
+              <div className="relative z-10 h-8" />
+            )}
+
+            <div className="relative z-10 flex flex-1 flex-col items-center justify-center">
+              {showHandArtwork ? (
+                <div
+                  className="relative flex w-full max-w-[640px] flex-col items-center justify-center py-6"
+                  data-testid="welcome-hand-artwork"
+                >
+                  {/* Original Avtive website/Figma hand artwork flanking the Avtive brand mark */}
+                  <div className="relative flex w-full items-center justify-center">
+                    <div className="relative z-20 flex flex-col items-center gap-3 rounded-2xl border border-white/80 bg-white/80 px-6 py-4 shadow-sm backdrop-blur-sm">
+                      <AvtiveLogo className="scale-110" />
+                      <p className="text-xs font-medium text-gray-600">
+                        Tap, scan, or share your digital card anywhere
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="relative mt-6 grid w-full grid-cols-2 items-center gap-2">
+                    <div className="-ml-10 flex items-center justify-start overflow-visible">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src="/images/brand/lefthand.png"
+                        alt="Person holding a phone to share their Avtive digital business card"
+                        className="h-auto w-full max-w-[300px] object-contain drop-shadow-md select-none"
+                      />
+                    </div>
+                    <div className="-mr-10 flex items-center justify-end overflow-visible">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src="/images/brand/righthand.png"
+                        alt="Person holding a phone to receive an Avtive digital business card"
+                        className="h-auto w-full max-w-[300px] object-contain drop-shadow-md select-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <AvtiveLogo className="scale-125" />
+              )}
             </div>
           </>
         ) : (
@@ -51,7 +101,7 @@ export function AuthSplitLayout({
           </div>
         )}
 
-        <p className="relative z-10 text-xs text-gray-500">
+        <p className="relative z-10 text-xs text-gray-600">
           &copy; 2026 Avtive (Private) Limited
         </p>
       </aside>
@@ -59,18 +109,51 @@ export function AuthSplitLayout({
       {/* Right Content Panel */}
       <main className="flex w-full min-w-0 flex-col justify-between bg-white px-5 py-6 sm:px-8 lg:w-1/2 lg:px-12 lg:py-8">
         {/* Mobile Brand Header */}
-        <div className="mx-auto mb-4 flex w-full max-w-[440px] items-center justify-between lg:hidden">
-          <AvtiveLogo href="/" compact />
+        <div className="mx-auto mb-4 flex w-full max-w-[440px] flex-col gap-3 lg:hidden">
+          <div className="flex items-center justify-between">
+            <AvtiveLogo href="/" compact />
+          </div>
+          {showHandArtwork ? (
+            <div
+              className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#dae4ed] via-[#eef2f6] to-[#e9ddd6] px-3 py-3"
+              aria-hidden="true"
+            >
+              <div className="grid grid-cols-2 items-center gap-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/brand/lefthand.png"
+                  alt=""
+                  className="-ml-3 h-auto w-full max-w-[175px] object-contain select-none"
+                />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/brand/righthand.png"
+                  alt=""
+                  className="-mr-3 ml-auto h-auto w-full max-w-[175px] object-contain select-none"
+                />
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {/* Top Action Bar */}
-        <div className="mx-auto flex w-full max-w-[440px] flex-wrap items-center justify-between gap-3">
-          <BackButton fallbackHref={backFallbackHref} />
-          {topRight ? <div className="flex items-center gap-2">{topRight}</div> : null}
-        </div>
+        {showBackButton || topRight ? (
+          <div className="mx-auto flex w-full max-w-[440px] flex-wrap items-center justify-between gap-3">
+            {showBackButton ? (
+              <BackButton fallbackHref={backFallbackHref} />
+            ) : (
+              <span />
+            )}
+            {topRight ? (
+              <div className="flex items-center gap-2">{topRight}</div>
+            ) : null}
+          </div>
+        ) : (
+          <div className="h-2" />
+        )}
 
         {/* Centered Form Area */}
-        <div className="flex flex-1 items-center justify-center py-8">
+        <div className="flex flex-1 items-center justify-center py-6 sm:py-8">
           <div className="w-full max-w-[392px]">{children}</div>
         </div>
 

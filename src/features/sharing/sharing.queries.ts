@@ -54,13 +54,43 @@ export async function getSharingWorkspaceBundle(): Promise<SharingWorkspaceBundl
 
   if (isPublicSupabaseConfigured()) {
     const supabase = await createClient();
-    const { data, error } = await supabase
+    const scopedWorkspaceId = profile.activeWorkspace.isPersonal
+      ? null
+      : profile.activeWorkspace.id;
+
+    let query = supabase
       .from("sharing_configs")
       .select(
         "qr_color, qr_style, qr_logo_url, badge_type, badge_fields, badge_cta, vb_color, vb_fields, vb_source, vb_image_url, sig_avatar_url, sig_banner_url, sig_link_url, sig_fields, sig_disclaimer"
-      )
-      .eq("user_id", profile.userId)
-      .maybeSingle();
+      );
+
+    query = scopedWorkspaceId
+      ? query.eq("workspace_id", scopedWorkspaceId)
+      : query.eq("user_id", profile.userId).is("workspace_id", null);
+
+    let { data, error } = await query.maybeSingle();
+
+    // Graceful fallback before Migration #17 adds sharing_configs.workspace_id
+    if (
+      error &&
+      (error.code === "42703" || error.message?.includes("workspace_id"))
+    ) {
+      if (!scopedWorkspaceId) {
+        const legacy = await supabase
+          .from("sharing_configs")
+          .select(
+            "qr_color, qr_style, qr_logo_url, badge_type, badge_fields, badge_cta, vb_color, vb_fields, vb_source, vb_image_url, sig_avatar_url, sig_banner_url, sig_link_url, sig_fields, sig_disclaimer"
+          )
+          .eq("user_id", profile.userId)
+          .maybeSingle();
+        data = legacy.data;
+        error = legacy.error;
+      } else {
+        // Never leak personal sharing_configs into a Team workspace before migration
+        data = null;
+        error = null;
+      }
+    }
 
     if (error) {
       sharingTableReady = false;

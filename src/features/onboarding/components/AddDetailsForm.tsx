@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -12,6 +12,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,6 +30,7 @@ import type {
 import {
   clearPendingResumeDraft,
   loadPendingResumeDraft,
+  savePendingResumeDraft,
   subscribePendingResumeDraft,
 } from "../resume-draft";
 import { OnboardingShell } from "./OnboardingShell";
@@ -41,7 +43,17 @@ type AddDetailsFormProps = {
   avatarUrl?: string | null;
   initialTitle?: string;
   initialOrganization?: string;
+  initialAbout?: string;
+  initialCountryCode?: string;
+  initialPhone?: string;
+  initialWebsite?: string;
+  initialSkills?: ExtractedSkillItem[];
+  initialServices?: string[];
+  initialSocialLinks?: ExtractedSocialLink[];
+  initialPortfolioLinks?: ExtractedPortfolioLink[];
   linkedinUrl?: string;
+  serverDraft?: PendingResumeDraft | null;
+  source?: string;
   nextPath?: string;
 };
 
@@ -532,67 +544,264 @@ export function AddDetailsForm({
   avatarUrl,
   initialTitle = "",
   initialOrganization = "",
+  initialAbout = "",
+  initialCountryCode = "+1",
+  initialPhone = "",
+  initialWebsite = "",
+  initialSkills = [],
+  initialServices = [],
+  initialSocialLinks = [],
+  initialPortfolioLinks = [],
   linkedinUrl = "",
+  serverDraft = null,
+  source = "",
   nextPath = "",
 }: AddDetailsFormProps) {
   const router = useRouter();
-  const draft = useSyncExternalStore(
+  const [serverDraftDismissed, setServerDraftDismissed] = useState(false);
+  const clientDraft = useSyncExternalStore(
     subscribePendingResumeDraft,
     () => loadPendingResumeDraft(userId),
     () => null
   );
+  const draft = clientDraft ?? (serverDraftDismissed ? null : serverDraft);
+  const hasResumeDraft = Boolean(draft && draft.fileName);
 
-  // Manual overrides stay independent of draft so discarding never erases manual input
-  const [titleInput, setTitleInput] = useState<string | null>(null);
+  const edited = draft?.edited;
+  const preferResume = source === "resume" || hasResumeDraft;
+
+  const [titleInput, setTitleInput] = useState<string | null>(
+    typeof edited?.jobTitle === "string" ? edited.jobTitle : null
+  );
   const [organizationInput, setOrganizationInput] = useState<string | null>(
-    null
+    typeof edited?.organization === "string" ? edited.organization : null
   );
 
   const effectiveTitle =
-    titleInput !== null ? titleInput : initialTitle || draft?.parsed.jobTitle || "";
+    titleInput !== null
+      ? titleInput
+      : preferResume
+        ? draft?.parsed.jobTitle || initialTitle || ""
+        : initialTitle || draft?.parsed.jobTitle || "";
   const effectiveOrganization =
     organizationInput !== null
       ? organizationInput
-      : initialOrganization || draft?.parsed.organization || "";
+      : preferResume
+        ? draft?.parsed.organization || initialOrganization || ""
+        : initialOrganization || draft?.parsed.organization || "";
 
-  // Draft review edits tracked by draft key
   const draftKey = draft?.createdAt ?? "";
-  const [editsKey, setEditsKey] = useState<string>("");
-  const [reviewedFullName, setReviewedFullName] = useState(initialFullName);
-  const [reviewedEmail, setReviewedEmail] = useState(initialEmail);
-  const [reviewedCountryCode, setReviewedCountryCode] = useState("+1");
-  const [reviewedPhone, setReviewedPhone] = useState("");
-  const [reviewedWebsite, setReviewedWebsite] = useState("");
-  const [reviewedAbout, setReviewedAbout] = useState("");
-  const [reviewedSkills, setReviewedSkills] = useState<ExtractedSkillItem[]>([]);
-  const [reviewedServices, setReviewedServices] = useState<string[]>([]);
+  const [editsKey, setEditsKey] = useState<string>(draftKey);
+  const [reviewedFullName, setReviewedFullName] = useState(
+    (typeof edited?.fullName === "string" ? edited.fullName : "") ||
+      draft?.parsed.fullName ||
+      initialFullName
+  );
+  const [reviewedEmail, setReviewedEmail] = useState(
+    (typeof edited?.email === "string" ? edited.email : "") ||
+      draft?.parsed.email ||
+      initialEmail ||
+      ""
+  );
+  const [reviewedCountryCode, setReviewedCountryCode] = useState(
+    (typeof edited?.countryCode === "string" ? edited.countryCode : "") ||
+      draft?.parsed.countryCode ||
+      initialCountryCode ||
+      "+1"
+  );
+  const [reviewedPhone, setReviewedPhone] = useState(
+    (typeof edited?.phone === "string" ? edited.phone : "") ||
+      draft?.parsed.phone ||
+      initialPhone ||
+      ""
+  );
+  const [reviewedWebsite, setReviewedWebsite] = useState(
+    (typeof edited?.websiteUrl === "string" ? edited.websiteUrl : "") ||
+      draft?.parsed.websiteUrl ||
+      initialWebsite ||
+      ""
+  );
+  const [reviewedAbout, setReviewedAbout] = useState(
+    (typeof edited?.about === "string" ? edited.about : "") ||
+      draft?.parsed.about ||
+      initialAbout ||
+      ""
+  );
+  const [reviewedSkills, setReviewedSkills] = useState<ExtractedSkillItem[]>(
+    Array.isArray(edited?.skills)
+      ? edited.skills
+      : draft?.parsed.skills?.length
+        ? draft.parsed.skills
+        : initialSkills
+  );
+  const [reviewedServices, setReviewedServices] = useState<string[]>(
+    Array.isArray(edited?.services)
+      ? edited.services
+      : draft?.parsed.services?.length
+        ? draft.parsed.services
+        : initialServices
+  );
   const [reviewedSocialLinks, setReviewedSocialLinks] = useState<
     ExtractedSocialLink[]
-  >([]);
+  >(
+    Array.isArray(edited?.socialLinks)
+      ? edited.socialLinks
+      : draft?.parsed.socialLinks?.length
+        ? draft.parsed.socialLinks
+        : initialSocialLinks
+  );
   const [reviewedPortfolioLinks, setReviewedPortfolioLinks] = useState<
     ExtractedPortfolioLink[]
-  >([]);
+  >(
+    Array.isArray(edited?.portfolioLinks)
+      ? edited.portfolioLinks
+      : draft?.parsed.portfolioLinks?.length
+        ? draft.parsed.portfolioLinks
+        : initialPortfolioLinks
+  );
 
   if (draft && editsKey !== draftKey) {
     setEditsKey(draftKey);
-    setReviewedFullName(draft.parsed.fullName || initialFullName);
-    setReviewedEmail(draft.parsed.email || initialEmail || "");
-    setReviewedCountryCode(draft.parsed.countryCode || "+1");
-    setReviewedPhone(draft.parsed.phone);
-    setReviewedWebsite(draft.parsed.websiteUrl);
-    setReviewedAbout(draft.parsed.about);
-    setReviewedSkills(draft.parsed.skills);
-    setReviewedServices(draft.parsed.services);
-    setReviewedSocialLinks(draft.parsed.socialLinks);
-    setReviewedPortfolioLinks(draft.parsed.portfolioLinks);
+    const e = draft.edited;
+    setTitleInput(typeof e?.jobTitle === "string" ? e.jobTitle : null);
+    setOrganizationInput(
+      typeof e?.organization === "string" ? e.organization : null
+    );
+    setReviewedFullName(
+      (typeof e?.fullName === "string" ? e.fullName : "") ||
+        draft.parsed.fullName ||
+        initialFullName
+    );
+    setReviewedEmail(
+      (typeof e?.email === "string" ? e.email : "") ||
+        draft.parsed.email ||
+        initialEmail ||
+        ""
+    );
+    setReviewedCountryCode(
+      (typeof e?.countryCode === "string" ? e.countryCode : "") ||
+        draft.parsed.countryCode ||
+        initialCountryCode ||
+        "+1"
+    );
+    setReviewedPhone(
+      (typeof e?.phone === "string" ? e.phone : "") ||
+        draft.parsed.phone ||
+        initialPhone
+    );
+    setReviewedWebsite(
+      (typeof e?.websiteUrl === "string" ? e.websiteUrl : "") ||
+        draft.parsed.websiteUrl ||
+        initialWebsite
+    );
+    setReviewedAbout(
+      (typeof e?.about === "string" ? e.about : "") ||
+        draft.parsed.about ||
+        initialAbout
+    );
+    setReviewedSkills(
+      Array.isArray(e?.skills) ? e.skills : draft.parsed.skills
+    );
+    setReviewedServices(
+      Array.isArray(e?.services) ? e.services : draft.parsed.services
+    );
+    setReviewedSocialLinks(
+      Array.isArray(e?.socialLinks) ? e.socialLinks : draft.parsed.socialLinks
+    );
+    setReviewedPortfolioLinks(
+      Array.isArray(e?.portfolioLinks)
+        ? e.portfolioLinks
+        : draft.parsed.portfolioLinks
+    );
   }
+
+  // Persist reviewed edits to user-scoped sessionStorage + DB draft so refresh/navigation never loses work
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const editedSnapshot = {
+        fullName: reviewedFullName,
+        jobTitle: effectiveTitle,
+        organization: effectiveOrganization,
+        email: reviewedEmail,
+        countryCode: reviewedCountryCode,
+        phone: reviewedPhone,
+        websiteUrl: reviewedWebsite,
+        about: reviewedAbout,
+        skills: reviewedSkills,
+        services: reviewedServices,
+        socialLinks: reviewedSocialLinks,
+        portfolioLinks: reviewedPortfolioLinks,
+      };
+
+      if (draft) {
+        savePendingResumeDraft({
+          ...draft,
+          edited: editedSnapshot,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+
+      if (
+        effectiveTitle.trim() ||
+        effectiveOrganization.trim() ||
+        reviewedPhone.trim() ||
+        reviewedAbout.trim() ||
+        reviewedSkills.length > 0
+      ) {
+        void fetch("/api/onboarding/draft", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            source: hasResumeDraft
+              ? "resume"
+              : source === "linkedin"
+                ? "linkedin"
+                : "manual",
+            editedFields: editedSnapshot,
+          }),
+        }).catch(() => {});
+      }
+    }, 650);
+
+    return () => clearTimeout(timer);
+  }, [
+    draft,
+    hasResumeDraft,
+    source,
+    reviewedFullName,
+    effectiveTitle,
+    effectiveOrganization,
+    reviewedEmail,
+    reviewedCountryCode,
+    reviewedPhone,
+    reviewedWebsite,
+    reviewedAbout,
+    reviewedSkills,
+    reviewedServices,
+    reviewedSocialLinks,
+    reviewedPortfolioLinks,
+  ]);
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleDiscardDraft = () => {
-    clearPendingResumeDraft();
+    setServerDraftDismissed(true);
+    clearPendingResumeDraft(userId);
+    setTitleInput(initialTitle);
+    setOrganizationInput(initialOrganization);
+    setReviewedFullName(initialFullName);
+    setReviewedEmail(initialEmail);
+    setReviewedCountryCode(initialCountryCode);
+    setReviewedPhone(initialPhone);
+    setReviewedWebsite(initialWebsite);
+    setReviewedAbout(initialAbout);
+    setReviewedSkills(initialSkills);
+    setReviewedServices(initialServices);
+    setReviewedSocialLinks(initialSocialLinks);
+    setReviewedPortfolioLinks(initialPortfolioLinks);
+    void fetch("/api/onboarding/draft", { method: "DELETE" }).catch(() => {});
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -619,23 +828,22 @@ export function AddDetailsForm({
     const payload = {
       title: effectiveTitle,
       organization: effectiveOrganization,
+      fullName: reviewedFullName,
+      email: reviewedEmail,
+      countryCode: reviewedCountryCode,
+      phone: reviewedPhone,
+      about: reviewedAbout,
+      websiteUrl: reviewedWebsite,
       ...(reviewedSkills.length > 0 ? { skills: reviewedSkills.slice(0, 20) } : {}),
-      ...(draft
-        ? {
-            fullName: reviewedFullName,
-            email: reviewedEmail,
-            countryCode: reviewedCountryCode,
-            phone: reviewedPhone,
-            about: reviewedAbout,
-            websiteUrl: reviewedWebsite,
-            skills: reviewedSkills.slice(0, 20),
-            services: reviewedServices.slice(0, 12),
-            socialLinks: cleanedSocialLinks.slice(0, 12),
-            portfolioLinks: cleanedPortfolioLinks.slice(0, 10),
-          }
-        : cleanedSocialLinks.length > 0
-          ? { socialLinks: cleanedSocialLinks.slice(0, 12) }
-          : {}),
+      ...(reviewedServices.length > 0
+        ? { services: reviewedServices.slice(0, 12) }
+        : {}),
+      ...(cleanedSocialLinks.length > 0
+        ? { socialLinks: cleanedSocialLinks.slice(0, 12) }
+        : {}),
+      ...(cleanedPortfolioLinks.length > 0
+        ? { portfolioLinks: cleanedPortfolioLinks.slice(0, 10) }
+        : {}),
     };
 
     const parsed = reviewedOnboardingSchema.safeParse(payload);
@@ -669,34 +877,26 @@ export function AddDetailsForm({
         return;
       }
 
-      clearPendingResumeDraft();
-      let resolvedDestination = result.redirectTo;
-      const safePropNext = nextPath ? sanitizeRedirectPath(nextPath, "") : "";
-      if (safePropNext) {
-        resolvedDestination = safePropNext;
-      } else {
+      clearPendingResumeDraft(userId);
+      // Route to Step 4 ("Get Your Digital Card"), preserving any workspace invite ?next=
+      let resolvedNext = nextPath ? sanitizeRedirectPath(nextPath, "") : "";
+      if (!resolvedNext) {
         try {
           const storedNext = window.sessionStorage.getItem(
             "avtive_pending_invite_next"
           );
-          const safeStored = storedNext
+          resolvedNext = storedNext
             ? sanitizeRedirectPath(storedNext, "")
             : "";
-          if (safeStored) {
-            resolvedDestination = safeStored;
-          }
         } catch {
           // Ignore storage read errors
         }
       }
-      if (resolvedDestination.startsWith("/workspaces/invite/")) {
-        try {
-          window.sessionStorage.removeItem("avtive_pending_invite_next");
-        } catch {
-          // Ignore storage cleanup errors
-        }
-      }
-      router.push(resolvedDestination);
+
+      const step4Url = resolvedNext
+        ? `${result.redirectTo}?next=${encodeURIComponent(resolvedNext)}`
+        : result.redirectTo;
+      router.push(step4Url);
       router.refresh();
     } finally {
       setLoading(false);
@@ -709,15 +909,19 @@ export function AddDetailsForm({
       initial={initial}
       fullName={initialFullName}
       avatarUrl={avatarUrl}
-      backFallbackHref="/onboarding"
+      backFallbackHref="/onboarding/style"
     >
-      <div className={`w-full ${draft ? "max-w-[700px]" : "max-w-[440px]"}`}>
+      <div className="w-full max-w-[700px]">
         <div className="space-y-1.5">
           <h1 className="text-2xl font-semibold tracking-tight text-gray-900 sm:text-[26px]">
-            Where do you work?
+            {hasResumeDraft
+              ? "Review & Complete Your Details"
+              : "Add Your Profile Details"}
           </h1>
           <p className="text-sm text-gray-500">
-            Add your role, organization, and skills to personalize your digital business card.
+            {hasResumeDraft
+              ? "Verify extracted resume values, fill in any missing fields, and continue to preview your digital business card."
+              : "Add your role, organization, contact details, and skills to personalize your digital business card."}
           </p>
         </div>
 
@@ -725,27 +929,36 @@ export function AddDetailsForm({
           <div className="mt-4 rounded-lg border border-blue-100 bg-blue-50/70 px-3 py-2 text-xs text-blue-800">
             LinkedIn URL saved:{" "}
             <span className="font-medium break-words">{linkedinUrl}</span>{" "}
-            — complete your role and organization below.
+            — automated LinkedIn scraping is disabled, so confirm your role,
+            organization, and details below.
           </div>
         ) : null}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
-          <div
-            className={
-              draft ? "grid grid-cols-1 gap-4 sm:grid-cols-2" : "space-y-4"
-            }
-          >
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <Label
                   htmlFor="onboarding-title"
                   className="text-xs font-medium text-gray-800"
                 >
                   Title / Role <span className="text-[#335CFF]">*</span>
                 </Label>
-                <span className="text-[11px] text-gray-400">
-                  {effectiveTitle.length}/120
-                </span>
+                {hasResumeDraft ? (
+                  draft?.parsed.jobTitle ? (
+                    <Badge variant="success" size="sm" className="text-[10px]">
+                      Extracted
+                    </Badge>
+                  ) : (
+                    <Badge variant="warning" size="sm" className="text-[10px]">
+                      Manual input needed
+                    </Badge>
+                  )
+                ) : (
+                  <span className="text-[11px] text-gray-400">
+                    {effectiveTitle.length}/120
+                  </span>
+                )}
               </div>
               <Input
                 id="onboarding-title"
@@ -774,16 +987,28 @@ export function AddDetailsForm({
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <Label
                   htmlFor="onboarding-organization"
                   className="text-xs font-medium text-gray-800"
                 >
                   Organization / Company <span className="text-[#335CFF]">*</span>
                 </Label>
-                <span className="text-[11px] text-gray-400">
-                  {effectiveOrganization.length}/120
-                </span>
+                {hasResumeDraft ? (
+                  draft?.parsed.organization ? (
+                    <Badge variant="success" size="sm" className="text-[10px]">
+                      Extracted
+                    </Badge>
+                  ) : (
+                    <Badge variant="warning" size="sm" className="text-[10px]">
+                      Manual input needed
+                    </Badge>
+                  )
+                ) : (
+                  <span className="text-[11px] text-gray-400">
+                    {effectiveOrganization.length}/120
+                  </span>
+                )}
               </div>
               <Input
                 id="onboarding-organization"
@@ -812,7 +1037,7 @@ export function AddDetailsForm({
             </div>
           </div>
 
-          {draft ? (
+          {hasResumeDraft && draft ? (
             <ReviewedSectionPanel
               draft={draft}
               onDiscard={handleDiscardDraft}
@@ -839,12 +1064,116 @@ export function AddDetailsForm({
               setReviewedPortfolioLinks={setReviewedPortfolioLinks}
             />
           ) : (
-            <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs">
-              <OnboardingSkillsEditor
-                skills={reviewedSkills}
-                setSkills={setReviewedSkills}
-                fromResume={false}
-              />
+            <div className="space-y-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-5">
+              <div>
+                <h2 className="text-sm font-semibold text-gray-900">
+                  Personal &amp; Contact Information
+                </h2>
+                <p className="mt-0.5 text-xs text-gray-500">
+                  Add your contact details, summary, and skills now (optional
+                  fields can also be completed later).
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label
+                    htmlFor="manual-full-name"
+                    className="text-xs text-gray-700"
+                  >
+                    Full Name
+                  </Label>
+                  <Input
+                    id="manual-full-name"
+                    value={reviewedFullName}
+                    maxLength={100}
+                    onChange={(e) => setReviewedFullName(e.target.value)}
+                    placeholder="Your full name"
+                    className="h-10 bg-white text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label
+                    htmlFor="manual-email"
+                    className="text-xs text-gray-700"
+                  >
+                    Business Email
+                  </Label>
+                  <Input
+                    id="manual-email"
+                    type="email"
+                    value={reviewedEmail}
+                    onChange={(e) => setReviewedEmail(e.target.value)}
+                    placeholder="name@company.com"
+                    className="h-10 bg-white text-sm"
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <Label
+                    htmlFor="manual-phone"
+                    className="text-xs text-gray-700"
+                  >
+                    Phone Number
+                  </Label>
+                  <PhoneInput
+                    id="manual-phone"
+                    size="md"
+                    countryCode={reviewedCountryCode || "+1"}
+                    phone={reviewedPhone}
+                    onChange={({ countryCode, phone }) => {
+                      setReviewedCountryCode(countryCode);
+                      setReviewedPhone(phone);
+                    }}
+                    error={fieldErrors.phone}
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <Label
+                    htmlFor="manual-website"
+                    className="text-xs text-gray-700"
+                  >
+                    Website
+                  </Label>
+                  <Input
+                    id="manual-website"
+                    type="url"
+                    value={reviewedWebsite}
+                    onChange={(e) => setReviewedWebsite(e.target.value)}
+                    placeholder="https://yourwebsite.com"
+                    className="h-10 bg-white text-sm"
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <div className="flex items-center justify-between">
+                    <Label
+                      htmlFor="manual-about"
+                      className="text-xs text-gray-700"
+                    >
+                      About / Short Bio
+                    </Label>
+                    <span className="text-[11px] text-gray-400">
+                      {reviewedAbout.length}/300
+                    </span>
+                  </div>
+                  <textarea
+                    id="manual-about"
+                    rows={3}
+                    maxLength={300}
+                    value={reviewedAbout}
+                    onChange={(e) => setReviewedAbout(e.target.value)}
+                    placeholder="Briefly describe what you do and how people can work with you"
+                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-[#335CFF] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="border-t border-gray-100 pt-4">
+                <OnboardingSkillsEditor
+                  skills={reviewedSkills}
+                  setSkills={setReviewedSkills}
+                  fromResume={false}
+                />
+              </div>
             </div>
           )}
 
@@ -858,13 +1187,13 @@ export function AddDetailsForm({
           ) : null}
 
           <div className="grid grid-cols-2 gap-3 pt-4">
-            <Link href="/onboarding" className="w-full">
+            <Link href="/onboarding/style" className="w-full">
               <Button
                 type="button"
                 variant="outline"
                 className="h-11 w-full rounded-lg border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50"
               >
-                Cancel
+                Back to Style
               </Button>
             </Link>
 
@@ -873,7 +1202,7 @@ export function AddDetailsForm({
               disabled={loading}
               className="h-11 w-full rounded-lg bg-[#335CFF] text-sm font-medium text-white hover:bg-[#294EE0]"
             >
-              {loading ? "Saving..." : "Save & Continue"}
+              {loading ? "Saving..." : "Save & Preview Card"}
             </Button>
           </div>
         </form>

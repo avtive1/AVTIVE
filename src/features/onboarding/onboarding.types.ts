@@ -12,8 +12,19 @@ export type OnboardingProfileState = {
   accountType: AccountType;
   title: string;
   organization: string;
+  about: string;
+  contactEmail: string;
+  countryCode: string;
+  phone: string;
+  websiteUrl: string;
   linkedinUrl: string;
+  selectedTheme: string;
+  skills: ExtractedSkillItem[];
+  services: string[];
+  socialLinks: ExtractedSocialLink[];
+  portfolioLinks: ExtractedPortfolioLink[];
   onboardingCompleted: boolean;
+  serverDraft: PendingResumeDraft | null;
 };
 
 export type ResumeDocumentType = "PDF" | "DOCX" | "TXT";
@@ -84,12 +95,14 @@ export type ResumeUploadApiResponse =
       storage: ResumeStorageStatus;
       parsed: ParsedResumeData;
       extractedFieldCount: number;
+      missingFields?: string[];
       warnings: string[];
     }
   | {
       ok: false;
       code:
         | "UNAUTHORIZED"
+        | "FORBIDDEN"
         | "CONFIGURATION_ERROR"
         | "UNSUPPORTED_FILE"
         | "EMPTY_FILE"
@@ -106,15 +119,23 @@ export type ResumeUploadApiResponse =
       storage?: ResumeStorageStatus;
     };
 
+export type OnboardingDraftSource = "resume" | "linkedin" | "manual";
+
 export type PendingResumeDraft = {
   userId: string;
+  source?: OnboardingDraftSource;
   fileName: string;
+  fileSize?: number;
   fileType: ResumeDocumentType;
   extractionMethod?: ResumeExtractionMethod;
   storagePath: string | null;
   warnings: string[];
+  missingFields?: string[];
+  selectedTheme?: string;
   parsed: ParsedResumeData;
+  edited?: Partial<ParsedResumeData>;
   createdAt: string;
+  updatedAt?: string;
 };
 
 export type OnboardingActionResult =

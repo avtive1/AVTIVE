@@ -222,7 +222,10 @@ export function VerificationWorkspace({
             </div>
             <div className="flex items-center gap-2 text-xs">
               <span className="rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-700">
-                Profile {profile.profileCompletionPercent}% complete
+                Personal Profile{" "}
+                {profile.personalProfileCompletionPercent ??
+                  profile.profileCompletionPercent}
+                % complete
               </span>
               <span
                 className={`rounded-full px-2.5 py-1 font-medium ${
@@ -236,18 +239,29 @@ export function VerificationWorkspace({
             </div>
           </div>
 
-          {profile.profileCompletionPercent < 100 ? (
+          {(profile.personalProfileCompletionPercent ??
+            profile.profileCompletionPercent) < 100 ? (
             <div className="flex items-start gap-2.5 rounded-xl border border-blue-100 bg-blue-50/70 p-3.5 text-xs text-blue-950">
               <Info className="mt-0.5 size-4 shrink-0 text-[#335CFF]" />
               <p>
-                <strong>Recommended before verification:</strong> Your profile
-                is currently <strong>{profile.profileCompletionPercent}%</strong>{" "}
-                complete. Completing your profile helps reviewers verify faster.{" "}
+                <strong>Recommended before verification:</strong> Your personal
+                profile is currently{" "}
+                <strong>
+                  {profile.personalProfileCompletionPercent ??
+                    profile.profileCompletionPercent}
+                  %
+                </strong>{" "}
+                complete. Completing your personal profile helps reviewers
+                verify faster.{" "}
                 <Link
-                  href={profile.nextIncompleteProfileHref}
+                  href={
+                    profile.personalNextIncompleteHref ??
+                    profile.nextIncompleteProfileHref
+                  }
                   className="font-semibold text-[#335CFF] underline"
                 >
-                  {profile.nextIncompleteProfileLabel}
+                  {profile.personalNextIncompleteLabel ??
+                    profile.nextIncompleteProfileLabel}
                 </Link>
                 .
               </p>
