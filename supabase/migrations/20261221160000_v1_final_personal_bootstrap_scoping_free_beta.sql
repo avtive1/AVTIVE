@@ -748,6 +748,16 @@ create policy "reminders_update_own"
   );
 
 -- 7d. Harden `ai_action_items` & `recommendations` so removed Team members immediately lose access
+alter table public.ai_action_items
+  add column if not exists department_name text;
+
+update public.ai_action_items ai
+set department_name = mn.department_name
+from public.meeting_notes mn
+where ai.meeting_note_id = mn.id
+  and ai.department_name is null
+  and mn.department_name is not null;
+
 drop policy if exists "ai_action_items_select_scoped" on public.ai_action_items;
 create policy "ai_action_items_select_scoped"
   on public.ai_action_items for select

@@ -1397,6 +1397,7 @@ export type Database = {
           responsible_party: string;
           responsible_label: string | null;
           assigned_to_user_id: string | null;
+          department_name: string | null;
           due_at: string | null;
           status: string;
           reminder_id: string | null;
@@ -1415,6 +1416,7 @@ export type Database = {
           responsible_party?: string;
           responsible_label?: string | null;
           assigned_to_user_id?: string | null;
+          department_name?: string | null;
           due_at?: string | null;
           status?: string;
           reminder_id?: string | null;
@@ -1433,6 +1435,7 @@ export type Database = {
           responsible_party?: string;
           responsible_label?: string | null;
           assigned_to_user_id?: string | null;
+          department_name?: string | null;
           due_at?: string | null;
           status?: string;
           reminder_id?: string | null;
