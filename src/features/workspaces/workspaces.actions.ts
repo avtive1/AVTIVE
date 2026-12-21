@@ -255,90 +255,24 @@ export async function createWorkspaceAction(
   );
 
   if (rpcErr) {
-    // Fallback if V1 RPC isn't pushed yet, still enforcing 3-workspace cap server-side
-    if (rpcErr.code === "PGRST202" || rpcErr.message?.includes("create_workspace_enforced")) {
-      const { count } = await supabase
-        .from("workspaces")
-        .select("id", { count: "exact", head: true })
-        .eq("owner_user_id", user.id);
-
-      if ((count ?? 0) >= MAX_WORKSPACES_PER_USER) {
-        return {
-          ok: false,
-          formError: `Workspace limit reached: each user may create at most ${MAX_WORKSPACES_PER_USER} workspaces.`,
-        };
-      }
-
-      const now = new Date().toISOString();
-      const { data: created, error: createErr } = await supabase
-        .from("workspaces")
-        .insert({
-          owner_user_id: user.id,
-          name: data.name,
-          slug,
-          description: data.description || null,
-          icon_url: data.iconUrl || null,
-          is_personal: false,
-          created_at: now,
-          updated_at: now,
-        })
-        .select("id, slug")
-        .single();
-
-      if (createErr || !created) {
-        if (createErr?.code === "23505") {
-          return {
-            ok: false,
-            fieldErrors: {
-              slug: "That workspace identifier is already taken. Choose another.",
-            },
-            formError: "That workspace identifier is already taken. Choose another.",
-          };
-        }
-        return {
-          ok: false,
-          formError:
-            missingWorkspacesTableNotice(createErr) ??
-            createErr?.message ??
-            "Could not create workspace.",
-        };
-      }
-
-      await supabase.from("workspace_members").insert({
-        workspace_id: created.id,
-        user_id: user.id,
-        role: "owner",
-      });
-      await supabase.from("workspace_cards").insert({
-        workspace_id: created.id,
-        username_slug: created.slug,
-        is_public: true,
-        name: data.name,
-        title: "",
-        avatar_url: data.iconUrl || null,
-        vcard_theme: "basic-classic",
-        created_at: now,
-        updated_at: now,
-      });
-
-      if (data.switchImmediately) {
-        await supabase.from("user_settings").upsert(
-          { user_id: user.id, active_workspace_id: created.id, updated_at: now },
-          { onConflict: "user_id" }
-        );
-      }
-
-      revalidateWorkspaceViews();
+    // Fail closed when the atomic 3-workspace-limit RPC is unavailable —
+    // never fall back to a race-prone non-atomic count-then-insert sequence.
+    if (
+      rpcErr.code === "PGRST202" ||
+      rpcErr.message?.includes("create_workspace_enforced")
+    ) {
       return {
-        ok: true,
-        data: { workspaceId: created.id, slug: created.slug },
-        message: `Workspace "${data.name}" created.`,
+        ok: false,
+        formError:
+          "We couldn't create this workspace because the workspace service is not ready. Please contact support.",
       };
     }
 
     return {
       ok: false,
-      formError: missingWorkspacesTableNotice(rpcErr) ?? rpcErr.message,
+      formError:
+        missingWorkspacesTableNotice(rpcErr) ??
+        "We couldn't create this workspace right now. Please try again.",
     };
   }
 
@@ -844,6 +778,22 @@ export async function inviteWorkspaceMemberAction(
     };
   }
 
+  // Server-side invitation rate limit (max 20 invitations per workspace per hour)
+  const oneHourAgoIso = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const { count: recentInvitesCount } = await supabase
+    .from("workspace_invitations")
+    .select("id", { count: "exact", head: true })
+    .eq("workspace_id", workspace.id)
+    .gte("created_at", oneHourAgoIso);
+
+  if ((recentInvitesCount ?? 0) >= 20) {
+    return {
+      ok: false,
+      formError:
+        "Too many invitations were sent from this workspace recently. Please wait a bit before sending more.",
+    };
+  }
+
   const rawToken = randomBytes(24).toString("base64url");
   const tokenHash = hashWorkspaceInviteToken(rawToken);
   const expiresAt = new Date(
@@ -885,8 +835,7 @@ export async function inviteWorkspaceMemberAction(
       ok: false,
       formError:
         missingWorkspacesTableNotice(error) ??
-        error?.message ??
-        "Unable to create workspace invitation.",
+        "We couldn't create this invitation right now. Please try again.",
     };
   }
 
@@ -906,7 +855,7 @@ export async function inviteWorkspaceMemberAction(
       text: [
         `${inviterName} invited you to join the "${workspace.name}" workspace on Avtive as ${parsed.data.role}.`,
         "",
-        `Sign in with ${normalizedEmail} and open this invitation link to accept or decline:`,
+        `Sign in or create an Avtive account with ${normalizedEmail}, then open this invitation link to accept or decline:`,
         inviteUrl,
         "",
         `This invitation expires in ${INVITE_TTL_DAYS} days.`,
@@ -924,8 +873,136 @@ export async function inviteWorkspaceMemberAction(
       emailSent,
     },
     message: emailSent
-      ? `Invitation emailed to ${normalizedEmail}. You can also copy the secure link below.`
-      : `Invitation created for ${normalizedEmail}. Share the secure invitation link below (requires signing in with ${normalizedEmail}).`,
+      ? `Invitation emailed to ${normalizedEmail}. You can also copy the link below.`
+      : `We couldn't send this invitation email right now. You can copy the invitation link below and share it manually.`,
+  };
+}
+
+/**
+ * Rotates a fresh secure token, extends expiration by 7 days, and re-emails a pending
+ * workspace invitation (owner/admin only). Returns the fresh link as a manual fallback.
+ */
+export async function resendWorkspaceInvitationAction(
+  workspaceId: string,
+  invitationId: string
+): Promise<
+  WorkspaceActionResult<{
+    invitationId: string;
+    inviteUrl: string;
+    emailSent: boolean;
+  }>
+> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, formError: "Supabase backend is not configured." };
+  }
+  if (
+    !z.string().uuid().safeParse(workspaceId).success ||
+    !z.string().uuid().safeParse(invitationId).success
+  ) {
+    return { ok: false, formError: "Invalid invitation identifier." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { ok: false, formError: "Your session has expired. Please sign in again." };
+  }
+
+  const role = await getCallerMembershipRole(workspaceId, user.id);
+  if (!role || !canManageWorkspaceMembers(role)) {
+    return {
+      ok: false,
+      formError: "You don't have permission to resend workspace invitations.",
+    };
+  }
+
+  const [{ data: workspace }, { data: inv }] = await Promise.all([
+    supabase
+      .from("workspaces")
+      .select("id, name, status, archived_at")
+      .eq("id", workspaceId)
+      .maybeSingle(),
+    supabase
+      .from("workspace_invitations")
+      .select("id, email, role, status")
+      .eq("id", invitationId)
+      .eq("workspace_id", workspaceId)
+      .maybeSingle(),
+  ]);
+
+  if (
+    !workspace ||
+    workspace.archived_at ||
+    (workspace.status && workspace.status !== "active")
+  ) {
+    return { ok: false, formError: "This workspace is not active." };
+  }
+  if (!inv || inv.status !== "pending") {
+    return {
+      ok: false,
+      formError: "Only pending invitations can be resent.",
+    };
+  }
+
+  const rawToken = randomBytes(24).toString("base64url");
+  const tokenHash = hashWorkspaceInviteToken(rawToken);
+  const expiresAt = new Date(
+    Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000
+  ).toISOString();
+
+  const { error: updateErr } = await supabase
+    .from("workspace_invitations")
+    .update({
+      token_hash: tokenHash,
+      expires_at: expiresAt,
+    })
+    .eq("id", invitationId)
+    .eq("workspace_id", workspaceId)
+    .eq("status", "pending");
+
+  if (updateErr) {
+    return {
+      ok: false,
+      formError: "We couldn't refresh this invitation right now. Please try again.",
+    };
+  }
+
+  const siteUrl = await resolveRequestSiteUrl();
+  const inviteUrl = `${siteUrl}/workspaces/invite/${encodeURIComponent(rawToken)}`;
+
+  let emailSent = false;
+  if (isEmailProviderConfigured()) {
+    const inviterName =
+      (typeof user.user_metadata?.full_name === "string" &&
+        user.user_metadata.full_name.trim()) ||
+      user.email ||
+      "An Avtive user";
+    const sendRes = await sendTransactionalEmail({
+      to: [inv.email],
+      subject: `Reminder: ${inviterName} invited you to "${workspace.name}" on Avtive`,
+      text: [
+        `${inviterName} resent your invitation to join the "${workspace.name}" workspace on Avtive as ${inv.role}.`,
+        "",
+        `Open this secure link to accept or decline (valid for ${INVITE_TTL_DAYS} days):`,
+        inviteUrl,
+      ].join("\n"),
+    }).catch(() => ({ ok: false as const }));
+    emailSent = sendRes.ok;
+  }
+
+  revalidateWorkspaceViews();
+  return {
+    ok: true,
+    data: {
+      invitationId: inv.id,
+      inviteUrl,
+      emailSent,
+    },
+    message: emailSent
+      ? `A fresh invitation was emailed to ${inv.email}.`
+      : `We couldn't send this invitation email. You can copy the fresh link below and share it manually.`,
   };
 }
 

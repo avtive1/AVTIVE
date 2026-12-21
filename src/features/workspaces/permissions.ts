@@ -28,7 +28,7 @@ export const WORKSPACE_MODULES: readonly {
   },
   {
     key: "contacts",
-    label: "Contacts",
+    label: "Contacts & Connection History",
     actions: ["view", "create", "edit", "delete", "export"],
   },
   {
@@ -57,6 +57,56 @@ export const WORKSPACE_MODULES: readonly {
     actions: ["view", "edit"],
   },
 ] as const;
+
+export const PERMISSION_ACTION_LABELS: Record<WorkspacePermissionAction, string> = {
+  view: "View",
+  create: "Create",
+  edit: "Edit",
+  delete: "Delete",
+  share: "Share",
+  export: "Export",
+  invite: "Invite",
+  remove: "Remove",
+  assign_roles: "Assign Roles",
+  use_ai: "Use AI",
+  manage_settings: "Manage Settings",
+};
+
+export const WORKSPACE_ROLE_DETAILS: Record<
+  WorkspaceRole,
+  { label: string; shortSummary: string; details: string }
+> = {
+  owner: {
+    label: "Owner",
+    shortSummary: "Complete workspace ownership",
+    details:
+      "Full control over all workspace modules, members, permissions, ownership transfer, deactivation, and deletion.",
+  },
+  admin: {
+    label: "Admin",
+    shortSummary: "Manage settings, members & permissions",
+    details:
+      "Can manage workspace settings, invite or remove members, assign permitted roles, and manage Viewer shares. Cannot transfer ownership or deactivate/delete the workspace.",
+  },
+  manager: {
+    label: "Manager",
+    shortSummary: "Manage assigned department or team",
+    details:
+      "Can manage cards, contacts, Smart Notes, and follow-ups within their assigned department. Cannot manage workspace-wide settings.",
+  },
+  member: {
+    label: "Member",
+    shortSummary: "Manage own cards, contacts & notes",
+    details:
+      "Can manage their own digital cards, contacts, Smart Notes, and follow-ups inside this workspace.",
+  },
+  viewer: {
+    label: "Viewer",
+    shortSummary: "Read-only access to explicitly shared items",
+    details:
+      "Starts with zero access and can only view specific modules or records explicitly shared by an Owner or Admin.",
+  },
+};
 
 /**
  * Default V1 module-by-action matrix for each of the 5 predefined roles.
