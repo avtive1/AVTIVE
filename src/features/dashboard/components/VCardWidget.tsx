@@ -49,7 +49,7 @@ export function VCardWidget({
   return (
     <section
       aria-labelledby="vcard-heading"
-      className="flex flex-col justify-between rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-5"
+      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-5"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -103,7 +103,7 @@ export function VCardWidget({
       </div>
 
       {activeTab === "profile" ? (
-        <div className="my-5 flex flex-col items-center text-center">
+        <div className="my-4 flex min-h-[146px] flex-1 flex-col items-center justify-center text-center">
           <Avatar
             src={avatarUrl}
             alt={fullName}
@@ -112,15 +112,15 @@ export function VCardWidget({
             className="size-20 border-2 border-[var(--avtive-border)] text-2xl"
           />
 
-          <p className="mt-3 text-base font-semibold text-gray-900">
+          <p className="mt-3 max-w-full truncate text-base font-semibold text-gray-900">
             {fullName}
           </p>
-          <p className="mt-0.5 text-xs text-gray-500">
+          <p className="mt-0.5 max-w-full truncate text-xs text-gray-500">
             {subtitle || "Add your title and organization"}
           </p>
         </div>
       ) : activeTab === "invite" ? (
-        <div className="my-5 flex min-h-[124px] flex-col items-center justify-center gap-2.5 rounded-xl border border-gray-200 bg-[#F9FAFB] px-4 py-4 text-center">
+        <div className="my-4 flex min-h-[146px] flex-1 flex-col items-center justify-center gap-2.5 rounded-xl border border-gray-200 bg-[#F9FAFB] px-4 py-4 text-center">
           <p className="text-xs font-semibold text-gray-800">
             Invite someone to connect
           </p>
@@ -147,7 +147,7 @@ export function VCardWidget({
           </button>
         </div>
       ) : (
-        <div className="my-5 flex min-h-[124px] flex-col items-center justify-center gap-2.5 rounded-xl border border-gray-200 bg-[#F9FAFB] px-4 py-4 text-center">
+        <div className="my-4 flex min-h-[146px] flex-1 flex-col items-center justify-center gap-2.5 rounded-xl border border-gray-200 bg-[#F9FAFB] px-4 py-4 text-center">
           <p className="max-w-full truncate rounded-md border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700">
             {relativeCardPath}
           </p>

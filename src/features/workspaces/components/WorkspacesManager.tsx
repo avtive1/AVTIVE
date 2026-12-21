@@ -3,8 +3,11 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   ArrowRightLeft,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Eye,
   Layers,
@@ -13,14 +16,20 @@ import {
   PauseCircle,
   PlayCircle,
   Plus,
+  RefreshCw,
   RotateCcw,
+  Settings2,
   Shield,
   SlidersHorizontal,
   Trash2,
   Upload,
   UserMinus,
+  UserPlus,
   Users,
+  X,
 } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,6 +38,7 @@ import { DashboardToolShell } from "@/features/dashboard/components/DashboardToo
 import type { NotificationRecord } from "@/features/dashboard/integrations.types";
 import { MAX_PROFILE_MEDIA_BYTES } from "@/features/profile/profile.schemas";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
+import { useModalFocusTrap } from "@/lib/accessibility/use-modal-focus";
 import {
   canDeactivateOrReactivateWorkspace,
   canManageViewerShares,
@@ -36,12 +46,16 @@ import {
   canTransferWorkspaceOwnership,
   DEFAULT_ROLE_PERMISSIONS,
   MAX_WORKSPACES_PER_USER,
+  PERMISSION_ACTION_LABELS,
   WORKSPACE_MODULES,
+  WORKSPACE_ROLE_DETAILS,
+  WORKSPACE_ROLES,
 } from "../permissions";
 import {
   createWorkspaceAction,
   inviteWorkspaceMemberAction,
   removeWorkspaceMemberAction,
+  resendWorkspaceInvitationAction,
   revokeViewerShareAction,
   revokeWorkspaceInvitationAction,
   setWorkspaceLifecycleAction,
@@ -51,11 +65,7 @@ import {
   updateWorkspaceAction,
   updateWorkspaceMemberRoleAction,
 } from "../workspaces.actions";
-import {
-  canEditWorkspace,
-  canManageWorkspaceMembers,
-  sanitizeWorkspaceSlug,
-} from "../workspaces.schemas";
+import { canEditWorkspace, canManageWorkspaceMembers } from "../workspaces.schemas";
 import type {
   WorkspaceInvitationRecord,
   WorkspaceMemberRecord,
@@ -79,19 +89,18 @@ type WorkspacesManagerProps = {
   openCreateInitially?: boolean;
 };
 
+type ManagerSectionTab =
+  | "overview"
+  | "members"
+  | "invitations"
+  | "permissions"
+  | "settings";
+
 const WORKSPACE_TYPE_LABELS: Record<WorkspaceType, string> = {
   personal: "Personal",
   business: "Business / Company",
   team: "Team / Department",
   freelance: "Freelance",
-};
-
-const ROLE_LABELS: Record<WorkspaceRole, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  manager: "Manager",
-  member: "Member",
-  viewer: "Viewer",
 };
 
 const VIEWER_MODULES: {
@@ -105,10 +114,23 @@ const VIEWER_MODULES: {
   { key: "follow_ups", label: "Follow-ups" },
 ];
 
+function summarizeDefaultPermissions(role: WorkspaceRole): string[] {
+  const defaults = DEFAULT_ROLE_PERMISSIONS[role];
+  const lines: string[] = [];
+  for (const mod of WORKSPACE_MODULES) {
+    const acts = defaults[mod.key] ?? [];
+    if (acts.length === 0) continue;
+    const labels = acts.map((a) => PERMISSION_ACTION_LABELS[a] ?? a).join(", ");
+    lines.push(`${mod.label}: ${labels}`);
+  }
+  return lines;
+}
+
 /**
- * Full V1 Workspace Management: 4 workspace types, atomic 3-workspace limit,
- * 5 predefined roles, module-based permission checklist, Viewer sharing/revocation,
- * Owner-only transfer/deactivate/reactivate/30-day deletion recovery.
+ * Simplified V1 Workspace Management organized into 5 clear sections:
+ * Overview · Members · Invitations · Permissions · Advanced Settings.
+ * Preserves all 4 workspace types, atomic 3-workspace limit, 5 fixed roles,
+ * collapsible module permissions, Viewer explicit sharing, and Owner lifecycle controls.
  */
 export function WorkspacesManager({
   profile,
@@ -126,18 +148,82 @@ export function WorkspacesManager({
   const tablesReady = profile.workspacesReady;
   const atWorkspaceLimit = ownedWorkspaceCount >= MAX_WORKSPACES_PER_USER;
 
-  const [showCreateForm, setShowCreateForm] = useState(
+  const [activeTab, setActiveTab] = useState<ManagerSectionTab>("overview");
+  const [renderedAtMs] = useState<number>(() => Date.now());
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  // Create Workspace modal state
+  const [createModalOpen, setCreateModalOpen] = useState(
     openCreateInitially && !atWorkspaceLimit
+  );
+  const createModalRef = useRef<HTMLDivElement | null>(null);
+  useModalFocusTrap(createModalOpen, createModalRef, () =>
+    setCreateModalOpen(false)
   );
   const [createName, setCreateName] = useState("");
   const [createType, setCreateType] = useState<"business" | "team" | "freelance">(
     "business"
   );
-  const [createSlug, setCreateSlug] = useState("");
   const [createDescription, setCreateDescription] = useState("");
   const [createIconUrl, setCreateIconUrl] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
+  // Invite Member modal state
+  const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const inviteModalRef = useRef<HTMLDivElement | null>(null);
+  useModalFocusTrap(inviteModalOpen, inviteModalRef, () =>
+    setInviteModalOpen(false)
+  );
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<Exclude<WorkspaceRole, "owner">>(
+    "member"
+  );
+  const [inviteDept, setInviteDept] = useState("");
+  const [showCustomInvitePerms, setShowCustomInvitePerms] = useState(false);
+  const [inviteCustomPerms, setInviteCustomPerms] =
+    useState<WorkspaceModulePermissions>({});
+  const [grantPriorData, setGrantPriorData] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [latestInviteBanner, setLatestInviteBanner] = useState<{
+    email: string;
+    url: string;
+    emailSent: boolean;
+  } | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
+  // Edit Member modal state
+  const [editingMember, setEditingMember] =
+    useState<WorkspaceMemberRecord | null>(null);
+  const editMemberModalRef = useRef<HTMLDivElement | null>(null);
+  useModalFocusTrap(Boolean(editingMember), editMemberModalRef, () =>
+    setEditingMember(null)
+  );
+  const [editingMemberRole, setEditingMemberRole] =
+    useState<Exclude<WorkspaceRole, "owner">>("member");
+  const [editingMemberDept, setEditingMemberDept] = useState("");
+  const [showMemberCustomPerms, setShowMemberCustomPerms] = useState(false);
+  const [editingMemberPerms, setEditingMemberPerms] =
+    useState<WorkspaceModulePermissions>({});
+
+  // Remove Member confirmation state
+  const [confirmRemoveMember, setConfirmRemoveMember] =
+    useState<WorkspaceMemberRecord | null>(null);
+
+  // Viewer sharing state
+  const viewerMembers = members.filter((m) => m.role === "viewer");
+  const adminMembers = members.filter((m) => m.role === "admin");
+  const [shareViewerId, setShareViewerId] = useState("");
+  const [shareModule, setShareModule] = useState<
+    Exclude<WorkspaceModuleKey, "workspace_members" | "workspace_settings">
+  >("contacts");
+  const [shareNotifyOnRevoke, setShareNotifyOnRevoke] = useState(true);
+  const [sharingViewer, setSharingViewer] = useState(false);
+
+  // Advanced Settings state
   const [editName, setEditName] = useState(activeWs.name);
   const [editType, setEditType] = useState<WorkspaceType>(
     activeWs.workspaceType ?? (activeWs.isPersonal ? "personal" : "business")
@@ -149,11 +235,21 @@ export function WorkspacesManager({
     activeWs.iconUrl
   );
   const [savingEdit, setSavingEdit] = useState(false);
+  const [uploadingLogoTarget, setUploadingLogoTarget] = useState<
+    "create" | "edit" | null
+  >(null);
+  const [confirmLifecycle, setConfirmLifecycle] = useState<
+    "deactivate" | "request_deletion" | null
+  >(null);
+  const [transferTargetUserId, setTransferTargetUserId] = useState("");
+  const [confirmTransfer, setConfirmTransfer] = useState(false);
 
-  const [prevActiveKey, setPrevActiveKey] = useState(
-    `${activeWs.id}|${activeWs.name}|${activeWs.workspaceType ?? ""}|${activeWs.description ?? ""}|${activeWs.iconUrl ?? ""}`
-  );
+  const createLogoInputRef = useRef<HTMLInputElement | null>(null);
+  const editLogoInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Sync active workspace inputs cleanly without useEffect setState
   const currentActiveKey = `${activeWs.id}|${activeWs.name}|${activeWs.workspaceType ?? ""}|${activeWs.description ?? ""}|${activeWs.iconUrl ?? ""}`;
+  const [prevActiveKey, setPrevActiveKey] = useState(currentActiveKey);
   if (prevActiveKey !== currentActiveKey) {
     setPrevActiveKey(currentActiveKey);
     setEditName(activeWs.name);
@@ -162,158 +258,108 @@ export function WorkspacesManager({
     );
     setEditDescription(activeWs.description ?? "");
     setEditIconUrl(activeWs.iconUrl);
+    setConfirmLifecycle(null);
+    setConfirmTransfer(false);
+    setLatestInviteBanner(null);
   }
 
-  // Lifecycle & transfer state
-  const [confirmLifecycle, setConfirmLifecycle] = useState<
-    "deactivate" | "request_deletion" | null
-  >(null);
-  const [transferTargetUserId, setTransferTargetUserId] = useState("");
-  const [confirmTransfer, setConfirmTransfer] = useState(false);
-
-  // Invite state (all 4 non-owner predefined roles)
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<Exclude<WorkspaceRole, "owner">>(
-    "member"
-  );
-  const [inviteDept, setInviteDept] = useState("");
-  const [grantPriorData, setGrantPriorData] = useState(false);
-  const [inviting, setInviting] = useState(false);
-  const [latestInviteUrl, setLatestInviteUrl] = useState("");
-  const [copiedInvite, setCopiedInvite] = useState(false);
-
-  // Member permissions modal/editor state
-  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
-  const [editingMemberRole, setEditingMemberRole] =
-    useState<Exclude<WorkspaceRole, "owner">>("member");
-  const [editingMemberDept, setEditingMemberDept] = useState("");
-  const [editingPerms, setEditingPerms] = useState<WorkspaceModulePermissions>(
-    {}
-  );
-
-  // Viewer sharing state
-  const viewerMembers = members.filter((m) => m.role === "viewer");
-  const adminMembers = members.filter((m) => m.role === "admin");
-  const [shareViewerId, setShareViewerId] = useState("");
-  const [shareModule, setShareModule] = useState<
-    Exclude<WorkspaceModuleKey, "workspace_members" | "workspace_settings">
-  >("contacts");
-  const [shareRecordId, setShareRecordId] = useState("");
-  const [shareActions, setShareActions] = useState<
-    ("view" | "create" | "edit" | "delete" | "share" | "export" | "use_ai")[]
-  >(["view"]);
-  const [shareNotifyOnRevoke, setShareNotifyOnRevoke] = useState(true);
-
-  const [uploadingTarget, setUploadingTarget] = useState<
-    "create" | "edit" | null
-  >(null);
-  const [switchingId, setSwitchingId] = useState<string | null>(null);
-  const [busyActionId, setBusyActionId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
-
-  const createIconInputRef = useRef<HTMLInputElement | null>(null);
-  const editIconInputRef = useRef<HTMLInputElement | null>(null);
-
   const canEditActive = canEditWorkspace(activeWs.role);
-  const canManageActive = canManageWorkspaceMembers(activeWs.role);
-  const canTransferActive = canTransferWorkspaceOwnership(
+  const canManageMembers =
+    !activeWs.isPersonal && canManageWorkspaceMembers(activeWs.role);
+  const canShareViewer =
+    !activeWs.isPersonal && canManageViewerShares(activeWs.role);
+  const canTransfer = canTransferWorkspaceOwnership(
     activeWs.role,
     activeWs.isPersonal
   );
-  const canLifecycleActive = canDeactivateOrReactivateWorkspace(
+  const canDeactivate = canDeactivateOrReactivateWorkspace(
     activeWs.role,
     activeWs.isPersonal
   );
-  const canRequestDeleteActive = canRequestOrRestoreWorkspaceDeletion(
+  const canDeleteWs = canRequestOrRestoreWorkspaceDeletion(
     activeWs.role,
     activeWs.isPersonal
   );
-  const canShareViewer = canManageViewerShares(activeWs.role);
 
-  const handleIconUpload = async (
-    target: "create" | "edit",
-    e: ChangeEvent<HTMLInputElement>
+  const pendingInvites = invitations.filter((i) => i.status === "pending");
+
+  const handleUploadLogo = async (
+    event: ChangeEvent<HTMLInputElement>,
+    target: "create" | "edit"
   ) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
+    const file = event.target.files?.[0];
+    event.target.value = "";
     if (!file) return;
-
-    setFeedback(null);
     if (file.size > MAX_PROFILE_MEDIA_BYTES) {
-      setFeedback({ type: "error", text: "Workspace logo exceeds the 5 MB limit." });
+      setFeedback({
+        type: "error",
+        text: "Logo exceeds the 5 MB limit. Please choose a smaller image.",
+      });
       return;
     }
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       setFeedback({
         type: "error",
-        text: "Only JPEG, PNG, and WebP logos are supported.",
+        text: "Please upload a JPEG, PNG, or WebP logo image.",
       });
       return;
     }
 
-    setUploadingTarget(target);
+    setUploadingLogoTarget(target);
+    setFeedback(null);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("kind", "workspace-icon");
-      const res = await fetch("/api/profile/media", {
-        method: "POST",
-        body: formData,
-      });
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("kind", "avatar");
+      const res = await fetch("/api/profile/media", { method: "POST", body: fd });
       const json = (await res.json()) as {
-        ok: boolean;
+        ok?: boolean;
         url?: string;
         error?: string;
       };
       if (!res.ok || !json.ok || !json.url) {
         setFeedback({
           type: "error",
-          text: json.error || "Failed to upload workspace logo.",
+          text: json.error || "Unable to upload workspace logo.",
         });
         return;
       }
       if (target === "create") setCreateIconUrl(json.url);
       else setEditIconUrl(json.url);
-      setFeedback({
-        type: "success",
-        text: "Workspace logo uploaded. Save your workspace to apply it.",
-      });
     } catch {
-      setFeedback({ type: "error", text: "Network error uploading logo." });
+      setFeedback({
+        type: "error",
+        text: "Network error while uploading logo. Please try again.",
+      });
     } finally {
-      setUploadingTarget(null);
+      setUploadingLogoTarget(null);
     }
   };
 
-  const handleSwitch = async (ws: WorkspaceSummary) => {
-    if (ws.id === activeWs.id) return;
+  const handleSwitchWorkspace = async (workspaceId: string) => {
+    setBusyId(workspaceId);
     setFeedback(null);
-    setSwitchingId(ws.id);
     try {
-      const res = await switchActiveWorkspaceAction(ws.id);
+      const res = await switchActiveWorkspaceAction(workspaceId);
       if (!res.ok) {
         setFeedback({ type: "error", text: res.formError });
         return;
       }
-      setFeedback({ type: "success", text: `Switched to "${ws.name}".` });
+      setFeedback({ type: "success", text: res.message });
       router.refresh();
     } finally {
-      setSwitchingId(null);
+      setBusyId(null);
     }
   };
 
-  const handleCreate = async (e: FormEvent<HTMLFormElement>) => {
+  const handleCreateWorkspace = async (e: FormEvent) => {
     e.preventDefault();
-    setFeedback(null);
     setCreating(true);
+    setFeedback(null);
     try {
       const res = await createWorkspaceAction({
         name: createName,
         workspaceType: createType,
-        slug: createSlug,
         description: createDescription,
         iconUrl: createIconUrl,
         switchImmediately: true,
@@ -323,10 +369,9 @@ export function WorkspacesManager({
         return;
       }
       setCreateName("");
-      setCreateSlug("");
       setCreateDescription("");
       setCreateIconUrl(null);
-      setShowCreateForm(false);
+      setCreateModalOpen(false);
       setFeedback({ type: "success", text: res.message });
       router.refresh();
     } finally {
@@ -334,10 +379,250 @@ export function WorkspacesManager({
     }
   };
 
-  const handleSaveEdit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const openInviteModal = () => {
+    setInviteEmail("");
+    setInviteRole("member");
+    setInviteDept("");
+    setShowCustomInvitePerms(false);
+    setInviteCustomPerms(
+      Object.fromEntries(
+        WORKSPACE_MODULES.map((m) => [
+          m.key,
+          [...(DEFAULT_ROLE_PERMISSIONS.member[m.key] ?? [])],
+        ])
+      )
+    );
+    setGrantPriorData(false);
     setFeedback(null);
+    setInviteModalOpen(true);
+  };
+
+  const handleInviteRoleSelect = (nextRole: Exclude<WorkspaceRole, "owner">) => {
+    setInviteRole(nextRole);
+    setInviteCustomPerms(
+      Object.fromEntries(
+        WORKSPACE_MODULES.map((m) => [
+          m.key,
+          [...(DEFAULT_ROLE_PERMISSIONS[nextRole][m.key] ?? [])],
+        ])
+      )
+    );
+    if (nextRole !== "manager" && nextRole !== "member") {
+      setInviteDept("");
+    }
+  };
+
+  const togglePermissionCheckbox = (
+    setter: React.Dispatch<React.SetStateAction<WorkspaceModulePermissions>>,
+    moduleKey: WorkspaceModuleKey,
+    action: WorkspacePermissionAction
+  ) => {
+    setter((prev) => {
+      const current = new Set(prev[moduleKey] ?? []);
+      if (current.has(action)) current.delete(action);
+      else current.add(action);
+      return { ...prev, [moduleKey]: Array.from(current) };
+    });
+  };
+
+  const handleSendInvite = async (e: FormEvent) => {
+    e.preventDefault();
+    setInviting(true);
+    setFeedback(null);
+    try {
+      const res = await inviteWorkspaceMemberAction({
+        workspaceId: activeWs.id,
+        email: inviteEmail,
+        role: inviteRole,
+        departmentName:
+          inviteRole === "manager" || inviteRole === "member" ? inviteDept : "",
+        modulePermissions: showCustomInvitePerms ? inviteCustomPerms : undefined,
+        grantPriorDataAccess:
+          activeWs.role === "owner" ? grantPriorData : false,
+      });
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.formError });
+        return;
+      }
+      setInviteModalOpen(false);
+      if (res.data?.inviteUrl) {
+        setLatestInviteBanner({
+          email: inviteEmail.trim().toLowerCase(),
+          url: res.data.inviteUrl,
+          emailSent: res.data.emailSent,
+        });
+      }
+      setFeedback({ type: "success", text: res.message });
+      setActiveTab("invitations");
+      router.refresh();
+    } finally {
+      setInviting(false);
+    }
+  };
+
+  const handleResendInvitation = async (inv: WorkspaceInvitationRecord) => {
+    setBusyId(inv.id);
+    setFeedback(null);
+    try {
+      const res = await resendWorkspaceInvitationAction(activeWs.id, inv.id);
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.formError });
+        return;
+      }
+      if (res.data?.inviteUrl) {
+        setLatestInviteBanner({
+          email: inv.email,
+          url: res.data.inviteUrl,
+          emailSent: res.data.emailSent,
+        });
+      }
+      setFeedback({ type: "success", text: res.message });
+      router.refresh();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRevokeInvitation = async (invitationId: string) => {
+    setBusyId(invitationId);
+    setFeedback(null);
+    try {
+      const res = await revokeWorkspaceInvitationAction(
+        activeWs.id,
+        invitationId
+      );
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.formError });
+        return;
+      }
+      setFeedback({ type: "success", text: res.message });
+      router.refresh();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openEditMemberModal = (member: WorkspaceMemberRecord) => {
+    const safeRole: Exclude<WorkspaceRole, "owner"> =
+      member.role === "owner" ? "admin" : member.role;
+    setEditingMember(member);
+    setEditingMemberRole(safeRole);
+    setEditingMemberDept(member.departmentName ?? "");
+    const defaults = DEFAULT_ROLE_PERMISSIONS[safeRole];
+    const hasOverrides = Boolean(
+      member.modulePermissions &&
+        Object.keys(member.modulePermissions).length > 0
+    );
+    setShowMemberCustomPerms(hasOverrides);
+    setEditingMemberPerms(
+      hasOverrides
+        ? { ...member.modulePermissions }
+        : Object.fromEntries(
+            WORKSPACE_MODULES.map((m) => [m.key, [...(defaults[m.key] ?? [])]])
+          )
+    );
+    setFeedback(null);
+  };
+
+  const handleSaveMemberUpdate = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingMember) return;
+    setBusyId(editingMember.userId);
+    setFeedback(null);
+    try {
+      const res = await updateWorkspaceMemberRoleAction({
+        workspaceId: activeWs.id,
+        memberId: editingMember.id,
+        role: editingMemberRole,
+        departmentName:
+          editingMemberRole === "manager" || editingMemberRole === "member"
+            ? editingMemberDept
+            : "",
+        modulePermissions: showMemberCustomPerms
+          ? editingMemberPerms
+          : undefined,
+      });
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.formError });
+        return;
+      }
+      setEditingMember(null);
+      setFeedback({ type: "success", text: res.message });
+      router.refresh();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRemoveMemberConfirmed = async () => {
+    if (!confirmRemoveMember) return;
+    setBusyId(confirmRemoveMember.userId);
+    setFeedback(null);
+    try {
+      const res = await removeWorkspaceMemberAction(
+        activeWs.id,
+        confirmRemoveMember.id
+      );
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.formError });
+        return;
+      }
+      setConfirmRemoveMember(null);
+      setFeedback({ type: "success", text: res.message });
+      router.refresh();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleGrantViewerShare = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!shareViewerId) return;
+    setSharingViewer(true);
+    setFeedback(null);
+    try {
+      const res = await shareWithViewerAction({
+        workspaceId: activeWs.id,
+        viewerUserId: shareViewerId,
+        moduleKey: shareModule,
+        recordId: null,
+        allowedActions: ["view"],
+        notifyOnRevoke: shareNotifyOnRevoke,
+      });
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.formError });
+        return;
+      }
+      setFeedback({ type: "success", text: res.message });
+      router.refresh();
+    } finally {
+      setSharingViewer(false);
+    }
+  };
+
+  const handleRevokeViewerShare = async (shareId: string) => {
+    setBusyId(shareId);
+    setFeedback(null);
+    try {
+      const res = await revokeViewerShareAction({
+        workspaceId: activeWs.id,
+        shareId,
+      });
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.formError });
+        return;
+      }
+      setFeedback({ type: "success", text: res.message });
+      router.refresh();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSaveWorkspaceEdit = async (e: FormEvent) => {
+    e.preventDefault();
     setSavingEdit(true);
+    setFeedback(null);
     try {
       const res = await updateWorkspaceAction({
         workspaceId: activeWs.id,
@@ -357,12 +642,12 @@ export function WorkspacesManager({
     }
   };
 
-  const handleLifecycle = async (
+  const handleLifecycleAction = async (
     workspaceId: string,
     action: "deactivate" | "reactivate" | "request_deletion" | "restore"
   ) => {
+    setBusyId(`${workspaceId}:${action}`);
     setFeedback(null);
-    setBusyActionId(`${action}:${workspaceId}`);
     try {
       const res = await setWorkspaceLifecycleAction({ workspaceId, action });
       if (!res.ok) {
@@ -373,14 +658,14 @@ export function WorkspacesManager({
       setFeedback({ type: "success", text: res.message });
       router.refresh();
     } finally {
-      setBusyActionId(null);
+      setBusyId(null);
     }
   };
 
   const handleTransferOwnership = async () => {
     if (!transferTargetUserId) return;
+    setBusyId("transfer");
     setFeedback(null);
-    setBusyActionId("transfer-ownership");
     try {
       const res = await transferWorkspaceOwnershipAction({
         workspaceId: activeWs.id,
@@ -395,1183 +680,676 @@ export function WorkspacesManager({
       setFeedback({ type: "success", text: res.message });
       router.refresh();
     } finally {
-      setBusyActionId(null);
+      setBusyId(null);
     }
   };
 
-  const handleInvite = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setFeedback(null);
-    setLatestInviteUrl("");
-    setInviting(true);
+  const handleCopyInviteLink = async (url: string) => {
     try {
-      const res = await inviteWorkspaceMemberAction({
-        workspaceId: activeWs.id,
-        email: inviteEmail,
-        role: inviteRole,
-        departmentName:
-          inviteRole === "manager" || inviteRole === "member" ? inviteDept : "",
-        grantPriorDataAccess: activeWs.role === "owner" ? grantPriorData : false,
-      });
-      if (!res.ok) {
-        setFeedback({ type: "error", text: res.formError });
-        return;
-      }
-      setInviteEmail("");
-      setInviteDept("");
-      setGrantPriorData(false);
-      setLatestInviteUrl(res.data?.inviteUrl ?? "");
-      setFeedback({ type: "success", text: res.message });
-      router.refresh();
-    } finally {
-      setInviting(false);
-    }
-  };
-
-  const openMemberEditor = (member: WorkspaceMemberRecord) => {
-    if (member.role === "owner") return;
-    setEditingMemberId(member.id);
-    setEditingMemberRole(member.role);
-    setEditingMemberDept(member.departmentName ?? "");
-    // Initialize with existing overrides or role defaults
-    const effective: WorkspaceModulePermissions = {};
-    for (const mod of WORKSPACE_MODULES) {
-      const override = member.modulePermissions?.[mod.key];
-      effective[mod.key] = Array.isArray(override)
-        ? [...override]
-        : [...DEFAULT_ROLE_PERMISSIONS[member.role][mod.key]];
-    }
-    setEditingPerms(effective);
-  };
-
-  const togglePermissionCheckbox = (
-    moduleKey: WorkspaceModuleKey,
-    action: WorkspacePermissionAction
-  ) => {
-    setEditingPerms((prev) => {
-      const current = prev[moduleKey] ?? [];
-      const next = current.includes(action)
-        ? current.filter((a) => a !== action)
-        : [...current, action];
-      return { ...prev, [moduleKey]: next };
-    });
-  };
-
-  const handleSaveMemberPermissions = async () => {
-    if (!editingMemberId) return;
-    setBusyActionId(editingMemberId);
-    setFeedback(null);
-    try {
-      const res = await updateWorkspaceMemberRoleAction({
-        workspaceId: activeWs.id,
-        memberId: editingMemberId,
-        role: editingMemberRole,
-        departmentName:
-          editingMemberRole === "manager" || editingMemberRole === "member"
-            ? editingMemberDept
-            : null,
-        modulePermissions: editingPerms,
-      });
-      setFeedback({
-        type: res.ok ? "success" : "error",
-        text: res.ok ? res.message : res.formError,
-      });
-      if (res.ok) {
-        setEditingMemberId(null);
-        router.refresh();
-      }
-    } finally {
-      setBusyActionId(null);
-    }
-  };
-
-  const handleRemoveMember = async (memberId: string) => {
-    setBusyActionId(memberId);
-    setFeedback(null);
-    try {
-      const res = await removeWorkspaceMemberAction(activeWs.id, memberId);
-      setFeedback({
-        type: res.ok ? "success" : "error",
-        text: res.ok ? res.message : res.formError,
-      });
-      if (res.ok) router.refresh();
-    } finally {
-      setBusyActionId(null);
-    }
-  };
-
-  const handleRevokeInvite = async (invitationId: string) => {
-    setBusyActionId(invitationId);
-    setFeedback(null);
-    try {
-      const res = await revokeWorkspaceInvitationAction(
-        activeWs.id,
-        invitationId
-      );
-      setFeedback({
-        type: res.ok ? "success" : "error",
-        text: res.ok ? res.message : res.formError,
-      });
-      if (res.ok) router.refresh();
-    } finally {
-      setBusyActionId(null);
-    }
-  };
-
-  const handleCreateViewerShare = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!shareViewerId) return;
-    setBusyActionId("create-share");
-    setFeedback(null);
-    try {
-      const res = await shareWithViewerAction({
-        workspaceId: activeWs.id,
-        viewerUserId: shareViewerId,
-        moduleKey: shareModule,
-        recordId: shareRecordId.trim() || null,
-        allowedActions: shareActions,
-        notifyOnRevoke: shareNotifyOnRevoke,
-      });
-      setFeedback({
-        type: res.ok ? "success" : "error",
-        text: res.ok ? res.message : res.formError,
-      });
-      if (res.ok) {
-        setShareRecordId("");
-        router.refresh();
-      }
-    } finally {
-      setBusyActionId(null);
-    }
-  };
-
-  const handleRevokeShare = async (shareId: string, notifyViewer: boolean) => {
-    setBusyActionId(shareId);
-    setFeedback(null);
-    try {
-      const res = await revokeViewerShareAction({
-        workspaceId: activeWs.id,
-        shareId,
-        notifyViewer,
-      });
-      setFeedback({
-        type: res.ok ? "success" : "error",
-        text: res.ok ? res.message : res.formError,
-      });
-      if (res.ok) router.refresh();
-    } finally {
-      setBusyActionId(null);
-    }
-  };
-
-  const handleCopyInviteLink = async () => {
-    if (!latestInviteUrl) return;
-    try {
-      await navigator.clipboard.writeText(latestInviteUrl);
+      await navigator.clipboard.writeText(url);
       setCopiedInvite(true);
-      setTimeout(() => setCopiedInvite(false), 2000);
+      setTimeout(() => setCopiedInvite(false), 2500);
     } catch {
-      setFeedback({ type: "error", text: "Unable to copy invitation link." });
+      // Clipboard unavailable
     }
   };
+
+  const sectionTabs: Array<{
+    id: ManagerSectionTab;
+    label: string;
+    icon: typeof Layers;
+    badge?: number;
+  }> = [
+    { id: "overview", label: "Overview", icon: Layers },
+    {
+      id: "members",
+      label: "Members",
+      icon: Users,
+      badge: activeWs.isPersonal ? undefined : members.length,
+    },
+    {
+      id: "invitations",
+      label: "Invitations",
+      icon: Mail,
+      badge: pendingInvites.length > 0 ? pendingInvites.length : undefined,
+    },
+    { id: "permissions", label: "Permissions", icon: Shield },
+    { id: "settings", label: "Advanced Settings", icon: Settings2 },
+  ];
 
   return (
     <DashboardToolShell
       profile={profile}
       notifications={notifications}
-      title="Workspaces & Permissions"
-      subtitle="Manage up to 3 isolated workspaces with independent cards, Lead Capture, follow-ups, 5 predefined roles, Viewer sharing, and 30-day recovery."
-      badge={`${ownedWorkspaceCount} / ${MAX_WORKSPACES_PER_USER} Owned`}
+      title="Workspaces"
+      subtitle="Switch between your Personal Workspace and business or team workspaces, manage collaborators, and control access."
+      badge={`${ownedWorkspaceCount}/${MAX_WORKSPACES_PER_USER} Owned`}
       activeNav="workspaces"
     >
-      {!tablesReady ? (
-        <div
-          role="status"
-          className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
-        >
-          Apply the latest V1 workspace SQL migrations to enable multi-workspace
-          roles and lifecycle management.
-        </div>
-      ) : null}
+      <div className="space-y-5">
+        {!tablesReady ? (
+          <Alert variant="warning" className="text-xs">
+            Workspace services are still initializing. Please try again shortly
+            or contact support if this persists.
+          </Alert>
+        ) : null}
 
-      {feedback ? (
-        <div
-          role={feedback.type === "error" ? "alert" : "status"}
-          className={`mb-5 rounded-xl border px-4 py-3 text-xs ${
-            feedback.type === "error"
-              ? "border-red-200 bg-red-50 text-red-700"
-              : "border-emerald-200 bg-emerald-50 text-emerald-700"
-          }`}
-        >
-          {feedback.text}
-        </div>
-      ) : null}
+        {feedback ? (
+          <Alert
+            variant={feedback.type === "success" ? "success" : "error"}
+            className="text-xs"
+          >
+            {feedback.text}
+          </Alert>
+        ) : null}
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        {/* Left column: Workspace List + Creation + Inactive/Recoverable Workspaces */}
-        <div className="space-y-5 lg:col-span-5">
-          <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Layers className="size-4 text-[#335CFF]" />
-                <h3 className="text-sm font-semibold text-gray-900">
-                  Active Workspaces
-                </h3>
-              </div>
+        {latestInviteBanner ? (
+          <div className="flex flex-col gap-3 rounded-2xl border border-blue-200 bg-blue-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-blue-950">
+                {latestInviteBanner.emailSent
+                  ? `Invitation sent to ${latestInviteBanner.email}`
+                  : `Manual link ready for ${latestInviteBanner.email}`}
+              </p>
+              <p className="mt-0.5 text-xs text-blue-800/90">
+                {latestInviteBanner.emailSent
+                  ? "They received an email with their secure link. You can also copy it below."
+                  : "Email delivery wasn't available. Copy this secure invitation link and send it directly."}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
               <Button
                 type="button"
                 size="sm"
-                disabled={atWorkspaceLimit && !showCreateForm}
-                onClick={() => setShowCreateForm((v) => !v)}
-                className="h-8 gap-1 rounded-lg bg-[#335CFF] px-3 text-xs font-medium text-white hover:bg-[#294EE0] disabled:opacity-50"
+                variant="outline"
+                onClick={() => void handleCopyInviteLink(latestInviteBanner.url)}
+                className="h-8 gap-1.5 border-blue-200 bg-white text-xs text-[#335CFF] hover:bg-blue-50"
               >
-                <Plus className="size-3.5" />
-                <span>
-                  {atWorkspaceLimit
-                    ? "Limit Reached (3/3)"
-                    : showCreateForm
-                      ? "Close"
-                      : "Create Workspace"}
-                </span>
+                {copiedInvite ? (
+                  <>
+                    <Check className="size-3.5 text-emerald-600" />
+                    <span>Link Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="size-3.5" />
+                    <span>Copy Invite Link</span>
+                  </>
+                )}
               </Button>
-            </div>
-
-            {atWorkspaceLimit ? (
-              <p className="mb-3 rounded-lg border border-blue-100 bg-blue-50/50 px-3 py-2 text-[11px] text-gray-700">
-                You own the V1 maximum of {MAX_WORKSPACES_PER_USER} workspaces
-                (enforced atomically on the server and database).
-              </p>
-            ) : null}
-
-            {showCreateForm ? (
-              <form
-                onSubmit={handleCreate}
-                className="mb-4 space-y-3.5 rounded-xl border border-blue-100 bg-blue-50/40 p-4"
+              <button
+                type="button"
+                aria-label="Dismiss invitation link notice"
+                onClick={() => setLatestInviteBanner(null)}
+                className="rounded-md p-1 text-blue-500 hover:bg-blue-100"
               >
-                <h4 className="text-xs font-semibold text-gray-900">
-                  New Workspace ({ownedWorkspaceCount}/{MAX_WORKSPACES_PER_USER})
-                </h4>
+                <X className="size-4" />
+              </button>
+            </div>
+          </div>
+        ) : null}
 
-                <div className="space-y-1">
-                  <Label htmlFor="ws-create-type" className="text-xs">
-                    Workspace Type <span className="text-[#335CFF]">*</span>
-                  </Label>
-                  <select
-                    id="ws-create-type"
-                    value={createType}
-                    onChange={(e) =>
-                      setCreateType(
-                        e.target.value as "business" | "team" | "freelance"
-                      )
-                    }
-                    className="h-10 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-sm text-gray-900"
-                  >
-                    <option value="business">Business / Company</option>
-                    <option value="team">Team / Department</option>
-                    <option value="freelance">Freelance</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="ws-create-name" className="text-xs">
-                    Workspace Name <span className="text-[#335CFF]">*</span>
-                  </Label>
-                  <Input
-                    id="ws-create-name"
-                    required
-                    value={createName}
-                    onChange={(e) => setCreateName(e.target.value)}
-                    placeholder="e.g. Acme Advisory or Sales Team"
-                    className="h-10 rounded-lg border-gray-200 bg-white text-sm"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="ws-create-slug" className="text-xs">
-                    Public Card Identifier{" "}
-                    <span className="text-gray-400">(Optional)</span>
-                  </Label>
-                  <div className="flex min-w-0 items-center overflow-hidden rounded-lg border border-gray-200 bg-white">
-                    <span className="shrink-0 border-r border-gray-200 bg-gray-50 px-2.5 py-2 text-xs text-gray-500">
-                      /p/
-                    </span>
-                    <input
-                      id="ws-create-slug"
-                      type="text"
-                      value={createSlug}
-                      onChange={(e) =>
-                        setCreateSlug(sanitizeWorkspaceSlug(e.target.value))
-                      }
-                      placeholder="auto-generated-from-name"
-                      className="h-9 min-w-0 flex-1 px-2.5 text-xs text-gray-900 outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="ws-create-desc" className="text-xs">
-                    Short Description
-                  </Label>
-                  <Textarea
-                    id="ws-create-desc"
-                    rows={2}
-                    maxLength={300}
-                    value={createDescription}
-                    onChange={(e) => setCreateDescription(e.target.value)}
-                    placeholder="What is this workspace used for?"
-                    className="rounded-lg border-gray-200 bg-white text-xs"
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <input
-                    ref={createIconInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => void handleIconUpload("create", e)}
-                    className="hidden"
-                  />
-                  {createIconUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={createIconUrl}
-                      alt="Workspace logo preview"
-                      className="size-9 rounded-full border border-gray-200 object-cover"
-                    />
-                  ) : null}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={uploadingTarget !== null}
-                    onClick={() => createIconInputRef.current?.click()}
-                    className="h-8 gap-1.5 rounded-lg border-gray-200 bg-white px-3 text-xs"
-                  >
-                    {uploadingTarget === "create" ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Upload className="size-3.5" />
-                    )}
-                    <span>{createIconUrl ? "Change Logo" : "Upload Logo"}</span>
-                  </Button>
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setShowCreateForm(false)}
-                    className="h-9 rounded-lg border-gray-200 bg-white text-xs"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    disabled={creating || !tablesReady}
-                    className="h-9 rounded-lg bg-[#335CFF] px-4 text-xs font-medium text-white hover:bg-[#294EE0]"
-                  >
-                    {creating ? "Creating..." : "Create & Switch"}
-                  </Button>
-                </div>
-              </form>
-            ) : null}
-
-            <div className="space-y-2.5">
-              {workspaces.map((ws) => {
-                const isActive = ws.id === activeWs.id;
-                const initial = ws.name.trim().charAt(0).toUpperCase() || "W";
-                const typeLabel =
-                  WORKSPACE_TYPE_LABELS[
-                    ws.workspaceType ?? (ws.isPersonal ? "personal" : "business")
-                  ];
-                return (
-                  <div
-                    key={ws.id}
-                    className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition-colors ${
-                      isActive
-                        ? "border-[#335CFF] bg-blue-50/30"
-                        : "border-gray-200 bg-white"
+        {/* Section Tabs */}
+        <div
+          role="tablist"
+          aria-label="Workspace management sections"
+          className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-gray-200 bg-white p-1.5 shadow-2xs"
+        >
+          {sectionTabs.map((tab) => {
+            const Icon = tab.icon;
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition-colors sm:text-sm ${
+                  selected
+                    ? "bg-[#335CFF] text-white shadow-2xs"
+                    : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                }`}
+              >
+                <Icon className="size-3.5" />
+                <span>{tab.label}</span>
+                {tab.badge !== undefined ? (
+                  <span
+                    className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                      selected
+                        ? "bg-white/20 text-white"
+                        : "bg-gray-100 text-gray-600"
                     }`}
                   >
-                    <div className="flex min-w-0 items-center gap-3">
-                      {ws.iconUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={ws.iconUrl}
-                          alt={ws.name}
-                          className="size-10 shrink-0 rounded-full border border-gray-200 object-cover"
-                        />
-                      ) : (
-                        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#335CFF] text-sm font-semibold text-white">
-                          {initial}
-                        </span>
-                      )}
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="truncate text-sm font-semibold text-gray-900">
-                            {ws.name}
-                          </p>
-                          <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-[#335CFF]">
-                            {typeLabel}
-                          </span>
-                          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600">
-                            {ROLE_LABELS[ws.role]}
-                          </span>
-                        </div>
-                        {ws.description ? (
-                          <p className="mt-0.5 truncate text-xs text-gray-500">
-                            {ws.description}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
+                    {tab.badge}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
 
-                    {isActive ? (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-blue-100 px-2.5 py-1 text-[11px] font-semibold text-[#335CFF]">
-                        <Check className="size-3" />
-                        <span>Active</span>
-                      </span>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={switchingId === ws.id}
-                        onClick={() => void handleSwitch(ws)}
-                        className="h-8 shrink-0 rounded-lg border-gray-200 px-3 text-xs"
-                      >
-                        {switchingId === ws.id ? "Switching..." : "Switch"}
-                      </Button>
-                    )}
+        {/* TAB 1: OVERVIEW */}
+        {activeTab === "overview" ? (
+          <div className="space-y-5">
+            {/* Active Workspace Banner */}
+            <section className="flex flex-col justify-between gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs sm:flex-row sm:items-center">
+              <div className="flex min-w-0 items-center gap-4">
+                {activeWs.iconUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={activeWs.iconUrl}
+                    alt={activeWs.name}
+                    className="size-12 shrink-0 rounded-2xl border border-gray-200 object-cover"
+                  />
+                ) : (
+                  <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#335CFF] text-base font-semibold text-white">
+                    {activeWs.name.charAt(0).toUpperCase()}
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="truncate text-base font-semibold text-gray-900 sm:text-lg">
+                      {activeWs.name}
+                    </h2>
+                    <Badge variant="primary" size="sm">
+                      Active
+                    </Badge>
+                    <Badge variant="default" size="sm" className="capitalize">
+                      {
+                        WORKSPACE_TYPE_LABELS[
+                          activeWs.workspaceType ??
+                            (activeWs.isPersonal ? "personal" : "business")
+                        ]
+                      }
+                    </Badge>
+                    <Badge variant="default" size="sm">
+                      {WORKSPACE_ROLE_DETAILS[activeWs.role].label}
+                    </Badge>
                   </div>
-                );
-              })}
-            </div>
-          </section>
+                  <p className="mt-1 text-xs text-gray-500">
+                    {activeWs.description ||
+                      (activeWs.isPersonal
+                        ? "Your default Personal Workspace keeps your personal digital card, contacts, and notes private."
+                        : "Dedicated workspace with isolated cards, contacts, Connection History, Smart Notes, and reminders.")}
+                  </p>
+                </div>
+              </div>
 
-          {/* Inactive / Deactivated / 30-Day Recovery Workspaces (Owner-only restore) */}
-          {inactiveOwnedWorkspaces.length > 0 ? (
-            <section className="rounded-2xl border border-amber-200 bg-white p-5 shadow-2xs">
-              <h3 className="text-sm font-semibold text-gray-900">
-                Deactivated &amp; Recoverable Workspaces
-              </h3>
-              <p className="mt-0.5 text-xs text-gray-500">
-                Data is preserved while deactivated or inside the 30-day
-                deletion recovery window.
-              </p>
-              <div className="mt-3 space-y-2.5">
-                {inactiveOwnedWorkspaces.map((ws) => {
-                  const isPendingDelete = ws.status === "pending_deletion";
-                  const purgeLabel = ws.scheduledPurgeAt
-                    ? new Date(ws.scheduledPurgeAt).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })
-                    : null;
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                {canManageMembers ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={openInviteModal}
+                    className="h-9 gap-1.5 rounded-xl border-gray-200 text-xs font-medium"
+                  >
+                    <UserPlus className="size-3.5 text-[#335CFF]" />
+                    <span>Invite Member</span>
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={atWorkspaceLimit || !tablesReady}
+                  onClick={() => {
+                    setFeedback(null);
+                    setCreateModalOpen(true);
+                  }}
+                  className="h-9 gap-1.5 rounded-xl bg-[#335CFF] text-xs font-semibold text-white hover:bg-[#294EE0]"
+                >
+                  <Plus className="size-3.5" />
+                  <span>
+                    {atWorkspaceLimit ? "Limit Reached (3/3)" : "Create Workspace"}
+                  </span>
+                </Button>
+              </div>
+            </section>
+
+            {/* Your Workspaces Grid */}
+            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">
+                    Your Workspaces ({workspaces.length})
+                  </h3>
+                  <p className="text-xs text-gray-500">
+                    Switching workspaces updates your digital card, contacts,
+                    Connection History, Smart Notes, and AI context immediately.
+                  </p>
+                </div>
+                <span className="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-medium text-gray-600">
+                  Owned: {ownedWorkspaceCount} of {MAX_WORKSPACES_PER_USER}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {workspaces.map((ws) => {
+                  const isCurrent = ws.id === activeWs.id;
+                  const isSwitching = busyId === ws.id;
+                  const wsType =
+                    ws.workspaceType ?? (ws.isPersonal ? "personal" : "business");
+
                   return (
                     <div
                       key={ws.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-100 bg-amber-50/40 p-3"
+                      className={`flex flex-col justify-between gap-3 rounded-xl border p-4 transition-colors ${
+                        isCurrent
+                          ? "border-[#335CFF] bg-blue-50/30 ring-1 ring-[#335CFF]/15"
+                          : "border-gray-200 bg-white hover:border-gray-300"
+                      }`}
                     >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-gray-900">
-                          {ws.name}
-                        </p>
-                        <p className="text-[11px] text-amber-800">
-                          {isPendingDelete
-                            ? `Pending deletion${purgeLabel ? ` · Scheduled purge ${purgeLabel}` : " (30-day recovery)"}`
-                            : "Deactivated · Inaccessible to members"}
-                        </p>
-                      </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={busyActionId !== null}
-                        onClick={() =>
-                          void handleLifecycle(
-                            ws.id,
-                            isPendingDelete ? "restore" : "reactivate"
-                          )
-                        }
-                        className="h-8 gap-1 rounded-lg bg-[#335CFF] px-3 text-xs text-white hover:bg-[#294EE0]"
-                      >
-                        {isPendingDelete ? (
-                          <>
-                            <RotateCcw className="size-3.5" />
-                            <span>Restore</span>
-                          </>
+                      <div className="flex items-start gap-3">
+                        {ws.iconUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={ws.iconUrl}
+                            alt={ws.name}
+                            className="size-10 shrink-0 rounded-xl border border-gray-200 object-cover"
+                          />
                         ) : (
-                          <>
-                            <PlayCircle className="size-3.5" />
-                            <span>Reactivate</span>
-                          </>
+                          <span
+                            className={`flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold ${
+                              isCurrent
+                                ? "bg-[#335CFF] text-white"
+                                : "bg-gray-100 text-gray-700"
+                            }`}
+                          >
+                            {ws.name.charAt(0).toUpperCase()}
+                          </span>
                         )}
-                      </Button>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-gray-900">
+                            {ws.name}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-gray-500">
+                            {WORKSPACE_TYPE_LABELS[wsType]} ·{" "}
+                            {WORKSPACE_ROLE_DETAILS[ws.role].label}
+                            {ws.departmentName ? ` (${ws.departmentName})` : ""}
+                          </p>
+                        </div>
+                      </div>
+
+                      {ws.description ? (
+                        <p className="line-clamp-2 text-xs text-gray-600">
+                          {ws.description}
+                        </p>
+                      ) : null}
+
+                      <div className="flex items-center justify-between gap-2 border-t border-gray-100 pt-3">
+                        {isCurrent ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#335CFF]">
+                            <Check className="size-3.5" />
+                            Active workspace
+                          </span>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={isSwitching}
+                            onClick={() => void handleSwitchWorkspace(ws.id)}
+                            className="h-8 rounded-lg border-gray-200 text-xs font-medium"
+                          >
+                            {isSwitching ? (
+                              <>
+                                <Loader2 className="size-3.5 animate-spin" />
+                                <span>Switching...</span>
+                              </>
+                            ) : (
+                              "Switch to Workspace"
+                            )}
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
               </div>
             </section>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
 
-        {/* Right column: Settings, Lifecycle, 5-Role Member Management, Module Permissions & Viewer Sharing */}
-        <div className="space-y-5 lg:col-span-7">
-          {/* Active Workspace Details & Owner-Only Lifecycle Controls */}
-          <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs sm:p-6">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+        {/* TAB 2: MEMBERS */}
+        {activeTab === "members" ? (
+          <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-semibold text-gray-900">
-                  Workspace Settings — {activeWs.name}
-                </h3>
+                <h2 className="text-base font-semibold text-gray-900">
+                  Workspace Members
+                </h2>
                 <p className="text-xs text-gray-500">
-                  Public card:{" "}
-                  <span className="font-mono text-gray-700">
-                    /p/{profile.card.usernameSlug}
-                  </span>
+                  {activeWs.isPersonal
+                    ? "Your Personal Workspace is private to you. Create a Business or Team Workspace to invite teammates."
+                    : `People with access to ${activeWs.name}. Each member uses their normal Avtive account.`}
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-[11px] font-medium text-gray-700">
-                <Shield className="size-3 text-[#335CFF]" />
-                <span>{ROLE_LABELS[activeWs.role]}</span>
-              </span>
+              {canManageMembers ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={openInviteModal}
+                  className="h-9 gap-1.5 rounded-xl bg-[#335CFF] text-xs font-semibold text-white hover:bg-[#294EE0]"
+                >
+                  <UserPlus className="size-3.5" />
+                  <span>Invite Member</span>
+                </Button>
+              ) : activeWs.isPersonal && !atWorkspaceLimit ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setCreateModalOpen(true)}
+                  className="h-9 gap-1.5 rounded-xl bg-[#335CFF] text-xs font-semibold text-white hover:bg-[#294EE0]"
+                >
+                  <Plus className="size-3.5" />
+                  <span>Create Team Workspace</span>
+                </Button>
+              ) : null}
             </div>
 
-            {canEditActive ? (
-              <form onSubmit={handleSaveEdit} className="space-y-4">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="ws-edit-name" className="text-xs">
-                      Workspace Name
-                    </Label>
-                    <Input
-                      id="ws-edit-name"
-                      required
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      className="h-10 rounded-xl border-gray-200 text-sm"
-                    />
-                  </div>
-                  {!activeWs.isPersonal ? (
-                    <div className="space-y-1.5">
-                      <Label htmlFor="ws-edit-type" className="text-xs">
-                        Workspace Type
-                      </Label>
-                      <select
-                        id="ws-edit-type"
-                        value={editType}
-                        onChange={(e) =>
-                          setEditType(e.target.value as WorkspaceType)
-                        }
-                        className="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900"
-                      >
-                        <option value="business">Business / Company</option>
-                        <option value="team">Team / Department</option>
-                        <option value="freelance">Freelance</option>
-                      </select>
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="ws-edit-desc" className="text-xs">
-                    Short Description
-                  </Label>
-                  <Textarea
-                    id="ws-edit-desc"
-                    rows={2}
-                    maxLength={300}
-                    value={editDescription}
-                    onChange={(e) => setEditDescription(e.target.value)}
-                    placeholder="Describe this workspace..."
-                    className="rounded-xl border-gray-200 text-sm"
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <input
-                    ref={editIconInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => void handleIconUpload("edit", e)}
-                    className="hidden"
-                  />
-                  {editIconUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={editIconUrl}
-                      alt={editName}
-                      className="size-11 rounded-full border border-gray-200 object-cover"
-                    />
-                  ) : (
-                    <span className="flex size-11 items-center justify-center rounded-full bg-blue-50 text-sm font-semibold text-[#335CFF]">
-                      {(editName.trim().charAt(0) || "W").toUpperCase()}
-                    </span>
-                  )}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={uploadingTarget !== null}
-                    onClick={() => editIconInputRef.current?.click()}
-                    className="h-8 gap-1.5 rounded-lg border-gray-200 px-3 text-xs"
-                  >
-                    {uploadingTarget === "edit" ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Upload className="size-3.5" />
-                    )}
-                    <span>{editIconUrl ? "Replace Logo" : "Upload Logo"}</span>
-                  </Button>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
-                  <Button
-                    type="submit"
-                    disabled={savingEdit || !tablesReady}
-                    className="h-9 rounded-lg bg-[#335CFF] px-4 text-xs font-medium text-white hover:bg-[#294EE0]"
-                  >
-                    {savingEdit ? "Saving..." : "Save Changes"}
-                  </Button>
-
-                  {canLifecycleActive || canRequestDeleteActive ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {canLifecycleActive ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => setConfirmLifecycle("deactivate")}
-                          className="h-8 gap-1 rounded-lg border-amber-200 px-2.5 text-xs text-amber-800 hover:bg-amber-50"
-                        >
-                          <PauseCircle className="size-3.5" />
-                          <span>Deactivate</span>
-                        </Button>
-                      ) : null}
-                      {canRequestDeleteActive ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => setConfirmLifecycle("request_deletion")}
-                          className="h-8 gap-1 rounded-lg border-red-200 px-2.5 text-xs text-red-600 hover:bg-red-50"
-                        >
-                          <Trash2 className="size-3.5" />
-                          <span>Request Deletion (30-Day Recovery)</span>
-                        </Button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-
-                {confirmLifecycle ? (
-                  <div
-                    role="alertdialog"
-                    className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800"
-                  >
-                    <p className="font-semibold">
-                      {confirmLifecycle === "deactivate"
-                        ? `Deactivate "${activeWs.name}"?`
-                        : `Request deletion of "${activeWs.name}"?`}
-                    </p>
-                    <p className="mt-1">
-                      {confirmLifecycle === "deactivate"
-                        ? "All workspace members will be notified immediately. The workspace becomes inaccessible while all data remains preserved for reactivation."
-                        : "Enters a 30-day recovery window before scheduled permanent removal. You can restore it anytime within 30 days. Invited members' personal Avtive accounts are never deleted."}
-                    </p>
-                    <div className="mt-3 flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => setConfirmLifecycle(null)}
-                        className="h-8 rounded-lg border-gray-200 bg-white px-3 text-xs text-gray-700"
-                      >
-                        Cancel
-                      </Button>
-                      <Button
-                        type="button"
-                        disabled={busyActionId !== null}
-                        onClick={() =>
-                          void handleLifecycle(activeWs.id, confirmLifecycle)
-                        }
-                        className="h-8 rounded-lg bg-red-600 px-3 text-xs font-medium text-white hover:bg-red-700"
-                      >
-                        {confirmLifecycle === "deactivate"
-                          ? "Confirm Deactivation"
-                          : "Start 30-Day Deletion Window"}
-                      </Button>
-                    </div>
-                  </div>
-                ) : null}
-              </form>
+            {activeWs.isPersonal ? (
+              <div className="rounded-xl border border-dashed border-gray-200 bg-[#F9FAFB] p-6 text-center text-xs text-gray-500">
+                Personal Workspaces do not include additional members. To
+                collaborate with colleagues, create a Business, Team, or
+                Freelance workspace from Overview.
+              </div>
+            ) : members.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-gray-200 bg-[#F9FAFB] p-6 text-center text-xs text-gray-500">
+                No members found in this workspace yet.
+              </div>
             ) : (
-              <p className="text-xs text-gray-600">
-                Your role is{" "}
-                <span className="font-semibold">
-                  {ROLE_LABELS[activeWs.role]}
-                </span>
-                . Only workspace Owners and Admins can edit workspace settings.
-              </p>
-            )}
+              <div className="divide-y divide-gray-100">
+                {members.map((member) => {
+                  const isSelf = member.userId === profile.userId;
+                  const canEditThisMember =
+                    canManageMembers &&
+                    member.role !== "owner" &&
+                    !isSelf &&
+                    !(activeWs.role === "admin" && member.role === "admin");
 
-            {/* Owner-Only Atomic Ownership Transfer to an existing Admin */}
-            {canTransferActive ? (
-              <div className="mt-5 rounded-xl border border-gray-200 bg-[#F9FAFB] p-4">
-                <div className="flex items-center gap-2">
-                  <ArrowRightLeft className="size-4 text-[#335CFF]" />
-                  <h4 className="text-xs font-semibold text-gray-900">
-                    Transfer Workspace Ownership (Owner Only)
-                  </h4>
-                </div>
-                <p className="mt-1 text-[11px] text-gray-600">
-                  Transfer full ownership atomically to an existing Admin. Your
-                  role will automatically change to Member.
-                </p>
-                {adminMembers.length === 0 ? (
-                  <p className="mt-2 text-[11px] text-gray-500">
-                    Promote a member to Admin below before transferring
-                    ownership.
-                  </p>
-                ) : (
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <select
-                      aria-label="Select Admin for ownership transfer"
-                      value={transferTargetUserId}
-                      onChange={(e) => setTransferTargetUserId(e.target.value)}
-                      className="h-9 flex-1 rounded-lg border border-gray-200 bg-white px-2.5 text-xs text-gray-900"
+                  return (
+                    <div
+                      key={member.id}
+                      className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
                     >
-                      <option value="">Select an existing Admin...</option>
-                      {adminMembers.map((admin) => (
-                        <option key={admin.userId} value={admin.userId}>
-                          {admin.name}
-                        </option>
-                      ))}
-                    </select>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={!transferTargetUserId}
-                      onClick={() => setConfirmTransfer(true)}
-                      className="h-9 rounded-lg border-amber-300 bg-white px-3 text-xs font-medium text-amber-800 hover:bg-amber-50"
-                    >
-                      Transfer Ownership
-                    </Button>
-                  </div>
-                )}
-
-                {confirmTransfer && transferTargetUserId ? (
-                  <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                    <p className="font-semibold">Confirm Atomic Ownership Transfer</p>
-                    <p className="mt-1">
-                      The selected Admin immediately receives full Owner control,
-                      and your role becomes Member.
-                    </p>
-                    <div className="mt-2.5 flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => setConfirmTransfer(false)}
-                        className="h-8 rounded-lg bg-white px-3 text-xs"
-                      >
-                        Cancel
-                      </Button>
-                      <Button
-                        type="button"
-                        disabled={busyActionId === "transfer-ownership"}
-                        onClick={() => void handleTransferOwnership()}
-                        className="h-8 rounded-lg bg-amber-600 px-3 text-xs text-white hover:bg-amber-700"
-                      >
-                        Confirm Transfer
-                      </Button>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </section>
-
-          {/* 5-Role Collaborators, Invitations & Module Permission Checklist */}
-          <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs sm:p-6">
-            <div className="mb-4 flex items-center justify-between gap-2 border-b border-gray-100 pb-3">
-              <div className="flex items-center gap-2">
-                <Users className="size-4 text-[#335CFF]" />
-                <h3 className="text-base font-semibold text-gray-900">
-                  Members &amp; 5 Predefined Roles ({members.length})
-                </h3>
-              </div>
-              <span className="text-[11px] text-gray-500">
-                Owner · Admin · Manager · Member · Viewer
-              </span>
-            </div>
-
-            {canManageActive && !activeWs.isPersonal ? (
-              <form
-                onSubmit={handleInvite}
-                className="mb-5 space-y-3 rounded-xl border border-gray-200 bg-[#F9FAFB] p-4"
-              >
-                <p className="text-xs font-semibold text-gray-900">
-                  Invite Member by Email or Secure Link
-                </p>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
-                  <div className="sm:col-span-5">
-                    <Input
-                      type="email"
-                      required
-                      value={inviteEmail}
-                      onChange={(e) => setInviteEmail(e.target.value)}
-                      placeholder="colleague@company.com"
-                      className="h-9 rounded-lg border-gray-200 bg-white text-xs"
-                    />
-                  </div>
-                  <div className="sm:col-span-4">
-                    <select
-                      aria-label="Member role"
-                      value={inviteRole}
-                      onChange={(e) =>
-                        setInviteRole(
-                          e.target.value as Exclude<WorkspaceRole, "owner">
-                        )
-                      }
-                      className="h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-xs text-gray-900"
-                    >
-                      <option value="admin">Admin (Manage Workspace)</option>
-                      <option value="manager">Manager (Assigned Team/Dept)</option>
-                      <option value="member">Member (Own Records)</option>
-                      <option value="viewer">Viewer (Shared Only)</option>
-                    </select>
-                  </div>
-                  <div className="sm:col-span-3">
-                    <Button
-                      type="submit"
-                      disabled={inviting || !tablesReady}
-                      className="h-9 w-full gap-1.5 rounded-lg bg-[#335CFF] text-xs text-white hover:bg-[#294EE0]"
-                    >
-                      <Mail className="size-3.5" />
-                      <span>{inviting ? "Sending..." : "Invite"}</span>
-                    </Button>
-                  </div>
-                </div>
-
-                {inviteRole === "manager" || inviteRole === "member" ? (
-                  <div className="space-y-1">
-                    <Label htmlFor="invite-dept" className="text-[11px]">
-                      Assigned Team / Department{" "}
-                      <span className="text-gray-400">
-                        ({inviteRole === "manager" ? "Manager Scope" : "Optional — pairs Member with Department Manager"})
-                      </span>
-                    </Label>
-                    <Input
-                      id="invite-dept"
-                      maxLength={80}
-                      value={inviteDept}
-                      onChange={(e) => setInviteDept(e.target.value)}
-                      placeholder="e.g. Sales or Design"
-                      className="h-9 rounded-lg border-gray-200 bg-white text-xs"
-                    />
-                  </div>
-                ) : null}
-
-                {activeWs.role === "owner" ? (
-                  <label className="flex items-center gap-2 text-[11px] text-gray-700">
-                    <input
-                      type="checkbox"
-                      checked={grantPriorData}
-                      onChange={(e) => setGrantPriorData(e.target.checked)}
-                      className="size-3.5 rounded border-gray-300 text-[#335CFF]"
-                    />
-                    <span>
-                      If re-inviting a previously removed member, grant access to
-                      their prior workspace data
-                    </span>
-                  </label>
-                ) : null}
-
-                {latestInviteUrl ? (
-                  <div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-white p-2.5 text-xs">
-                    <input
-                      type="text"
-                      readOnly
-                      value={latestInviteUrl}
-                      className="min-w-0 flex-1 bg-transparent font-mono text-[11px] text-gray-700 outline-none"
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void handleCopyInviteLink()}
-                      className="h-7 gap-1 px-2 text-[11px]"
-                    >
-                      {copiedInvite ? (
-                        <Check className="size-3 text-emerald-600" />
-                      ) : (
-                        <Copy className="size-3" />
-                      )}
-                      <span>{copiedInvite ? "Copied" : "Copy Link"}</span>
-                    </Button>
-                  </div>
-                ) : null}
-              </form>
-            ) : null}
-
-            {/* Members Roster */}
-            <div className="space-y-2.5">
-              {members.map((member) => {
-                const isEditing = editingMemberId === member.id;
-                return (
-                  <div
-                    key={member.id}
-                    className="rounded-xl border border-gray-200 bg-white p-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="text-sm font-semibold text-gray-900">
-                            {member.name}
-                          </p>
-                          <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-[#335CFF]">
-                            {ROLE_LABELS[member.role]}
+                      <div className="flex min-w-0 items-center gap-3">
+                        {member.avatarUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={member.avatarUrl}
+                            alt={member.name}
+                            className="size-9 shrink-0 rounded-full border border-gray-200 object-cover"
+                          />
+                        ) : (
+                          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-[#335CFF]">
+                            {member.name.charAt(0).toUpperCase()}
                           </span>
-                          {member.departmentName ? (
-                            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] text-gray-600">
-                              Dept: {member.departmentName}
-                            </span>
-                          ) : null}
-                        </div>
-                        {member.dataAccessSince ? (
-                          <p className="mt-0.5 text-[10px] text-amber-700">
-                            Rejoined · Workspace data restricted to records
-                            created since{" "}
-                            {new Date(member.dataAccessSince).toLocaleDateString()}
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate text-sm font-semibold text-gray-900">
+                              {member.name}
+                            </p>
+                            {isSelf ? (
+                              <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600">
+                                You
+                              </span>
+                            ) : null}
+                            <Badge variant="primary" size="sm">
+                              {WORKSPACE_ROLE_DETAILS[member.role].label}
+                            </Badge>
+                            {member.departmentName ? (
+                              <Badge variant="default" size="sm">
+                                {member.departmentName}
+                              </Badge>
+                            ) : null}
+                          </div>
+                          <p className="mt-0.5 truncate text-xs text-gray-500">
+                            {member.title ||
+                              WORKSPACE_ROLE_DETAILS[member.role].shortSummary}
                           </p>
-                        ) : null}
+                        </div>
                       </div>
 
-                      {canManageActive && member.role !== "owner" ? (
-                        <div className="flex items-center gap-1.5">
+                      {canEditThisMember ? (
+                        <div className="flex shrink-0 items-center gap-2">
                           <Button
                             type="button"
-                            variant="outline"
                             size="sm"
-                            onClick={() =>
-                              isEditing
-                                ? setEditingMemberId(null)
-                                : openMemberEditor(member)
-                            }
-                            className="h-7 gap-1 rounded-md px-2 text-[11px]"
+                            variant="outline"
+                            onClick={() => openEditMemberModal(member)}
+                            className="h-8 gap-1 rounded-lg border-gray-200 text-xs"
                           >
-                            <SlidersHorizontal className="size-3" />
-                            <span>{isEditing ? "Close" : "Role & Modules"}</span>
+                            <SlidersHorizontal className="size-3.5" />
+                            <span>Role &amp; Access</span>
                           </Button>
                           <Button
                             type="button"
-                            variant="outline"
                             size="sm"
-                            disabled={busyActionId === member.id}
-                            onClick={() => void handleRemoveMember(member.id)}
-                            className="h-7 gap-1 rounded-md border-red-200 px-2 text-[11px] text-red-600 hover:bg-red-50"
+                            variant="outline"
+                            onClick={() => setConfirmRemoveMember(member)}
+                            className="h-8 gap-1 rounded-lg border-red-200 bg-red-50/50 text-xs text-red-700 hover:bg-red-50"
                           >
-                            <UserMinus className="size-3" />
+                            <UserMinus className="size-3.5" />
                             <span>Remove</span>
                           </Button>
                         </div>
                       ) : null}
                     </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        ) : null}
 
-                    {/* Inline Role + Module Permission Checklist Editor */}
-                    {isEditing ? (
-                      <div className="mt-3 space-y-3 border-t border-gray-100 pt-3">
-                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                          <div>
-                            <Label className="text-[11px]">Predefined Role</Label>
-                            <select
-                              value={editingMemberRole}
-                              onChange={(e) => {
-                                const nextRole = e.target.value as Exclude<
-                                  WorkspaceRole,
-                                  "owner"
-                                >;
-                                setEditingMemberRole(nextRole);
-                                const reset: WorkspaceModulePermissions = {};
-                                for (const mod of WORKSPACE_MODULES) {
-                                  reset[mod.key] = [
-                                    ...DEFAULT_ROLE_PERMISSIONS[nextRole][mod.key],
-                                  ];
-                                }
-                                setEditingPerms(reset);
-                              }}
-                              className="mt-1 h-8 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs"
-                            >
-                              <option value="admin">Admin</option>
-                              <option value="manager">Manager</option>
-                              <option value="member">Member</option>
-                              <option value="viewer">Viewer</option>
-                            </select>
-                          </div>
-                          {editingMemberRole === "manager" ||
-                          editingMemberRole === "member" ? (
-                            <div>
-                              <Label className="text-[11px]">
-                                Assigned Team / Department
-                              </Label>
-                              <Input
-                                maxLength={80}
-                                value={editingMemberDept}
-                                onChange={(e) =>
-                                  setEditingMemberDept(e.target.value)
-                                }
-                                placeholder="e.g. Sales or Design"
-                                className="mt-1 h-8 rounded-lg text-xs"
-                              />
-                            </div>
-                          ) : null}
-                        </div>
-
-                        <div className="space-y-2 rounded-lg border border-gray-200 bg-[#F9FAFB] p-3">
-                          <p className="text-[11px] font-semibold text-gray-800">
-                            Module-Based Permissions Checklist
-                          </p>
-                          <div className="space-y-2">
-                            {WORKSPACE_MODULES.map((mod) => {
-                              const restricted =
-                                (mod.key === "workspace_members" ||
-                                  mod.key === "workspace_settings") &&
-                                editingMemberRole !== "admin";
-                              const selected = editingPerms[mod.key] ?? [];
-                              return (
-                                <div
-                                  key={mod.key}
-                                  className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200/70 pb-1.5 last:border-b-0 last:pb-0"
-                                >
-                                  <span className="text-[11px] font-medium text-gray-700">
-                                    {mod.label}
-                                  </span>
-                                  {restricted ? (
-                                    <span className="text-[10px] text-gray-400">
-                                      Restricted to Owner/Admin
-                                    </span>
-                                  ) : (
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      {mod.actions.map((action) => (
-                                        <label
-                                          key={action}
-                                          className="inline-flex items-center gap-1 text-[10px] text-gray-700 capitalize"
-                                        >
-                                          <input
-                                            type="checkbox"
-                                            checked={selected.includes(action)}
-                                            onChange={() =>
-                                              togglePermissionCheckbox(
-                                                mod.key,
-                                                action
-                                              )
-                                            }
-                                            className="size-3 rounded border-gray-300 text-[#335CFF]"
-                                          />
-                                          <span>{action.replace("_", " ")}</span>
-                                        </label>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setEditingMemberId(null)}
-                            className="h-8 text-xs"
-                          >
-                            Cancel
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            disabled={busyActionId === member.id}
-                            onClick={() => void handleSaveMemberPermissions()}
-                            className="h-8 bg-[#335CFF] text-xs text-white hover:bg-[#294EE0]"
-                          >
-                            Save Role &amp; Permissions
-                          </Button>
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })}
+        {/* TAB 3: INVITATIONS */}
+        {activeTab === "invitations" ? (
+          <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-gray-900">
+                  Workspace Invitations
+                </h2>
+                <p className="text-xs text-gray-500">
+                  Track pending invitations, resend fresh secure links, or
+                  revoke access before an invitation is accepted.
+                </p>
+              </div>
+              {canManageMembers ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={openInviteModal}
+                  className="h-9 gap-1.5 rounded-xl bg-[#335CFF] text-xs font-semibold text-white hover:bg-[#294EE0]"
+                >
+                  <UserPlus className="size-3.5" />
+                  <span>Invite Member</span>
+                </Button>
+              ) : null}
             </div>
 
-            {/* Pending Invitations */}
-            {invitations.length > 0 ? (
-              <div className="mt-5 border-t border-gray-100 pt-4">
-                <p className="mb-2 text-xs font-semibold text-gray-800">
-                  Recent Invitations
-                </p>
-                <div className="space-y-1.5">
-                  {invitations.map((inv) => (
+            {activeWs.isPersonal ? (
+              <div className="rounded-xl border border-dashed border-gray-200 bg-[#F9FAFB] p-6 text-center text-xs text-gray-500">
+                Invitations are available in Business, Team, and Freelance
+                workspaces.
+              </div>
+            ) : invitations.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-gray-200 bg-[#F9FAFB] p-6 text-center text-xs text-gray-500">
+                No invitations have been sent from {activeWs.name} yet.
+              </div>
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {invitations.map((inv) => {
+                  const isExpired =
+                    inv.status === "pending" &&
+                    Date.parse(inv.expiresAt) <= renderedAtMs;
+                  const effectiveStatus = isExpired ? "expired" : inv.status;
+                  const isBusy = busyId === inv.id;
+
+                  return (
                     <div
                       key={inv.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-100 bg-[#F9FAFB] px-3 py-2 text-xs"
+                      className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
                     >
                       <div className="min-w-0">
-                        <span className="font-medium text-gray-800">
-                          {inv.email}
-                        </span>
-                        <span className="ml-2 rounded bg-white px-1.5 py-0.5 text-[10px] text-gray-600 capitalize">
-                          {inv.role} · {inv.status}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate text-sm font-semibold text-gray-900">
+                            {inv.email}
+                          </p>
+                          <Badge variant="default" size="sm">
+                            {WORKSPACE_ROLE_DETAILS[inv.role].label}
+                          </Badge>
+                          {inv.departmentName ? (
+                            <Badge variant="default" size="sm">
+                              {inv.departmentName}
+                            </Badge>
+                          ) : null}
+                          <Badge
+                            variant={
+                              effectiveStatus === "pending"
+                                ? "warning"
+                                : effectiveStatus === "accepted"
+                                  ? "success"
+                                  : "default"
+                            }
+                            size="sm"
+                            className="capitalize"
+                          >
+                            {effectiveStatus}
+                          </Badge>
+                        </div>
+                        <p className="mt-1 text-xs text-gray-500">
+                          {effectiveStatus === "pending"
+                            ? `Expires ${new Date(inv.expiresAt).toLocaleDateString()}`
+                            : `Sent ${new Date(inv.createdAt).toLocaleDateString()}`}
+                        </p>
                       </div>
-                      {inv.status === "pending" && canManageActive ? (
-                        <button
-                          type="button"
-                          disabled={busyActionId === inv.id}
-                          onClick={() => void handleRevokeInvite(inv.id)}
-                          className="text-[11px] font-medium text-red-600 hover:underline"
-                        >
-                          Revoke
-                        </button>
+
+                      {canManageMembers && inv.status === "pending" ? (
+                        <div className="flex shrink-0 items-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={isBusy}
+                            onClick={() => void handleResendInvitation(inv)}
+                            className="h-8 gap-1 rounded-lg border-gray-200 text-xs"
+                          >
+                            <RefreshCw
+                              className={`size-3.5 ${isBusy ? "animate-spin" : ""}`}
+                            />
+                            <span>Resend</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={isBusy}
+                            onClick={() => void handleRevokeInvitation(inv.id)}
+                            className="h-8 gap-1 rounded-lg border-red-200 bg-red-50/50 text-xs text-red-700 hover:bg-red-50"
+                          >
+                            <Trash2 className="size-3.5" />
+                            <span>Revoke</span>
+                          </Button>
+                        </div>
                       ) : null}
                     </div>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
-            ) : null}
+            )}
           </section>
+        ) : null}
 
-          {/* Viewer Data Sharing & Immediate Revocation (WSP.21–WSP.25) */}
-          {canShareViewer && !activeWs.isPersonal ? (
-            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs sm:p-6">
-              <div className="mb-3 flex items-center gap-2">
-                <Eye className="size-4 text-[#335CFF]" />
-                <h3 className="text-base font-semibold text-gray-900">
-                  Viewer Data Sharing
-                </h3>
-              </div>
-              <p className="text-xs text-gray-500">
-                Viewers have zero access by default. Share individual records or
-                entire modules below and revoke access immediately at any time
-                without deleting workspace data.
+        {/* TAB 4: PERMISSIONS */}
+        {activeTab === "permissions" ? (
+          <div className="space-y-5">
+            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs">
+              <h2 className="text-base font-semibold text-gray-900">
+                Workspace Roles &amp; Default Permissions
+              </h2>
+              <p className="mt-1 text-xs text-gray-500">
+                Avtive uses five fixed roles so permissions stay predictable and
+                secure. Custom overrides can narrow access but can never promote
+                a role beyond its maximum authority.
               </p>
 
-              {viewerMembers.length === 0 ? (
-                <p className="mt-3 rounded-lg bg-[#F9FAFB] p-3 text-xs text-gray-500">
-                  Invite or assign a member with the <strong>Viewer</strong> role
-                  to configure explicit Viewer data sharing.
+              <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+                {WORKSPACE_ROLES.map((roleKey) => {
+                  const meta = WORKSPACE_ROLE_DETAILS[roleKey];
+                  const summaryLines = summarizeDefaultPermissions(roleKey);
+                  return (
+                    <div
+                      key={roleKey}
+                      className="rounded-xl border border-gray-200 bg-[#F9FAFB]/70 p-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-gray-900">
+                          {meta.label}
+                        </h3>
+                        <span className="text-[11px] font-medium text-[#335CFF]">
+                          {meta.shortSummary}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-xs leading-relaxed text-gray-600">
+                        {meta.details}
+                      </p>
+                      {summaryLines.length > 0 ? (
+                        <ul className="mt-3 space-y-1 border-t border-gray-200/80 pt-2.5 text-[11px] text-gray-600">
+                          {summaryLines.map((line) => (
+                            <li key={line}>• {line}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="mt-3 border-t border-gray-200/80 pt-2.5 text-[11px] font-medium text-amber-800">
+                          Zero default access — Owner or Admin shares specific
+                          modules below.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Viewer Explicit Sharing Panel */}
+            {canShareViewer ? (
+              <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs">
+                <div className="flex items-center gap-2">
+                  <Eye className="size-4 text-[#335CFF]" />
+                  <h3 className="text-sm font-semibold text-gray-900">
+                    Viewer Shared Access
+                  </h3>
+                </div>
+                <p className="mt-1 text-xs text-gray-500">
+                  Viewers only see modules you explicitly share. Revoking access
+                  takes effect immediately without removing workspace records.
                 </p>
-              ) : (
-                <form
-                  onSubmit={handleCreateViewerShare}
-                  className="mt-4 space-y-3 rounded-xl border border-gray-200 bg-[#F9FAFB] p-4"
-                >
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+
+                {viewerMembers.length === 0 ? (
+                  <p className="mt-3 rounded-xl bg-[#F9FAFB] p-4 text-xs text-gray-500">
+                    No Viewers are currently in {activeWs.name}. Invite someone
+                    with the Viewer role from the Members tab first.
+                  </p>
+                ) : (
+                  <form
+                    onSubmit={handleGrantViewerShare}
+                    className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3"
+                  >
                     <div>
-                      <Label className="text-[11px]">Viewer Member</Label>
+                      <Label
+                        htmlFor="share-viewer-select"
+                        className="text-xs text-gray-700"
+                      >
+                        Viewer
+                      </Label>
                       <select
-                        required
+                        id="share-viewer-select"
                         value={shareViewerId}
                         onChange={(e) => setShareViewerId(e.target.value)}
-                        className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-xs"
+                        className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-xs text-gray-800"
                       >
                         <option value="">Select Viewer...</option>
                         {viewerMembers.map((v) => (
@@ -1582,8 +1360,14 @@ export function WorkspacesManager({
                       </select>
                     </div>
                     <div>
-                      <Label className="text-[11px]">Module</Label>
+                      <Label
+                        htmlFor="share-module-select"
+                        className="text-xs text-gray-700"
+                      >
+                        Module (Read-Only)
+                      </Label>
                       <select
+                        id="share-module-select"
                         value={shareModule}
                         onChange={(e) =>
                           setShareModule(
@@ -1593,7 +1377,7 @@ export function WorkspacesManager({
                             >
                           )
                         }
-                        className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-xs"
+                        className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-xs text-gray-800"
                       >
                         {VIEWER_MODULES.map((m) => (
                           <option key={m.key} value={m.key}>
@@ -1602,112 +1386,950 @@ export function WorkspacesManager({
                         ))}
                       </select>
                     </div>
-                  </div>
-
-                  <div>
-                    <Label className="text-[11px]">
-                      Specific Record ID (Leave blank to share full module)
-                    </Label>
-                    <Input
-                      value={shareRecordId}
-                      onChange={(e) => setShareRecordId(e.target.value)}
-                      placeholder="Optional UUID for single-item share"
-                      className="mt-1 h-9 rounded-lg bg-white text-xs"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3 text-[11px]">
-                    {(["view", "export"] as const).map((act) => (
-                      <label key={act} className="inline-flex items-center gap-1.5">
-                        <input
-                          type="checkbox"
-                          checked={shareActions.includes(act)}
-                          onChange={() =>
-                            setShareActions((prev) =>
-                              prev.includes(act)
-                                ? prev.filter((x) => x !== act)
-                                : [...prev, act]
-                            )
-                          }
-                          className="size-3.5 rounded border-gray-300 text-[#335CFF]"
-                        />
-                        <span className="capitalize">{act}</span>
-                      </label>
-                    ))}
-                    <label className="inline-flex items-center gap-1.5 text-gray-600">
+                    <div className="flex items-end gap-2">
+                      <Button
+                        type="submit"
+                        disabled={sharingViewer || !shareViewerId}
+                        className="h-9 w-full rounded-lg bg-[#335CFF] text-xs font-semibold text-white hover:bg-[#294EE0]"
+                      >
+                        {sharingViewer ? "Sharing..." : "Grant View Access"}
+                      </Button>
+                    </div>
+                    <label className="inline-flex items-center gap-2 text-xs text-gray-600 sm:col-span-3">
                       <input
                         type="checkbox"
                         checked={shareNotifyOnRevoke}
                         onChange={(e) => setShareNotifyOnRevoke(e.target.checked)}
                         className="size-3.5 rounded border-gray-300 text-[#335CFF]"
                       />
-                      <span>Notify Viewer if revoked</span>
+                      <span>Notify Viewer if access is later revoked</span>
                     </label>
+                  </form>
+                )}
+
+                {viewerShares.length > 0 ? (
+                  <div className="mt-4 divide-y divide-gray-100 border-t border-gray-100 pt-2">
+                    {viewerShares.map((share) => {
+                      const viewer = members.find(
+                        (m) => m.userId === share.viewerUserId
+                      );
+                      const modLabel =
+                        VIEWER_MODULES.find((m) => m.key === share.moduleKey)
+                          ?.label ?? share.moduleKey;
+                      return (
+                        <div
+                          key={share.id}
+                          className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+                        >
+                          <div>
+                            <span className="font-semibold text-gray-900">
+                              {viewer?.name ?? "Workspace Viewer"}
+                            </span>{" "}
+                            <span className="text-gray-500">
+                              can view {modLabel}
+                            </span>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busyId === share.id}
+                            onClick={() => void handleRevokeViewerShare(share.id)}
+                            className="h-7 rounded-lg border-red-200 text-[11px] text-red-700 hover:bg-red-50"
+                          >
+                            Revoke Access
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* TAB 5: ADVANCED WORKSPACE SETTINGS */}
+        {activeTab === "settings" ? (
+          <div className="space-y-5">
+            {/* Edit Workspace Details */}
+            {canEditActive ? (
+              <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs">
+                <h2 className="text-base font-semibold text-gray-900">
+                  Workspace Details
+                </h2>
+                <p className="mt-0.5 text-xs text-gray-500">
+                  Update the name, category, description, or logo shown for{" "}
+                  <strong>{activeWs.name}</strong>.
+                </p>
+
+                <form
+                  onSubmit={handleSaveWorkspaceEdit}
+                  className="mt-4 space-y-4"
+                >
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-ws-name" className="text-xs">
+                        Workspace Name
+                      </Label>
+                      <Input
+                        id="edit-ws-name"
+                        maxLength={60}
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        className="h-10 rounded-xl text-sm"
+                      />
+                    </div>
+                    {!activeWs.isPersonal ? (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="edit-ws-type" className="text-xs">
+                          Workspace Type
+                        </Label>
+                        <select
+                          id="edit-ws-type"
+                          value={editType}
+                          onChange={(e) =>
+                            setEditType(e.target.value as WorkspaceType)
+                          }
+                          className="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-800"
+                        >
+                          <option value="business">Business / Company</option>
+                          <option value="team">Team / Department</option>
+                          <option value="freelance">Freelance</option>
+                        </select>
+                      </div>
+                    ) : null}
                   </div>
 
-                  <Button
-                    type="submit"
-                    disabled={!shareViewerId || busyActionId === "create-share"}
-                    className="h-9 rounded-lg bg-[#335CFF] px-4 text-xs text-white hover:bg-[#294EE0]"
-                  >
-                    Grant Viewer Share
-                  </Button>
-                </form>
-              )}
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-ws-desc" className="text-xs">
+                      Short Description (optional)
+                    </Label>
+                    <Textarea
+                      id="edit-ws-desc"
+                      rows={2}
+                      maxLength={240}
+                      value={editDescription}
+                      onChange={(e) => setEditDescription(e.target.value)}
+                      className="rounded-xl text-sm"
+                    />
+                  </div>
 
-              {viewerShares.length > 0 ? (
-                <div className="mt-4 space-y-2">
-                  {viewerShares.map((share) => {
-                    const viewer = members.find(
-                      (m) => m.userId === share.viewerUserId
-                    );
+                  <div className="flex flex-wrap items-center gap-3">
+                    <input
+                      ref={editLogoInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={(e) => void handleUploadLogo(e, "edit")}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={uploadingLogoTarget === "edit"}
+                      onClick={() => editLogoInputRef.current?.click()}
+                      className="h-9 gap-1.5 rounded-xl border-gray-200 text-xs"
+                    >
+                      <Upload className="size-3.5" />
+                      <span>
+                        {uploadingLogoTarget === "edit"
+                          ? "Uploading..."
+                          : "Upload Logo"}
+                      </span>
+                    </Button>
+                    {editIconUrl ? (
+                      <button
+                        type="button"
+                        onClick={() => setEditIconUrl(null)}
+                        className="text-xs text-gray-500 hover:text-red-600"
+                      >
+                        Remove logo
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <div className="flex justify-end">
+                    <Button
+                      type="submit"
+                      disabled={savingEdit || !editName.trim()}
+                      className="h-10 rounded-xl bg-[#335CFF] px-5 text-xs font-semibold text-white hover:bg-[#294EE0]"
+                    >
+                      {savingEdit ? "Saving..." : "Save Changes"}
+                    </Button>
+                  </div>
+                </form>
+              </section>
+            ) : null}
+
+            {/* Owner-Only Ownership Transfer */}
+            {canTransfer ? (
+              <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs">
+                <div className="flex items-center gap-2">
+                  <ArrowRightLeft className="size-4 text-[#335CFF]" />
+                  <h3 className="text-sm font-semibold text-gray-900">
+                    Transfer Workspace Ownership
+                  </h3>
+                </div>
+                <p className="mt-1 text-xs text-gray-500">
+                  Only the current Owner can transfer ownership to an existing
+                  Admin. After transfer, you become a Member and all workspace
+                  data stays intact.
+                </p>
+
+                {adminMembers.length === 0 ? (
+                  <p className="mt-3 rounded-xl bg-[#F9FAFB] p-3.5 text-xs text-gray-500">
+                    Promote a member to Admin before transferring ownership.
+                  </p>
+                ) : (
+                  <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <div className="flex-1">
+                      <Label htmlFor="transfer-admin-select" className="text-xs">
+                        Select Admin Recipient
+                      </Label>
+                      <select
+                        id="transfer-admin-select"
+                        value={transferTargetUserId}
+                        onChange={(e) => {
+                          setTransferTargetUserId(e.target.value);
+                          setConfirmTransfer(false);
+                        }}
+                        className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-xs text-gray-800"
+                      >
+                        <option value="">Choose an Admin...</option>
+                        {adminMembers.map((a) => (
+                          <option key={a.userId} value={a.userId}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {!confirmTransfer ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={!transferTargetUserId}
+                        onClick={() => setConfirmTransfer(true)}
+                        className="h-9 rounded-lg border-amber-200 bg-amber-50 text-xs font-medium text-amber-900 hover:bg-amber-100"
+                      >
+                        Transfer Ownership
+                      </Button>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          disabled={busyId === "transfer"}
+                          onClick={() => void handleTransferOwnership()}
+                          className="h-9 rounded-lg bg-amber-600 text-xs font-semibold text-white hover:bg-amber-700"
+                        >
+                          {busyId === "transfer"
+                            ? "Transferring..."
+                            : "Confirm Transfer"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setConfirmTransfer(false)}
+                          className="h-9 rounded-lg text-xs"
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            ) : null}
+
+            {/* Owner-Only Lifecycle Controls */}
+            {canDeactivate || canDeleteWs ? (
+              <section className="rounded-2xl border border-red-200/80 bg-white p-5 shadow-2xs">
+                <div className="flex items-center gap-2 text-red-700">
+                  <AlertTriangle className="size-4" />
+                  <h3 className="text-sm font-semibold">
+                    Workspace Lifecycle &amp; Recovery
+                  </h3>
+                </div>
+                <p className="mt-1 text-xs text-gray-600">
+                  Deactivating pauses access for all members while preserving
+                  all data. Deleting starts a 30-day recovery window and never
+                  deletes any member&apos;s personal Avtive account.
+                </p>
+
+                <div className="mt-4 flex flex-wrap gap-3">
+                  {canDeactivate ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setConfirmLifecycle("deactivate")}
+                      className="h-9 gap-1.5 rounded-xl border-amber-200 bg-amber-50 text-xs font-medium text-amber-900 hover:bg-amber-100"
+                    >
+                      <PauseCircle className="size-3.5" />
+                      <span>Deactivate Workspace</span>
+                    </Button>
+                  ) : null}
+                  {canDeleteWs ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setConfirmLifecycle("request_deletion")}
+                      className="h-9 gap-1.5 rounded-xl border-red-200 bg-red-50 text-xs font-medium text-red-700 hover:bg-red-100"
+                    >
+                      <Trash2 className="size-3.5" />
+                      <span>Request Deletion (30-Day Recovery)</span>
+                    </Button>
+                  ) : null}
+                </div>
+
+                {confirmLifecycle ? (
+                  <div className="mt-4 rounded-xl border border-red-200 bg-red-50/60 p-4 text-xs">
+                    <p className="font-semibold text-red-900">
+                      {confirmLifecycle === "deactivate"
+                        ? `Deactivate "${activeWs.name}"?`
+                        : `Schedule "${activeWs.name}" for deletion in 30 days?`}
+                    </p>
+                    <p className="mt-1 text-red-800/90">
+                      {confirmLifecycle === "deactivate"
+                        ? "All workspace members will be notified and lose access until you reactivate it. No data will be deleted."
+                        : "Members will lose access immediately. You can restore this workspace anytime during the 30-day window. Personal Avtive accounts remain untouched."}
+                    </p>
+                    <div className="mt-3 flex items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={busyId !== null}
+                        onClick={() =>
+                          void handleLifecycleAction(
+                            activeWs.id,
+                            confirmLifecycle
+                          )
+                        }
+                        className="h-8 rounded-lg bg-red-600 text-xs font-semibold text-white hover:bg-red-700"
+                      >
+                        {confirmLifecycle === "deactivate"
+                          ? "Confirm Deactivation"
+                          : "Confirm 30-Day Deletion"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setConfirmLifecycle(null)}
+                        className="h-8 rounded-lg bg-white text-xs"
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
+
+            {/* Inactive / Pending-Deletion Owned Workspaces Recovery */}
+            {inactiveOwnedWorkspaces.length > 0 ? (
+              <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs">
+                <h3 className="text-sm font-semibold text-gray-900">
+                  Deactivated &amp; Recoverable Workspaces
+                </h3>
+                <div className="mt-3 divide-y divide-gray-100">
+                  {inactiveOwnedWorkspaces.map((ws) => {
+                    const isPendingDel = ws.status === "pending_deletion";
                     return (
                       <div
-                        key={share.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 p-2.5 text-xs"
+                        key={ws.id}
+                        className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
                       >
                         <div>
-                          <p className="font-medium text-gray-900">
-                            {viewer?.name ?? "Viewer"} ·{" "}
-                            <span className="capitalize">
-                              {share.moduleKey.replace("_", " ")}
-                            </span>
-                          </p>
-                          <p className="text-[11px] text-gray-500">
-                            Scope:{" "}
-                            {share.recordId
-                              ? `Record ${share.recordId.slice(0, 8)}...`
-                              : "Full module"}{" "}
-                            · Actions: {share.allowedActions.join(", ")}
+                          <p className="font-semibold text-gray-900">{ws.name}</p>
+                          <p className="text-gray-500">
+                            {isPendingDel && ws.scheduledPurgeAt
+                              ? `Scheduled for permanent removal on ${new Date(ws.scheduledPurgeAt).toLocaleDateString()}`
+                              : "Deactivated — all data preserved"}
                           </p>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={busyActionId === share.id}
-                            onClick={() => void handleRevokeShare(share.id, true)}
-                            className="rounded border border-red-200 px-2 py-1 text-[11px] font-medium text-red-600 hover:bg-red-50"
-                          >
-                            Revoke &amp; Notify
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyActionId === share.id}
-                            onClick={() => void handleRevokeShare(share.id, false)}
-                            className="rounded border border-gray-200 px-2 py-1 text-[11px] font-medium text-gray-600 hover:bg-gray-50"
-                          >
-                            Revoke Silently
-                          </button>
-                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={busyId !== null}
+                          onClick={() =>
+                            void handleLifecycleAction(
+                              ws.id,
+                              isPendingDel ? "restore" : "reactivate"
+                            )
+                          }
+                          className="h-8 gap-1.5 rounded-lg border-emerald-200 bg-emerald-50 text-xs text-emerald-800 hover:bg-emerald-100"
+                        >
+                          {isPendingDel ? (
+                            <>
+                              <RotateCcw className="size-3.5" />
+                              <span>Restore Workspace</span>
+                            </>
+                          ) : (
+                            <>
+                              <PlayCircle className="size-3.5" />
+                              <span>Reactivate</span>
+                            </>
+                          )}
+                        </Button>
                       </div>
                     );
                   })}
                 </div>
-              ) : null}
-            </section>
-          ) : null}
-        </div>
+              </section>
+            ) : null}
+          </div>
+        ) : null}
       </div>
+
+      {/* CREATE WORKSPACE MODAL */}
+      {createModalOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Create Workspace"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setCreateModalOpen(false)}
+        >
+          <div
+            ref={createModalRef}
+            tabIndex={-1}
+            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-gray-200 bg-white p-5 shadow-xl focus:outline-none sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-semibold text-gray-900">
+                  Create Workspace
+                </h3>
+                <p className="text-xs text-gray-500">
+                  You will be added as Owner ({ownedWorkspaceCount} of{" "}
+                  {MAX_WORKSPACES_PER_USER} used).
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close create workspace dialog"
+                onClick={() => setCreateModalOpen(false)}
+                className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateWorkspace} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="create-ws-name" className="text-xs">
+                  Workspace Name *
+                </Label>
+                <Input
+                  id="create-ws-name"
+                  required
+                  maxLength={60}
+                  placeholder="e.g. Acme Sales Team"
+                  value={createName}
+                  onChange={(e) => setCreateName(e.target.value)}
+                  className="h-10 rounded-xl text-sm"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="create-ws-type" className="text-xs">
+                  Workspace Type *
+                </Label>
+                <select
+                  id="create-ws-type"
+                  value={createType}
+                  onChange={(e) =>
+                    setCreateType(
+                      e.target.value as "business" | "team" | "freelance"
+                    )
+                  }
+                  className="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-800"
+                >
+                  <option value="business">Business / Company</option>
+                  <option value="team">Team / Department</option>
+                  <option value="freelance">Freelance</option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="create-ws-desc" className="text-xs">
+                  Description (optional)
+                </Label>
+                <Textarea
+                  id="create-ws-desc"
+                  rows={2}
+                  maxLength={240}
+                  placeholder="What is this workspace used for?"
+                  value={createDescription}
+                  onChange={(e) => setCreateDescription(e.target.value)}
+                  className="rounded-xl text-sm"
+                />
+              </div>
+
+              <div className="flex items-center gap-3">
+                <input
+                  ref={createLogoInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) => void handleUploadLogo(e, "create")}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={uploadingLogoTarget === "create"}
+                  onClick={() => createLogoInputRef.current?.click()}
+                  className="h-9 gap-1.5 rounded-xl border-gray-200 text-xs"
+                >
+                  <Upload className="size-3.5" />
+                  <span>
+                    {uploadingLogoTarget === "create"
+                      ? "Uploading..."
+                      : createIconUrl
+                        ? "Change Logo"
+                        : "Upload Logo (optional)"}
+                  </span>
+                </Button>
+                {createIconUrl ? (
+                  <span className="text-xs text-emerald-600">Logo ready</span>
+                ) : null}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setCreateModalOpen(false)}
+                  className="h-10 rounded-xl text-xs"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={creating || !createName.trim()}
+                  className="h-10 rounded-xl bg-[#335CFF] px-5 text-xs font-semibold text-white hover:bg-[#294EE0]"
+                >
+                  {creating ? "Creating..." : "Create Workspace"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {/* INVITE MEMBER MODAL */}
+      {inviteModalOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Invite Workspace Member"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setInviteModalOpen(false)}
+        >
+          <div
+            ref={inviteModalRef}
+            tabIndex={-1}
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-gray-200 bg-white p-5 shadow-xl focus:outline-none sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-semibold text-gray-900">
+                  Invite Member to {activeWs.name}
+                </h3>
+                <p className="text-xs text-gray-500">
+                  They will join using their normal Avtive account.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close invite member dialog"
+                onClick={() => setInviteModalOpen(false)}
+                className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSendInvite} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="invite-email-input" className="text-xs">
+                  Email Address *
+                </Label>
+                <Input
+                  id="invite-email-input"
+                  type="email"
+                  required
+                  placeholder="colleague@company.com"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  className="h-10 rounded-xl text-sm"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-xs">Role *</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(["admin", "manager", "member", "viewer"] as const).map(
+                    (roleKey) => {
+                      const selected = inviteRole === roleKey;
+                      const info = WORKSPACE_ROLE_DETAILS[roleKey];
+                      return (
+                        <button
+                          key={roleKey}
+                          type="button"
+                          onClick={() => handleInviteRoleSelect(roleKey)}
+                          className={`rounded-xl border p-3 text-left transition-colors ${
+                            selected
+                              ? "border-[#335CFF] bg-blue-50/50 ring-1 ring-[#335CFF]/20"
+                              : "border-gray-200 bg-white hover:border-gray-300"
+                          }`}
+                        >
+                          <p className="text-xs font-semibold text-gray-900">
+                            {info.label}
+                          </p>
+                          <p className="mt-0.5 text-[11px] leading-snug text-gray-500">
+                            {info.shortSummary}
+                          </p>
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+                <p className="rounded-lg bg-[#F9FAFB] px-3 py-2 text-[11px] leading-relaxed text-gray-600">
+                  {WORKSPACE_ROLE_DETAILS[inviteRole].details}
+                </p>
+              </div>
+
+              {inviteRole === "manager" || inviteRole === "member" ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="invite-dept-input" className="text-xs">
+                    Department / Team{" "}
+                    {inviteRole === "manager" ? "(recommended)" : "(optional)"}
+                  </Label>
+                  <Input
+                    id="invite-dept-input"
+                    maxLength={80}
+                    placeholder="e.g. Sales, Marketing, Design"
+                    value={inviteDept}
+                    onChange={(e) => setInviteDept(e.target.value)}
+                    className="h-10 rounded-xl text-sm"
+                  />
+                </div>
+              ) : null}
+
+              {/* Collapsible Customize Permissions (collapsed by default) */}
+              {inviteRole !== "viewer" ? (
+                <div className="rounded-xl border border-gray-200 bg-[#F9FAFB]/70">
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomInvitePerms((v) => !v)}
+                    className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-medium text-gray-700"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <SlidersHorizontal className="size-3.5 text-[#335CFF]" />
+                      <span>Customize Permissions (optional)</span>
+                    </span>
+                    {showCustomInvitePerms ? (
+                      <ChevronUp className="size-4 text-gray-400" />
+                    ) : (
+                      <ChevronDown className="size-4 text-gray-400" />
+                    )}
+                  </button>
+
+                  {showCustomInvitePerms ? (
+                    <div className="space-y-3 border-t border-gray-200 px-3.5 py-3">
+                      {WORKSPACE_MODULES.map((mod) => {
+                        const maxAllowed =
+                          DEFAULT_ROLE_PERMISSIONS[inviteRole][mod.key] ?? [];
+                        if (maxAllowed.length === 0) return null;
+                        return (
+                          <div key={mod.key} className="space-y-1.5">
+                            <p className="text-[11px] font-semibold text-gray-800">
+                              {mod.label}
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              {maxAllowed.map((act) => {
+                                const checked = (
+                                  inviteCustomPerms[mod.key] ?? []
+                                ).includes(act);
+                                return (
+                                  <label
+                                    key={act}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2 py-1 text-[11px] text-gray-700"
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() =>
+                                        togglePermissionCheckbox(
+                                          setInviteCustomPerms,
+                                          mod.key,
+                                          act
+                                        )
+                                      }
+                                      className="size-3 rounded border-gray-300 text-[#335CFF]"
+                                    />
+                                    <span>{PERMISSION_ACTION_LABELS[act]}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {activeWs.role === "owner" ? (
+                <label className="flex items-start gap-2 text-xs text-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={grantPriorData}
+                    onChange={(e) => setGrantPriorData(e.target.checked)}
+                    className="mt-0.5 size-3.5 rounded border-gray-300 text-[#335CFF]"
+                  />
+                  <span>
+                    If this person previously belonged to this workspace,
+                    restore access to their prior workspace records.
+                  </span>
+                </label>
+              ) : null}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setInviteModalOpen(false)}
+                  className="h-10 rounded-xl text-xs"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={inviting || !inviteEmail.trim()}
+                  className="h-10 rounded-xl bg-[#335CFF] px-5 text-xs font-semibold text-white hover:bg-[#294EE0]"
+                >
+                  {inviting ? "Sending..." : "Send Invitation"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {/* EDIT MEMBER ROLE & PERMISSIONS MODAL */}
+      {editingMember ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit Member Role and Permissions"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setEditingMember(null)}
+        >
+          <div
+            ref={editMemberModalRef}
+            tabIndex={-1}
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-gray-200 bg-white p-5 shadow-xl focus:outline-none sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-semibold text-gray-900">
+                Manage Access — {editingMember.name}
+              </h3>
+              <button
+                type="button"
+                aria-label="Close member access dialog"
+                onClick={() => setEditingMember(null)}
+                className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveMemberUpdate} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-member-role" className="text-xs">
+                  Role
+                </Label>
+                <select
+                  id="edit-member-role"
+                  value={editingMemberRole}
+                  onChange={(e) => {
+                    const next = e.target.value as Exclude<WorkspaceRole, "owner">;
+                    setEditingMemberRole(next);
+                    setEditingMemberPerms(
+                      Object.fromEntries(
+                        WORKSPACE_MODULES.map((m) => [
+                          m.key,
+                          [...(DEFAULT_ROLE_PERMISSIONS[next][m.key] ?? [])],
+                        ])
+                      )
+                    );
+                  }}
+                  className="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-800"
+                >
+                  {activeWs.role === "owner" ? (
+                    <option value="admin">Admin</option>
+                  ) : null}
+                  <option value="manager">Manager</option>
+                  <option value="member">Member</option>
+                  <option value="viewer">Viewer</option>
+                </select>
+                <p className="text-[11px] text-gray-500">
+                  {WORKSPACE_ROLE_DETAILS[editingMemberRole].details}
+                </p>
+              </div>
+
+              {editingMemberRole === "manager" ||
+              editingMemberRole === "member" ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-member-dept" className="text-xs">
+                    Department / Team
+                  </Label>
+                  <Input
+                    id="edit-member-dept"
+                    maxLength={80}
+                    placeholder="e.g. Sales, Design"
+                    value={editingMemberDept}
+                    onChange={(e) => setEditingMemberDept(e.target.value)}
+                    className="h-10 rounded-xl text-sm"
+                  />
+                </div>
+              ) : null}
+
+              {editingMemberRole !== "viewer" ? (
+                <div className="rounded-xl border border-gray-200 bg-[#F9FAFB]/70">
+                  <button
+                    type="button"
+                    onClick={() => setShowMemberCustomPerms((v) => !v)}
+                    className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-medium text-gray-700"
+                  >
+                    <span>Customize Permissions</span>
+                    {showMemberCustomPerms ? (
+                      <ChevronUp className="size-4 text-gray-400" />
+                    ) : (
+                      <ChevronDown className="size-4 text-gray-400" />
+                    )}
+                  </button>
+                  {showMemberCustomPerms ? (
+                    <div className="space-y-3 border-t border-gray-200 px-3.5 py-3">
+                      {WORKSPACE_MODULES.map((mod) => {
+                        const maxAllowed =
+                          DEFAULT_ROLE_PERMISSIONS[editingMemberRole][
+                            mod.key
+                          ] ?? [];
+                        if (maxAllowed.length === 0) return null;
+                        return (
+                          <div key={mod.key} className="space-y-1.5">
+                            <p className="text-[11px] font-semibold text-gray-800">
+                              {mod.label}
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              {maxAllowed.map((act) => (
+                                <label
+                                  key={act}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2 py-1 text-[11px] text-gray-700"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={(
+                                      editingMemberPerms[mod.key] ?? []
+                                    ).includes(act)}
+                                    onChange={() =>
+                                      togglePermissionCheckbox(
+                                        setEditingMemberPerms,
+                                        mod.key,
+                                        act
+                                      )
+                                    }
+                                    className="size-3 rounded border-gray-300 text-[#335CFF]"
+                                  />
+                                  <span>{PERMISSION_ACTION_LABELS[act]}</span>
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditingMember(null)}
+                  className="h-10 rounded-xl text-xs"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={busyId === editingMember.userId}
+                  className="h-10 rounded-xl bg-[#335CFF] px-5 text-xs font-semibold text-white hover:bg-[#294EE0]"
+                >
+                  {busyId === editingMember.userId
+                    ? "Saving..."
+                    : "Save Access"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {/* REMOVE MEMBER CONFIRMATION DIALOG */}
+      {confirmRemoveMember ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm Member Removal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setConfirmRemoveMember(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-semibold text-gray-900">
+              Remove {confirmRemoveMember.name} from {activeWs.name}?
+            </h3>
+            <p className="mt-2 text-xs leading-relaxed text-gray-600">
+              Their access to this workspace and any Viewer shares will be
+              revoked immediately. Their personal Avtive account stays intact,
+              and all workspace records and Connection History are preserved.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setConfirmRemoveMember(null)}
+                className="h-9 rounded-xl text-xs"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={busyId === confirmRemoveMember.userId}
+                onClick={() => void handleRemoveMemberConfirmed()}
+                className="h-9 rounded-xl bg-red-600 text-xs font-semibold text-white hover:bg-red-700"
+              >
+                {busyId === confirmRemoveMember.userId
+                  ? "Removing..."
+                  : "Remove Member"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </DashboardToolShell>
   );
 }

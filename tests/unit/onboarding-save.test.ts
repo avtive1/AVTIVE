@@ -102,7 +102,7 @@ describe("Onboarding reviewed details save & draft isolation", () => {
     });
   });
 
-  it("reports missing database tables clearly (PGRST205) instead of faking persistence", async () => {
+  it("returns a sanitized error without faking persistence when database tables are missing", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_123");
 
@@ -121,8 +121,8 @@ describe("Onboarding reviewed details save & draft isolation", () => {
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.formError).toContain("PGRST205");
-      expect(result.formError).toContain("202612090001_core_application_tables.sql");
+      expect(result.formError).toMatch(/couldn't save your profile/i);
+      expect(result.formError).not.toMatch(/PGRST205|schema cache|\.sql/i);
     }
     expect(mockUpdateUser).not.toHaveBeenCalled();
   });

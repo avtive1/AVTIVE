@@ -781,7 +781,7 @@ export function ConnectionHistoryWidget({
     <section
       ref={containerRef}
       aria-labelledby="connection-history-heading"
-      className="flex flex-col rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-5"
+      className="flex h-full min-w-0 flex-1 flex-col rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-5"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -903,13 +903,13 @@ export function ConnectionHistoryWidget({
               role="tab"
               aria-selected={active}
               onClick={() => setActiveTab(id)}
-              className={`-mb-px flex items-center justify-center gap-1 border-b-2 py-2.5 transition-colors ${active
+              className={`-mb-px flex min-w-0 items-center justify-center gap-1 border-b-2 px-1 py-2.5 whitespace-nowrap transition-colors ${active
                   ? "border-[#335CFF] text-gray-900"
                   : "border-transparent text-gray-400 hover:text-gray-700"
                 }`}
             >
-              <Icon className={`size-3.5 ${active ? "text-[#335CFF]" : ""}`} />
-              <span>{label}</span>
+              <Icon className={`size-3.5 shrink-0 ${active ? "text-[#335CFF]" : ""}`} />
+              <span className="truncate">{label}</span>
             </button>
           );
         })}
