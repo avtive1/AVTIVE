@@ -95,10 +95,10 @@ export function DashboardShell({ overview }: DashboardShellProps) {
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-10 sm:p-6 sm:pb-12">
-          <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
+        <main className="mx-auto w-full max-w-[1600px] flex-1 p-4 pb-10 sm:p-6 sm:pb-12">
+          <div className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-12">
             <div className="flex min-w-0 flex-col gap-5 xl:col-span-8">
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+              <div className="grid grid-cols-1 items-stretch gap-5 md:grid-cols-2">
                 <MyCardsWidget
                   fullName={overview.fullName}
                   title={overview.title}
@@ -120,7 +120,7 @@ export function DashboardShell({ overview }: DashboardShellProps) {
               <FeatureGrid />
             </div>
 
-            <div className="min-w-0 xl:col-span-4">
+            <div className="flex min-w-0 flex-col xl:col-span-4">
               <ConnectionHistoryWidget
                 initialConnections={connections}
                 tablesReady={tablesReady}
