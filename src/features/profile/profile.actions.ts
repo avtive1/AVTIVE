@@ -472,6 +472,7 @@ export async function saveContactInfoAction(
         .from("contacts")
         .select("matched_avtive_user_id")
         .eq("user_id", user.id)
+        .is("workspace_id", null)
         .eq("is_disconnected", false)
         .not("matched_avtive_user_id", "is", null)
         .limit(50);
@@ -828,11 +829,14 @@ export async function saveCardVisibilityAction(
 
     const { data: wsCard, error: wsErr } = await supabase
       .from("workspace_cards")
-      .update({
-        visibility_config: normalized as unknown as Json,
-        updated_at: now,
-      })
-      .eq("workspace_id", wsCtx.workspaceId)
+      .upsert(
+        {
+          workspace_id: wsCtx.workspaceId,
+          visibility_config: normalized as unknown as Json,
+          updated_at: now,
+        },
+        { onConflict: "workspace_id" }
+      )
       .select("username_slug")
       .maybeSingle();
 

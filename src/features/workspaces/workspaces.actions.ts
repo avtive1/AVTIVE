@@ -80,6 +80,10 @@ function missingWorkspacesTableNotice(
 function revalidateWorkspaceViews() {
   revalidatePath("/dashboard", "layout");
   revalidatePath("/dashboard");
+  revalidatePath("/dashboard/nfc");
+  revalidatePath("/dashboard/notes");
+  revalidatePath("/dashboard/reminders");
+  revalidatePath("/dashboard/assistant");
   revalidatePath("/contacts");
   revalidatePath("/profile");
   revalidatePath("/profile/contact");
@@ -87,9 +91,14 @@ function revalidateWorkspaceViews() {
   revalidatePath("/profile/expertise");
   revalidatePath("/settings");
   revalidatePath("/sharing/qr-code");
+  revalidatePath("/sharing/badge");
+  revalidatePath("/sharing/virtual-background");
+  revalidatePath("/sharing/email-signature");
   revalidatePath("/leads/follow-up");
   revalidatePath("/leads/capture");
   revalidatePath("/leads/follow-up-email");
+  revalidatePath("/recommendations");
+  revalidatePath("/exports");
   revalidatePath("/workspaces");
 }
 
@@ -120,18 +129,6 @@ export async function switchActiveWorkspaceAction(
     return { ok: false, formError: "Supabase backend is not configured." };
   }
 
-  if (workspaceId === PERSONAL_FALLBACK_WORKSPACE_ID) {
-    return {
-      ok: true,
-      data: { workspaceId },
-      message: "Switched to personal workspace.",
-    };
-  }
-
-  if (!z.string().uuid().safeParse(workspaceId).success) {
-    return { ok: false, formError: "Invalid workspace identifier." };
-  }
-
   const supabase = await createClient();
   const {
     data: { user },
@@ -140,14 +137,90 @@ export async function switchActiveWorkspaceAction(
     return { ok: false, formError: "Your session has expired. Please sign in again." };
   }
 
-  const [role, wsRes] = await Promise.all([
-    getCallerMembershipRole(workspaceId, user.id),
+  let resolvedWorkspaceId = workspaceId;
+
+  // Resolve synthetic fallback ID into the real persisted Personal Workspace UUID
+  if (workspaceId === PERSONAL_FALLBACK_WORKSPACE_ID) {
+    try {
+      const bootRes = await supabase.rpc("ensure_personal_workspace", {
+        p_default_name:
+          typeof user.user_metadata?.full_name === "string"
+            ? user.user_metadata.full_name
+            : null,
+      });
+      const rec =
+        bootRes.data && typeof bootRes.data === "object" && !Array.isArray(bootRes.data)
+          ? (bootRes.data as Record<string, unknown>)
+          : null;
+      if (rec?.ok === true && typeof rec.workspace_id === "string") {
+        resolvedWorkspaceId = rec.workspace_id;
+      } else {
+        await supabase.from("user_settings").upsert(
+          {
+            user_id: user.id,
+            active_workspace_id: null,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "user_id" }
+        );
+        revalidateWorkspaceViews();
+        return {
+          ok: true,
+          data: { workspaceId },
+          message: "Switched to personal workspace.",
+        };
+      }
+    } catch {
+      await supabase.from("user_settings").upsert(
+        {
+          user_id: user.id,
+          active_workspace_id: null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id" }
+      );
+      revalidateWorkspaceViews();
+      return {
+        ok: true,
+        data: { workspaceId },
+        message: "Switched to personal workspace.",
+      };
+    }
+  }
+
+  if (!z.string().uuid().safeParse(resolvedWorkspaceId).success) {
+    return { ok: false, formError: "Invalid workspace identifier." };
+  }
+
+  let [role, wsRes] = await Promise.all([
+    getCallerMembershipRole(resolvedWorkspaceId, user.id),
     supabase
       .from("workspaces")
-      .select("id, status, archived_at")
-      .eq("id", workspaceId)
+      .select("id, owner_user_id, is_personal, status, archived_at")
+      .eq("id", resolvedWorkspaceId)
       .maybeSingle(),
   ]);
+
+  // Self-heal strictly for the authenticated user's own Personal Workspace if membership was missing
+  if (
+    !role &&
+    wsRes.data?.is_personal === true &&
+    wsRes.data.owner_user_id === user.id
+  ) {
+    try {
+      await supabase.rpc("ensure_personal_workspace", { p_default_name: null });
+      [role, wsRes] = await Promise.all([
+        getCallerMembershipRole(resolvedWorkspaceId, user.id),
+        supabase
+          .from("workspaces")
+          .select("id, owner_user_id, is_personal, status, archived_at")
+          .eq("id", resolvedWorkspaceId)
+          .maybeSingle(),
+      ]);
+    } catch {
+      // Keep strict failure below if repair failed
+    }
+  }
 
   if (!role) {
     return {
@@ -171,7 +244,7 @@ export async function switchActiveWorkspaceAction(
   const { error } = await supabase.from("user_settings").upsert(
     {
       user_id: user.id,
-      active_workspace_id: workspaceId,
+      active_workspace_id: resolvedWorkspaceId,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "user_id" }
@@ -1538,6 +1611,15 @@ export async function respondToWorkspaceInviteAction(input: {
         () => {},
         () => {}
       );
+
+    // Belt-and-suspenders: guarantee invitee's own Personal Workspace + Owner membership exist
+    try {
+      await supabase.rpc("ensure_personal_workspace", {
+        p_default_name: fallbackName,
+      });
+    } catch {
+      // Handled atomically inside respond_to_workspace_invitation once Migration #17 is applied
+    }
 
     await supabase.from("user_settings").upsert(
       {

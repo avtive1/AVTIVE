@@ -117,12 +117,22 @@ export async function createRecommendationRequestAction(
   const siteUrl = await resolveRequestSiteUrl();
   const inviteUrl = `${siteUrl}/r/${encodeURIComponent(rawToken)}`;
 
-  const { data: profileRow } = await supabase
-    .from("profiles")
-    .select("name")
-    .eq("id", user.id)
-    .maybeSingle();
-  const ownerName = profileRow?.name?.trim() || "An Avtive member";
+  let ownerName = "An Avtive member";
+  if (wsCtx.workspaceId) {
+    const { data: wsCard } = await supabase
+      .from("workspace_cards")
+      .select("name")
+      .eq("workspace_id", wsCtx.workspaceId)
+      .maybeSingle();
+    ownerName = wsCard?.name?.trim() || "Workspace Team";
+  } else {
+    const { data: profileRow } = await supabase
+      .from("profiles")
+      .select("name")
+      .eq("id", user.id)
+      .maybeSingle();
+    ownerName = profileRow?.name?.trim() || "An Avtive member";
+  }
 
   let emailSent = false;
   const emailRes = await sendTransactionalEmail({

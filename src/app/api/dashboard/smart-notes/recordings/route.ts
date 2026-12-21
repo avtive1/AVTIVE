@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
   if (row.workspace_id) {
     const wsCtx = await resolveActiveWorkspaceContext(user.id);
     if (
-      wsCtx.workspaceId === row.workspace_id &&
+      wsCtx.workspaceId !== row.workspace_id ||
       !hasModulePermission({
         role: wsCtx.role,
         module: "smart_notes",
@@ -404,13 +404,38 @@ export async function DELETE(request: NextRequest) {
 
   const { data: row, error: fetchErr } = await supabase
     .from("meeting_recordings")
-    .select("id, storage_path, user_id")
+    .select("id, storage_path, user_id, workspace_id, meeting_note_id")
     .eq("id", id)
     .maybeSingle();
 
   if (fetchErr || !row) {
     return NextResponse.json(
       { error: "Recording not found." },
+      { status: 404 }
+    );
+  }
+
+  const wsCtx = await resolveActiveWorkspaceContext(user.id);
+  if (row.workspace_id) {
+    if (
+      wsCtx.workspaceId !== row.workspace_id ||
+      !hasModulePermission({
+        role: wsCtx.role,
+        module: "smart_notes",
+        action: "delete",
+        moduleOverrides: wsCtx.modulePermissions,
+        viewerShares: wsCtx.viewerShares,
+        recordId: row.meeting_note_id ?? row.id,
+      })
+    ) {
+      return NextResponse.json(
+        { error: "You do not have permission to delete this meeting recording." },
+        { status: 403 }
+      );
+    }
+  } else if (row.user_id !== user.id || wsCtx.workspaceId !== null) {
+    return NextResponse.json(
+      { error: "Recording not found in your active workspace." },
       { status: 404 }
     );
   }

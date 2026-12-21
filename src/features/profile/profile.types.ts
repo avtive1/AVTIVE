@@ -37,6 +37,12 @@ export type UserProfileBundle = {
   profileCompletionPercent: number;
   nextIncompleteProfileHref: string;
   nextIncompleteProfileLabel: string;
+  personalProfileCompletionPercent?: number;
+  personalNextIncompleteHref?: string;
+  personalNextIncompleteLabel?: string;
+  personalUserName?: string;
+  personalAvatarUrl?: string | null;
+  activeCardReady?: boolean;
   onboardingCompleted: boolean;
   isPlatformAdmin?: boolean;
   notifications?: NotificationRecord[];

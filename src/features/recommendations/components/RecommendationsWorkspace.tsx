@@ -105,6 +105,7 @@ export function RecommendationsWorkspace({
     });
     setRequests(initialRequests);
     setRecommendations(initialRecommendations);
+    setPosition(profile.card.title || "");
     setLatestInviteUrl(null);
     setFeedback(null);
   }

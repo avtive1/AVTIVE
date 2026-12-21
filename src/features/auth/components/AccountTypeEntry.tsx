@@ -9,19 +9,24 @@ import { AuthSplitLayout } from "./AuthSplitLayout";
 import { SocialLoginButtons } from "./SocialLoginButtons";
 
 /**
- * Simplified One-Account Avtive Welcome entry screen.
- * Removes the legacy Team vs Self account-type friction while preserving Avtive branding,
- * the original hand illustration artwork, and backward compatibility with existing accounts.
+ * Approved Welcome Back entry screen (Avtive_Product_Workflow_v0.2.md + Figma).
+ * - Displays Avtive logo and original hand illustration artwork in the branding panel.
+ * - Uses one Avtive account for every user (no Individual vs. Team radio choice).
+ * - Provides direct Continue with Google, Create Account, and Login entry points.
  */
 export function AccountTypeEntry() {
   const [socialError, setSocialError] = useState("");
 
   return (
-    <AuthSplitLayout variant="cloud" backFallbackHref="/">
+    <AuthSplitLayout
+      variant="cloud"
+      showBackButton={false}
+      showHandArtwork
+    >
       <div className="flex flex-col items-center gap-6">
         <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50/70 px-3 py-1 text-xs font-medium text-[#335CFF]">
           <Sparkles className="size-3.5" />
-          <span>One account for personal cards &amp; workspaces</span>
+          <span>Welcome Back · One Avtive Account</span>
         </div>
 
         <div className="space-y-2 text-center">
@@ -29,8 +34,8 @@ export function AccountTypeEntry() {
             Avtive helps you collect and share your business info at every event.
           </h1>
           <p className="text-sm text-gray-500">
-            Create one Avtive account for your digital business card. Create or
-            join team and business workspaces anytime.
+            Sign in or create one Avtive account for your digital business card.
+            Create or join team and business workspaces anytime.
           </p>
         </div>
 

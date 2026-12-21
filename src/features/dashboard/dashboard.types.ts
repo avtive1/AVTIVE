@@ -43,6 +43,11 @@ export type DashboardOverview = {
   vcardTheme: VCardThemeId;
   entitledTier: SubscriptionTier;
   onboardingCompleted: boolean;
+  activeCardReady?: boolean;
+  isVerified?: boolean;
+  personalUserName?: string;
+  personalAvatarUrl?: string | null;
+  personalProfileCompletionPercent?: number;
   isPlatformAdmin?: boolean;
   profileCompletionPercent: number;
   nextIncompleteProfileHref: string;

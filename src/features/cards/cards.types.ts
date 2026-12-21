@@ -117,10 +117,19 @@ export function normalizeVCardTheme(
   return "basic-classic";
 }
 
+/**
+ * V1 Free-Beta entitlement policy: all approved V1 card themes and styles are
+ * unlocked without commercial subscription paywalls. Security permissions
+ * (RBAC, Viewer restrictions, RLS, workspace isolation) remain strictly enforced.
+ */
+export const V1_FREE_BETA_ENABLED = true;
+
 export function isTierAllowed(
   requested: SubscriptionTier,
   entitled: SubscriptionTier
 ): boolean {
+  if (!(requested in TIER_RANK)) return false;
+  if (V1_FREE_BETA_ENABLED) return true;
   return TIER_RANK[requested] <= TIER_RANK[entitled];
 }
 
@@ -130,6 +139,7 @@ export function isVCardThemeAllowed(
 ): boolean {
   const option = VCARD_THEME_OPTIONS.find((item) => item.id === themeId);
   if (!option) return false;
+  if (V1_FREE_BETA_ENABLED) return true;
   return isTierAllowed(option.requiredTier, entitled);
 }
 

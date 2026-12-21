@@ -146,7 +146,7 @@ export async function POST(request: NextRequest) {
     try {
       const baseQuery = supabase
         .from("reminders")
-        .select("id, user_id, assigned_to_user_id, person_name, title, remind_at, reminder_type")
+        .select("id, user_id, assigned_to_user_id, department_name, person_name, title, remind_at, reminder_type")
         .eq("status", "scheduled");
 
       const scopedQuery = scopedWorkspaceId
@@ -161,7 +161,7 @@ export async function POST(request: NextRequest) {
       const filtered = (data ?? []).filter((r) =>
         isRowAllowedForRole(
           r.assigned_to_user_id === user.id ? user.id : r.user_id,
-          null,
+          (r as { department_name?: string | null }).department_name ?? null,
           "follow_ups",
           r.id
         )

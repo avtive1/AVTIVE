@@ -23,6 +23,7 @@ import {
   isTierAllowed,
   isVCardThemeAllowed,
   SUBSCRIPTION_TIERS,
+  V1_FREE_BETA_ENABLED,
   VCARD_THEME_OPTIONS,
   type SubscriptionTier,
   type VCardThemeId,
@@ -246,11 +247,23 @@ export function GeneralSettingsEditor({
                       Subscription Theme
                     </h2>
                     <p className="text-xs text-gray-500">
-                      Pick theme to personalize experience. Active plan:{" "}
-                      <span className="font-semibold text-gray-800 uppercase">
-                        {entitledTier}
-                      </span>
-                      .
+                      {V1_FREE_BETA_ENABLED ? (
+                        <>
+                          Pick any theme to personalize your experience —{" "}
+                          <span className="font-semibold text-[#335CFF]">
+                            all V1 themes are unlocked in Free Beta
+                          </span>
+                          .
+                        </>
+                      ) : (
+                        <>
+                          Pick theme to personalize experience. Active plan:{" "}
+                          <span className="font-semibold text-gray-800 uppercase">
+                            {entitledTier}
+                          </span>
+                          .
+                        </>
+                      )}
                     </p>
                   </div>
 
@@ -334,13 +347,24 @@ export function GeneralSettingsEditor({
                     V-Card Themes
                   </h2>
                   <p className="text-xs text-gray-500">
-                    Choose an available theme for your{" "}
-                    <span className="font-medium capitalize text-gray-700">
-                      {entitledTier}
-                    </span>{" "}
-                    plan to update your live card preview immediately.
-                    Higher-tier designs remain locked until your account
-                    entitlement is upgraded.
+                    {V1_FREE_BETA_ENABLED ? (
+                      <>
+                        Choose any V1 card design to update your live card
+                        preview immediately —{" "}
+                        <span className="font-medium text-[#335CFF]">
+                          all themes are included free during Beta
+                        </span>
+                        .
+                      </>
+                    ) : (
+                      <>
+                        Choose an available theme for your{" "}
+                        <span className="font-medium capitalize text-gray-700">
+                          {entitledTier}
+                        </span>{" "}
+                        plan to update your live card preview immediately.
+                      </>
+                    )}
                   </p>
                 </div>
 
@@ -384,7 +408,9 @@ export function GeneralSettingsEditor({
                               {option.label}
                             </p>
                             <p className="text-[11px] text-gray-500 capitalize">
-                              {option.requiredTier} plan
+                              {V1_FREE_BETA_ENABLED
+                                ? "Included in Free Beta"
+                                : `${option.requiredTier} plan`}
                             </p>
                           </div>
                           {selected ? (

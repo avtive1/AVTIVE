@@ -80,6 +80,7 @@ export function EffortlessSharingWorkspace({
   const initialVisibility = normalizeCardVisibilityConfig(
     profile.card.visibilityConfig
   );
+  const [syncedWsId, setSyncedWsId] = useState(profile.activeWorkspace.id);
   const [savedVisibility, setSavedVisibility] =
     useState<CardVisibilityConfig>(initialVisibility);
   const [draftVisibility, setDraftVisibility] =
@@ -89,6 +90,13 @@ export function EffortlessSharingWorkspace({
     text: string;
   } | null>(null);
   const [savingVisibility, startSaveVisibility] = useTransition();
+
+  if (syncedWsId !== profile.activeWorkspace.id) {
+    setSyncedWsId(profile.activeWorkspace.id);
+    setSavedVisibility(initialVisibility);
+    setDraftVisibility(initialVisibility);
+    setVisibilityFeedback(null);
+  }
 
   const hasUnsavedVisibility =
     JSON.stringify(draftVisibility) !== JSON.stringify(savedVisibility);

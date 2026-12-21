@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  isVCardThemeAllowed,
+  normalizeVCardTheme,
+  type VCardThemeId,
+} from "@/features/cards/cards.types";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/client";
 import { validateAndNormalizePhone } from "@/lib/validation/phone";
@@ -183,9 +188,9 @@ export async function saveLinkedInUrl(
 
     return {
       ok: true,
-      redirectTo: "/onboarding/details",
+      redirectTo: "/onboarding/style?source=linkedin",
       notice:
-        "LinkedIn URL saved. Automated profile scraping is not connected yet, so please confirm your details below.",
+        "LinkedIn URL saved. Automated profile scraping is not connected yet, so please pick your card style and confirm your details next.",
     };
   } catch {
     return {
@@ -420,7 +425,6 @@ export async function saveReviewedOnboardingDetails(
         full_name: resolvedFullName,
         title: data.title,
         organization: data.organization,
-        onboarding_completed: true,
       },
     });
 
@@ -433,9 +437,34 @@ export async function saveReviewedOnboardingDetails(
       };
     }
 
+    // Best-effort guarantee Personal Workspace + Owner membership & clear temporary DB draft
+    try {
+      const rpcClient = supabase as unknown as {
+        rpc?: (fn: string, args: Record<string, unknown>) => PromiseLike<unknown>;
+      };
+      if (typeof rpcClient.rpc === "function") {
+        await rpcClient.rpc("ensure_personal_workspace", {
+          p_default_name: resolvedFullName,
+        });
+      }
+    } catch {
+      // Non-fatal before Migration #17 is applied
+    }
+
+    try {
+      const draftTable = supabase.from("onboarding_resume_drafts") as unknown as {
+        delete?: () => { eq: (col: string, val: string) => PromiseLike<unknown> };
+      };
+      if (typeof draftTable.delete === "function") {
+        await draftTable.delete().eq("user_id", user.id);
+      }
+    } catch {
+      // Ignore draft cleanup errors
+    }
+
     return {
       ok: true,
-      redirectTo: "/dashboard",
+      redirectTo: "/onboarding/card",
     };
   } catch {
     return {
@@ -470,4 +499,165 @@ export async function saveWorkDetails(input: {
   }
 
   return saveReviewedOnboardingDetails(parsed.data);
+}
+
+/**
+ * Step 2 ("Pick Your Style"): persists the selected V1 card theme to `user_settings`
+ * (and best-effort onboarding draft) with all 4 V1 themes unlocked during Free Beta.
+ */
+export async function saveOnboardingStyle(
+  rawTheme: VCardThemeId
+): Promise<OnboardingActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, formError: UNCONFIGURED_MESSAGE };
+  }
+
+  const normalizedTheme = normalizeVCardTheme(rawTheme);
+  if (!isVCardThemeAllowed(normalizedTheme, "platinum")) {
+    return {
+      ok: false,
+      formError: "Please select a supported Avtive card theme.",
+    };
+  }
+
+  try {
+    const supabase = createClient();
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+
+    if (userError || !user) {
+      return {
+        ok: false,
+        formError: "Your session has expired. Please sign in again.",
+      };
+    }
+
+    const now = new Date().toISOString();
+    const { error: settingsError } = await supabase.from("user_settings").upsert(
+      {
+        user_id: user.id,
+        vcard_theme: normalizedTheme,
+        updated_at: now,
+      },
+      { onConflict: "user_id" }
+    );
+
+    if (settingsError && !isMissingTableError(settingsError.message || "")) {
+      return {
+        ok: false,
+        formError:
+          "We couldn't save your selected card style right now. Please try again.",
+      };
+    }
+
+    try {
+      await fetch("/api/onboarding/draft", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ selectedTheme: normalizedTheme }),
+      });
+    } catch {
+      // Best-effort draft sync
+    }
+
+    return {
+      ok: true,
+      redirectTo: "/onboarding/details",
+    };
+  } catch {
+    return {
+      ok: false,
+      formError: "Unable to save your card style right now.",
+    };
+  }
+}
+
+/**
+ * Step 4 ("Get Your Digital Card"): saves any final theme selection, guarantees the
+ * user's Personal Workspace + Owner membership, and marks account onboarding complete.
+ */
+export async function completeOnboardingCard(input?: {
+  vcardTheme?: VCardThemeId;
+}): Promise<OnboardingActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, formError: UNCONFIGURED_MESSAGE };
+  }
+
+  try {
+    const supabase = createClient();
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+
+    if (userError || !user) {
+      return {
+        ok: false,
+        formError: "Your session has expired. Please sign in again.",
+      };
+    }
+
+    const now = new Date().toISOString();
+    if (input?.vcardTheme) {
+      const normalizedTheme = normalizeVCardTheme(input.vcardTheme);
+      const { error: settingsError } = await supabase.from("user_settings").upsert(
+        {
+          user_id: user.id,
+          vcard_theme: normalizedTheme,
+          updated_at: now,
+        },
+        { onConflict: "user_id" }
+      );
+      if (settingsError && !isMissingTableError(settingsError.message || "")) {
+        return {
+          ok: false,
+          formError:
+            "We couldn't save your card theme right now. Please try again.",
+        };
+      }
+    }
+
+    try {
+      const rpcClient = supabase as unknown as {
+        rpc?: (fn: string, args: Record<string, unknown>) => PromiseLike<unknown>;
+      };
+      if (typeof rpcClient.rpc === "function") {
+        await rpcClient.rpc("ensure_personal_workspace", {
+          p_default_name:
+            typeof user.user_metadata?.full_name === "string"
+              ? user.user_metadata.full_name
+              : null,
+        });
+      }
+    } catch {
+      // Graceful fallback before Migration #17
+    }
+
+    const { error: authError } = await supabase.auth.updateUser({
+      data: {
+        onboarding_completed: true,
+      },
+    });
+
+    if (authError) {
+      return {
+        ok: false,
+        formError:
+          authError.message ||
+          "Your card was saved, but finalizing onboarding status failed.",
+      };
+    }
+
+    return {
+      ok: true,
+      redirectTo: "/dashboard",
+    };
+  } catch {
+    return {
+      ok: false,
+      formError: "Unable to finish digital card setup right now.",
+    };
+  }
 }

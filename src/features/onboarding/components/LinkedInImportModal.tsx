@@ -8,12 +8,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { saveLinkedInUrl } from "../onboarding.actions";
 import { linkedinUrlSchema } from "../onboarding.schemas";
+import { clearPendingResumeDraft } from "../resume-draft";
 import { OnboardingModalShell } from "./OnboardingModalShell";
 
 type LinkedInImportModalProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  userId?: string;
   initialUrl?: string;
+  nextPath?: string;
 };
 
 /**
@@ -24,7 +27,9 @@ type LinkedInImportModalProps = {
 export function LinkedInImportModal({
   open,
   onOpenChange,
+  userId,
   initialUrl = "",
+  nextPath = "",
 }: LinkedInImportModalProps) {
   const router = useRouter();
   const [url, setUrl] = useState(initialUrl);
@@ -58,8 +63,13 @@ export function LinkedInImportModal({
         return;
       }
 
+      clearPendingResumeDraft(userId);
       onOpenChange(false);
-      router.push(result.redirectTo);
+      const targetUrl = nextPath
+        ? `${result.redirectTo}${result.redirectTo.includes("?") ? "&" : "?"}next=${encodeURIComponent(nextPath)}`
+        : result.redirectTo;
+      router.push(targetUrl);
+      router.refresh();
     } finally {
       setLoading(false);
     }
