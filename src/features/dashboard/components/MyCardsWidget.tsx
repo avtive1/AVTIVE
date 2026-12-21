@@ -44,7 +44,7 @@ export function MyCardsWidget({
   return (
     <section
       aria-labelledby="my-cards-heading"
-      className="flex flex-col justify-between rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-5"
+      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-5"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
