@@ -149,6 +149,7 @@ export function WorkspacesManager({
   const atWorkspaceLimit = ownedWorkspaceCount >= MAX_WORKSPACES_PER_USER;
 
   const [activeTab, setActiveTab] = useState<ManagerSectionTab>("overview");
+  const [renderedAtMs] = useState<number>(() => Date.now());
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
@@ -531,7 +532,7 @@ export function WorkspacesManager({
     try {
       const res = await updateWorkspaceMemberRoleAction({
         workspaceId: activeWs.id,
-        targetUserId: editingMember.userId,
+        memberId: editingMember.id,
         role: editingMemberRole,
         departmentName:
           editingMemberRole === "manager" || editingMemberRole === "member"
@@ -560,7 +561,7 @@ export function WorkspacesManager({
     try {
       const res = await removeWorkspaceMemberAction(
         activeWs.id,
-        confirmRemoveMember.userId
+        confirmRemoveMember.id
       );
       if (!res.ok) {
         setFeedback({ type: "error", text: res.formError });
@@ -603,7 +604,10 @@ export function WorkspacesManager({
     setBusyId(shareId);
     setFeedback(null);
     try {
-      const res = await revokeViewerShareAction(activeWs.id, shareId);
+      const res = await revokeViewerShareAction({
+        workspaceId: activeWs.id,
+        shareId,
+      });
       if (!res.ok) {
         setFeedback({ type: "error", text: res.formError });
         return;
@@ -665,7 +669,7 @@ export function WorkspacesManager({
     try {
       const res = await transferWorkspaceOwnershipAction({
         workspaceId: activeWs.id,
-        newOwnerUserId: transferTargetUserId,
+        targetAdminUserId: transferTargetUserId,
       });
       if (!res.ok) {
         setFeedback({ type: "error", text: res.formError });
@@ -1180,7 +1184,7 @@ export function WorkspacesManager({
                 {invitations.map((inv) => {
                   const isExpired =
                     inv.status === "pending" &&
-                    Date.parse(inv.expiresAt) <= Date.now();
+                    Date.parse(inv.expiresAt) <= renderedAtMs;
                   const effectiveStatus = isExpired ? "expired" : inv.status;
                   const isBusy = busyId === inv.id;
 
