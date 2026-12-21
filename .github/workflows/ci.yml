@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**", "fix/**"]
   pull_request:
     branches: [main]
 
@@ -12,12 +12,12 @@ concurrency:
 
 jobs:
   verify:
-    name: Lint, Typecheck, Test & Build
+    name: Lint, Typecheck, Security/DB Tests, Build & Playwright E2E
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
 
     env:
-      # Safe non-production placeholders only — never store production credentials here.
+      # Safe non-production placeholders only — never expose production credentials in CI.
       NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_key
       NEXT_PUBLIC_SITE_URL: http://localhost:3000
@@ -25,37 +25,54 @@ jobs:
       NEXT_PUBLIC_AUTH_GOOGLE_ENABLED: "false"
       NEXT_PUBLIC_AUTH_APPLE_ENABLED: "false"
       NEXT_PUBLIC_AUTH_LINKEDIN_ENABLED: "false"
-      NODE_OPTIONS: "--v8-pool-size=1"
 
     steps:
-      - name: Checkout repository
+      - name: 1. Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 24
+      - name: 2. Setup Node.js 24
         uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: "npm"
 
-      - name: Install dependencies
+      - name: 3. Install dependencies from lockfile
         run: npm ci
 
-      - name: Run ESLint
+      - name: 4. Run ESLint
+        env:
+          NODE_OPTIONS: "--v8-pool-size=1"
         run: npm run lint
 
-      - name: Run TypeScript typecheck
+      - name: 5. Run TypeScript typecheck
         run: npm run typecheck
 
-      - name: Run Vitest unit & integration suite
+      - name: 6. Run database migration & schema security tests
+        run: npx vitest run tests/unit/database-migrations.test.ts
+
+      - name: 7. Run security, RBAC, invitation & API integration tests
+        run: npx vitest run tests/integration
+
+      - name: 8. Run full Vitest unit & integration suite
         run: npm test
 
-      - name: Run Next.js production build
+      - name: 9. Run Next.js production build
         run: npm run build
 
-      - name: Install Playwright Chromium for E2E verification
+      - name: 10. Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Run Playwright E2E & multi-viewport responsive suite
+      - name: 11. Run Playwright E2E, responsive (320px–1920px) & browser zoom (80%–200%) suite
         env:
           CI: "true"
         run: npm run test:e2e
+
+      - name: 12. Upload Playwright report & trace artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
