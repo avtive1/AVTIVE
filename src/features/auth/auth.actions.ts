@@ -8,6 +8,10 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { setBrowserSessionMode } from "@/lib/supabase/session-persistence";
 import {
+  clearPendingAccountType,
+  savePendingAccountType,
+} from "./account-type-intent";
+import {
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
@@ -15,7 +19,7 @@ import {
   updatePasswordSchema,
   verifyOtpSchema,
 } from "./auth.schemas";
-import type { AuthActionResult, OAuthProvider } from "./auth.types";
+import type { AccountType, AuthActionResult, OAuthProvider } from "./auth.types";
 import {
   clearOtpResendCooldown,
   startOtpResendCooldown,
@@ -161,12 +165,16 @@ export async function registerWithEmail(input: {
     setBrowserSessionMode(true);
     const supabase = createClient();
     const callbackNext = safeNext || "/onboarding/photo";
+    const callbackParams = new URLSearchParams({
+      next: callbackNext,
+      accountType: parsed.data.accountType,
+    });
 
     const { data, error } = await supabase.auth.signUp({
       email: normalizedEmail,
       password: parsed.data.password,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(callbackNext)}`,
+        emailRedirectTo: `${window.location.origin}/auth/callback?${callbackParams.toString()}`,
         data: {
           full_name: parsed.data.fullName,
           account_type: parsed.data.accountType,
@@ -218,6 +226,7 @@ export async function registerWithEmail(input: {
     }
 
     if (data.session) {
+      clearPendingAccountType();
       return {
         ok: true,
         redirectTo: callbackNext,
@@ -226,6 +235,9 @@ export async function registerWithEmail(input: {
 
     startOtpResendCooldown(normalizedEmail);
     const verifyParams = new URLSearchParams({ email: normalizedEmail });
+    if (parsed.data.accountType === "team") {
+      verifyParams.set("accountType", "team");
+    }
     if (safeNext) {
       verifyParams.set("next", safeNext);
     }
@@ -427,6 +439,7 @@ export async function verifyEmailOtp(input: {
     }
 
     clearOtpResendCooldown(email);
+    clearPendingAccountType();
     const safeNext = input.next ? sanitizeRedirectPath(input.next, "") : "";
 
     return {
@@ -444,7 +457,7 @@ export async function verifyEmailOtp(input: {
 
 export async function resendVerificationOtp(
   email: string,
-  options?: { next?: string }
+  options?: { next?: string; accountType?: AccountType }
 ): Promise<AuthActionResult> {
   const trimmed = email.trim().toLowerCase();
   if (!trimmed) {
@@ -463,11 +476,15 @@ export async function resendVerificationOtp(
   try {
     const supabase = createClient();
     const callbackNext = safeNext || "/onboarding/photo";
+    const callbackParams = new URLSearchParams({ next: callbackNext });
+    if (options?.accountType) {
+      callbackParams.set("accountType", options.accountType);
+    }
     const { error } = await supabase.auth.resend({
       type: "signup",
       email: trimmed,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(callbackNext)}`,
+        emailRedirectTo: `${window.location.origin}/auth/callback?${callbackParams.toString()}`,
       },
     });
 
@@ -483,6 +500,9 @@ export async function resendVerificationOtp(
 
     startOtpResendCooldown(trimmed);
     const verifyParams = new URLSearchParams({ email: trimmed });
+    if (options?.accountType === "team") {
+      verifyParams.set("accountType", "team");
+    }
     if (safeNext) {
       verifyParams.set("next", safeNext);
     }
@@ -599,7 +619,7 @@ export async function updateUserPassword(input: {
 
 export async function signInWithOAuthProvider(
   provider: OAuthProvider,
-  options?: { next?: string }
+  options?: { next?: string; accountType?: AccountType }
 ): Promise<AuthActionResult> {
   const configured = getConfiguredOAuthProviders();
   const isEnabled =
@@ -645,10 +665,15 @@ export async function signInWithOAuthProvider(
     const safeNext = options?.next
       ? sanitizeRedirectPath(options.next, "/onboarding/photo")
       : "/onboarding/photo";
+    const callbackParams = new URLSearchParams({ next: safeNext });
+    if (options?.accountType === "team" || options?.accountType === "self") {
+      savePendingAccountType(options.accountType);
+      callbackParams.set("accountType", options.accountType);
+    }
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`,
+        redirectTo: `${window.location.origin}/auth/callback?${callbackParams.toString()}`,
       },
     });
 

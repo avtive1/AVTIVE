@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mockExchangeCodeForSession = vi.fn();
 const mockVerifyOtp = vi.fn();
+const mockUpdateUser = vi.fn(async () => ({ data: {}, error: null }));
 const mockSignInWithOAuth = vi.fn();
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -10,6 +11,7 @@ vi.mock("@/lib/supabase/server", () => ({
     auth: {
       exchangeCodeForSession: mockExchangeCodeForSession,
       verifyOtp: mockVerifyOtp,
+      updateUser: mockUpdateUser,
     },
   })),
 }));
@@ -31,6 +33,8 @@ describe("Google OAuth client action & callback route", () => {
     vi.unstubAllGlobals();
     mockExchangeCodeForSession.mockReset();
     mockVerifyOtp.mockReset();
+    mockUpdateUser.mockReset();
+    mockUpdateUser.mockResolvedValue({ data: {}, error: null });
     mockSignInWithOAuth.mockReset();
   });
 
@@ -166,5 +170,75 @@ describe("Google OAuth client action & callback route", () => {
     const loc = res.headers.get("location") ?? "";
     expect(loc).toBe("https://avtive.app/login?error=auth_callback_failed");
     expect(loc).not.toContain("evil.example.com");
+  });
+
+  it("preserves My Team / My Self accountType through OAuth sign-up without overwriting completed accounts", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_123");
+    vi.stubEnv("NEXT_PUBLIC_AUTH_GOOGLE_ENABLED", "true");
+    vi.stubGlobal("window", { location: { origin: "http://localhost:3000" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ external: { google: true } }),
+      }))
+    );
+    mockSignInWithOAuth.mockResolvedValue({
+      data: {
+        provider: "google",
+        url: "https://example.supabase.co/auth/v1/authorize?provider=google",
+      },
+      error: null,
+    });
+
+    const startRes = await signInWithOAuthProvider("google", {
+      accountType: "team",
+    });
+    expect(startRes.ok).toBe(true);
+    expect(mockSignInWithOAuth).toHaveBeenCalledWith({
+      provider: "google",
+      options: {
+        redirectTo:
+          "http://localhost:3000/auth/callback?next=%2Fonboarding%2Fphoto&accountType=team",
+      },
+    });
+
+    // New un-onboarded OAuth user receives persisted onboarding intent
+    mockExchangeCodeForSession.mockResolvedValueOnce({
+      data: {
+        user: { id: "new-oauth-1", user_metadata: { onboarding_completed: false } },
+      },
+      error: null,
+    });
+    const newCb = await GET(
+      new NextRequest(
+        "http://localhost:3000/auth/callback?code=pkce-team&next=/onboarding/photo&accountType=team"
+      )
+    );
+    expect(newCb.headers.get("location")).toBe(
+      "http://localhost:3000/onboarding/photo"
+    );
+    expect(mockUpdateUser).toHaveBeenCalledWith({
+      data: { account_type: "team" },
+    });
+
+    // Existing completed user is NEVER overwritten by callback query params
+    mockUpdateUser.mockClear();
+    mockExchangeCodeForSession.mockResolvedValueOnce({
+      data: {
+        user: { id: "existing-oauth-2", user_metadata: { onboarding_completed: true } },
+      },
+      error: null,
+    });
+    const returningCb = await GET(
+      new NextRequest(
+        "http://localhost:3000/auth/callback?code=pkce-ret&next=/onboarding/photo&accountType=team"
+      )
+    );
+    expect(returningCb.headers.get("location")).toBe(
+      "http://localhost:3000/dashboard"
+    );
+    expect(mockUpdateUser).not.toHaveBeenCalled();
   });
 });

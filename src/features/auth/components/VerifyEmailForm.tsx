@@ -15,6 +15,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isPublicSupabaseConfigured } from "@/lib/env";
+import {
+  buildAuthFlowHref,
+  clearPendingAccountType,
+  parseAccountTypeParam,
+} from "../account-type-intent";
 import { resendVerificationOtp, verifyEmailOtp } from "../auth.actions";
 import { sanitizeRedirectPath } from "../auth.schemas";
 import {
@@ -59,6 +64,9 @@ export function VerifyEmailForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryEmail = searchParams.get("email")?.trim().toLowerCase() ?? "";
+  const queryAccountType = parseAccountTypeParam(
+    searchParams.get("accountType")
+  );
   const nextPath = sanitizeRedirectPath(searchParams.get("next"), "");
   const storedEmail = useSyncExternalStore(
     subscribeNoop,
@@ -95,12 +103,13 @@ export function VerifyEmailForm() {
 
   const supabaseConfigured = isPublicSupabaseConfigured();
   const hasError = Boolean(errorMessage);
-  const loginHref = nextPath
-    ? `/login?next=${encodeURIComponent(nextPath)}`
-    : "/login";
-  const registerHref = nextPath
-    ? `/register?next=${encodeURIComponent(nextPath)}`
-    : "/register";
+  const loginHref = buildAuthFlowHref("/login", {
+    next: nextPath || null,
+  });
+  const registerHref = buildAuthFlowHref("/register", {
+    accountType: queryAccountType,
+    next: nextPath || null,
+  });
 
   const handleChange = (index: number, raw: string) => {
     const digits = raw.replace(/\D/g, "");
@@ -181,6 +190,7 @@ export function VerifyEmailForm() {
       } catch {
         // Ignore storage errors.
       }
+      clearPendingAccountType();
       setSuccessMessage(result.message ?? "Email verified successfully.");
       router.push(result.redirectTo);
       router.refresh();
@@ -203,6 +213,7 @@ export function VerifyEmailForm() {
     try {
       const result = await resendVerificationOtp(normalizedEmail, {
         next: nextPath || undefined,
+        accountType: queryAccountType ?? undefined,
       });
       if (!result.ok) {
         setErrorMessage(result.formError);

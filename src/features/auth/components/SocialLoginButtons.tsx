@@ -10,6 +10,7 @@ import type { OAuthProvider } from "../auth.types";
 type SocialLoginButtonsProps = {
   onError?: (message: string) => void;
   nextPath?: string;
+  accountType?: "self" | "team";
 };
 
 /**
@@ -19,6 +20,7 @@ type SocialLoginButtonsProps = {
 export function SocialLoginButtons({
   onError,
   nextPath,
+  accountType,
 }: SocialLoginButtonsProps) {
   const [loadingProvider, setLoadingProvider] = useState<OAuthProvider | null>(
     null
@@ -34,7 +36,10 @@ export function SocialLoginButtons({
 
   const handleOAuth = async (provider: OAuthProvider) => {
     setLoadingProvider(provider);
-    const result = await signInWithOAuthProvider(provider, { next: nextPath });
+    const result = await signInWithOAuthProvider(provider, {
+      next: nextPath,
+      accountType,
+    });
     if (!result.ok) {
       onError?.(result.formError);
       setLoadingProvider(null);

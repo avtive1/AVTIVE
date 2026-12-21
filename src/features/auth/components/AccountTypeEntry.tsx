@@ -54,7 +54,7 @@ export function AccountTypeEntry() {
             asChild
             className="h-11 w-full rounded-lg bg-[#335CFF] text-sm font-semibold text-white hover:bg-[#294EE0]"
           >
-            <Link href="/register">
+            <Link href="/signup">
               <span>Create Account</span>
               <ArrowRight className="size-4" />
             </Link>

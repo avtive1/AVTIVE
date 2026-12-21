@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isPublicSupabaseConfigured } from "@/lib/env";
+import { buildAuthFlowHref } from "../account-type-intent";
 import { loginWithPassword } from "../auth.actions";
 import { loginSchema } from "../auth.schemas";
 import { AuthSplitLayout } from "./AuthSplitLayout";
@@ -104,13 +105,16 @@ export function LoginForm({
           </span>
           <Link
             href={
-              nextPath
-                ? `/register?next=${encodeURIComponent(nextPath)}${
-                    initialEmail
-                      ? `&email=${encodeURIComponent(initialEmail)}`
-                      : ""
-                  }`
-                : "/register"
+              isWorkspaceInviteFlow
+                ? buildAuthFlowHref("/register", {
+                    accountType: "self",
+                    next: nextPath,
+                    email: initialEmail,
+                  })
+                : buildAuthFlowHref("/signup", {
+                    next: nextPath || null,
+                    email: initialEmail || null,
+                  })
             }
             className="inline-flex h-8 items-center rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 hover:text-gray-900 sm:text-sm"
           >

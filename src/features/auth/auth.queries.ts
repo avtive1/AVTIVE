@@ -93,6 +93,7 @@ export async function requireAuthenticatedUser(options?: {
       safeNext &&
       safeNext !== "/" &&
       !safeNext.startsWith("/login") &&
+      !safeNext.startsWith("/signup") &&
       !safeNext.startsWith("/register") &&
       !safeNext.startsWith("/verify-email")
     ) {
