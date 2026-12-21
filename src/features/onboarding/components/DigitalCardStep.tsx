@@ -119,6 +119,7 @@ export function DigitalCardStep({
   const hasInviteReturn = Boolean(
     nextPath && sanitizeRedirectPath(nextPath, "").startsWith("/workspaces/invite/")
   );
+  const isTeamSetupIntent = !hasInviteReturn && profile.accountType === "team";
 
   return (
     <OnboardingShell
@@ -320,17 +321,34 @@ export function DigitalCardStep({
               </Alert>
             ) : null}
 
-            <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
-              <Link
-                href="/onboarding/style"
-                className="inline-flex h-11 items-center justify-center rounded-lg border border-gray-200 bg-white px-5 text-sm font-medium text-gray-700 hover:bg-gray-50"
-              >
-                Change Style
-              </Link>
+              <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/onboarding/style"
+                  className="inline-flex h-11 items-center justify-center rounded-lg border border-gray-200 bg-white px-5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  Change Style
+                </Link>
+                {isTeamSetupIntent ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={saving}
+                    onClick={() => void handleFinish("/dashboard")}
+                    className="h-11 rounded-lg border-gray-200 bg-white px-4 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  >
+                    Go to Dashboard
+                  </Button>
+                ) : null}
+              </div>
               <Button
                 type="button"
                 disabled={saving}
-                onClick={() => void handleFinish()}
+                onClick={() =>
+                  void handleFinish(
+                    isTeamSetupIntent ? "/workspaces?create=1" : undefined
+                  )
+                }
                 className="h-11 rounded-lg bg-[#335CFF] px-6 text-sm font-semibold text-white hover:bg-[#294EE0]"
               >
                 <span>
@@ -338,11 +356,19 @@ export function DigitalCardStep({
                     ? "Saving Card..."
                     : hasInviteReturn
                       ? "Save Card & Return to Workspace Invitation"
-                      : "Save Card & Go to Dashboard"}
+                      : isTeamSetupIntent
+                        ? "Save Card & Set Up Team Workspace"
+                        : "Save Card & Go to Dashboard"}
                 </span>
                 <ArrowRight className="size-4" />
               </Button>
             </div>
+            {isTeamSetupIntent ? (
+              <p className="text-xs text-gray-500">
+                Your Personal Workspace and digital card stay saved separately.
+                Next, create your Team Workspace using Avtive&apos;s workspace setup.
+              </p>
+            ) : null}
           </div>
         </div>
       </div>

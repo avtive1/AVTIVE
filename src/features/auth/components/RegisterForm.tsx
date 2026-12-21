@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -19,7 +19,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isPublicSupabaseConfigured } from "@/lib/env";
+import {
+  buildAuthFlowHref,
+  getServerPendingAccountType,
+  parseAccountTypeParam,
+  readPendingAccountType,
+  savePendingAccountType,
+  subscribePendingAccountType,
+} from "../account-type-intent";
 import { registerWithEmail } from "../auth.actions";
+import type { AccountType } from "../auth.types";
 import {
   evaluatePasswordStrength,
   registerSchema,
@@ -37,13 +46,33 @@ export function RegisterForm() {
   const nextPath = sanitizeRedirectPath(searchParams.get("next"), "");
   const invitedEmailParam = (searchParams.get("email") ?? "").trim();
   const isWorkspaceInviteFlow = nextPath.startsWith("/workspaces/invite/");
-  const loginHref = nextPath
-    ? `/login?next=${encodeURIComponent(nextPath)}${
-        invitedEmailParam
-          ? `&email=${encodeURIComponent(invitedEmailParam)}`
-          : ""
-      }`
-    : "/login";
+  const queryAccountType = parseAccountTypeParam(
+    searchParams.get("accountType")
+  );
+  const storedAccountType = useSyncExternalStore(
+    subscribePendingAccountType,
+    readPendingAccountType,
+    getServerPendingAccountType
+  );
+  const accountType: AccountType = isWorkspaceInviteFlow
+    ? "self"
+    : (queryAccountType ?? storedAccountType ?? "self");
+
+  useEffect(() => {
+    if (!isWorkspaceInviteFlow && queryAccountType) {
+      savePendingAccountType(queryAccountType);
+    }
+  }, [isWorkspaceInviteFlow, queryAccountType]);
+
+  const loginHref = buildAuthFlowHref("/login", {
+    next: nextPath || null,
+    email: invitedEmailParam || null,
+  });
+  const signupHref = buildAuthFlowHref("/signup", {
+    accountType,
+    next: nextPath || null,
+    email: invitedEmailParam || null,
+  });
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState(invitedEmailParam);
@@ -69,7 +98,7 @@ export function RegisterForm() {
       fullName,
       email: normalizedEmail,
       password,
-      accountType: "self",
+      accountType,
     });
 
     if (!clientCheck.success) {
@@ -107,6 +136,7 @@ export function RegisterForm() {
   return (
     <AuthSplitLayout
       variant="light"
+      backFallbackHref={isWorkspaceInviteFlow ? "/" : signupHref}
       topRight={
         <>
           <span className="text-xs sm:text-sm text-gray-500">
@@ -133,11 +163,35 @@ export function RegisterForm() {
           <p className="text-sm text-gray-500">
             {isWorkspaceInviteFlow
               ? "Create your Avtive account to accept your workspace invitation."
-              : "One Avtive account for your personal card and workspaces."}
+              : accountType === "team"
+                ? "Create your Avtive account to set up your digital card and team workspace."
+                : "Create your Avtive account to get your free digital business card."}
           </p>
+          {!isWorkspaceInviteFlow ? (
+            <div className="pt-1">
+              <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-xs text-gray-600">
+                <span>
+                  Selected:{" "}
+                  <strong className="font-semibold text-gray-900">
+                    {accountType === "team" ? "My Team" : "My Self"}
+                  </strong>
+                </span>
+                <Link
+                  href={signupHref}
+                  className="font-medium text-[#335CFF] underline underline-offset-2 hover:text-[#294EE0]"
+                >
+                  Change
+                </Link>
+              </span>
+            </div>
+          ) : null}
         </div>
 
-        <SocialLoginButtons onError={setFormError} nextPath={nextPath || undefined} />
+        <SocialLoginButtons
+          onError={setFormError}
+          nextPath={nextPath || undefined}
+          accountType={accountType}
+        />
 
         {!supabaseConfigured ? (
           <Alert variant="warning" className="w-full text-xs">

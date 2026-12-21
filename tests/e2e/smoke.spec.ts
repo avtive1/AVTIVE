@@ -19,6 +19,7 @@ const ZOOM_LEVELS = [80, 90, 100, 110, 125, 150, 175, 200] as const;
 
 const PUBLIC_AUTH_ROUTES = [
   { path: "/", heading: /Avtive helps you collect and share/i },
+  { path: "/signup", heading: /Avtive helps you collect and share/i },
   { path: "/register", heading: /Create a new account/i },
   { path: "/login", heading: /Login to your account/i },
   { path: "/forgot-password", heading: /Reset Password/i },
@@ -54,6 +55,64 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
       page.getByRole("heading", { name: /Login to your account/i })
     ).toBeVisible();
     expect(pageErrors).toEqual([]);
+  });
+
+  test("Welcome Back -> Create Account -> My Team / My Self -> Register preserves selection and Back navigation", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/", { waitUntil: "networkidle" });
+
+    // Create Account routes to Figma PDF Page 18 My Team / My Self screen
+    await page.getByRole("link", { name: /Create Account/i }).click();
+    await expect(page).toHaveURL(/\/signup$/);
+    await expect(page.getByText(/Who will be using Avtive\?/i)).toBeVisible();
+
+    const teamRadio = page.getByRole("radio", { name: /My Team/i });
+    const selfRadio = page.getByRole("radio", { name: /My Self/i });
+    await expect(teamRadio).toBeVisible();
+    await expect(selfRadio).toBeVisible();
+    // Figma reference defaults to My Self selected initially
+    await expect(selfRadio).toHaveAttribute("aria-checked", "true");
+    await expect(teamRadio).toHaveAttribute("aria-checked", "false");
+
+    // Selecting My Team updates active state
+    await teamRadio.click();
+    await expect(teamRadio).toHaveAttribute("aria-checked", "true");
+    await expect(selfRadio).toHaveAttribute("aria-checked", "false");
+
+    // Get Started carries accountType=team into /register
+    await page.getByRole("button", { name: /^Get Started$/i }).click();
+    await expect(page).toHaveURL(/\/register\?accountType=team$/);
+    await expect(page.getByText(/Selected:\s*My Team/i)).toBeVisible();
+
+    // Direct /register revisit preserves prior Team selection without silently losing it
+    await page.goto("/register", { waitUntil: "networkidle" });
+    await expect(page.getByText(/Selected:\s*My Team/i)).toBeVisible();
+
+    // Real Back navigation from / -> /signup -> /register -> Back -> /signup -> Back -> /
+    await page.goto("/", { waitUntil: "networkidle" });
+    await page.getByRole("link", { name: /Create Account/i }).click();
+    await expect(page).toHaveURL(/\/signup$/);
+    await expect(
+      page.getByRole("radio", { name: /My Team/i })
+    ).toHaveAttribute("aria-checked", "true");
+    await page.getByRole("button", { name: /^Get Started$/i }).click();
+    await expect(page).toHaveURL(/\/register\?accountType=team$/);
+
+    await page.getByRole("button", { name: /^Back$/i }).click();
+    await expect(page).toHaveURL(/\/signup$/);
+    await expect(
+      page.getByRole("radio", { name: /My Team/i })
+    ).toHaveAttribute("aria-checked", "true");
+
+    await page.getByRole("button", { name: /^Back$/i }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    // Already have an account? Login on /signup bypasses selection cleanly
+    await page.goto("/signup", { waitUntil: "networkidle" });
+    await page.getByRole("link", { name: /^Login$/i }).click();
+    await expect(page).toHaveURL(/\/login$/);
   });
 
   test("registration page validates required fields and password policy (including lowercase) locally", async ({
@@ -113,13 +172,15 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
     ).toBeVisible();
   });
 
-  test("protected route redirect preserves ?next= across login and register navigation", async ({
+  test("protected route redirect preserves ?next= across login, signup, and register navigation", async ({
     page,
   }) => {
     await page.goto("/contacts");
     await expect(page).toHaveURL(/\/login\?next=%2Fcontacts/);
     await page.getByRole("link", { name: /Register/i }).click();
-    await expect(page).toHaveURL(/\/register\?next=%2Fcontacts/);
+    await expect(page).toHaveURL(/\/signup\?next=%2Fcontacts/);
+    await page.getByRole("button", { name: /^Get Started$/i }).click();
+    await expect(page).toHaveURL(/\/register\?accountType=self&next=%2Fcontacts/);
   });
 
   test("verify-email persists resend cooldown across full page reload", async ({
