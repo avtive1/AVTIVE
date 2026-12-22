@@ -6,6 +6,11 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --breakpoint-3xl: 1920px;
+  --color-graphite: #535862;
+  --color-deepblue: #0A3E94;
+  --color-mintgreen: #0FB287;
+  --color-lightgray: #F7F7F7;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
@@ -278,4 +283,23 @@
   .avtive-confetti-piece {
     animation: none !important;
   }
+}
+
+/* Scoped marketing-website tokens and typography (never affects main app UI) */
+.avtive-marketing {
+  --primary: #15363B;
+  --primary-foreground: #FFFFFF;
+  scroll-behavior: smooth;
+}
+
+.avtive-marketing h1,
+.avtive-marketing h2,
+.avtive-marketing h3 {
+  font-family: var(--font-lufga), var(--font-sans), sans-serif;
+}
+
+.avtive-marketing .gradient-border {
+  border: 1px solid;
+  border-image-source: linear-gradient(to right, #0FB287, #0A3E94);
+  border-image-slice: 1;
 }
