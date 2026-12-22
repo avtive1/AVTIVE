@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { AccountTypeEntry } from "@/features/auth/components/AccountTypeEntry";
 
@@ -8,5 +9,9 @@ export const metadata: Metadata = {
 };
 
 export default function WelcomePage() {
-  return <AccountTypeEntry />;
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+      <AccountTypeEntry />
+    </Suspense>
+  );
 }
