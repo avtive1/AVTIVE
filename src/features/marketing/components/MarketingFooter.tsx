@@ -39,6 +39,7 @@ export function MarketingFooter({
               alt="Avtive"
               width={200}
               height={200}
+              loading="eager"
               sizes="(max-width: 600px) 100vw, 50vw"
             />
           </div>
@@ -100,6 +101,7 @@ export function MarketingFooter({
                     src="/social/googleplay.svg"
                     alt="Google Play Store"
                     fill
+                    loading="eager"
                   />
                 </motion.div>
               </Link>
@@ -112,7 +114,7 @@ export function MarketingFooter({
                   whileTap={{ scale: 0.98 }}
                   className="relative h-full w-full"
                 >
-                  <Image src="/social/appstore.svg" alt="App Store" fill />
+                  <Image src="/social/appstore.svg" alt="App Store" fill loading="eager" />
                 </motion.div>
               </Link>
             </div>
@@ -144,6 +146,7 @@ export function MarketingFooter({
                     alt="WhatsApp"
                     width={30}
                     height={30}
+                    loading="eager"
                   />
                 </motion.div>
               </a>
@@ -195,7 +198,7 @@ export function MarketingFooter({
                     rel="noopener noreferrer"
                     className="transition-transform duration-300 hover:scale-110"
                   >
-                    <Image src={src} alt={alt} width={40} height={40} />
+                    <Image src={src} alt={alt} width={40} height={40} loading="eager" />
                   </Link>
                 ))}
               </div>

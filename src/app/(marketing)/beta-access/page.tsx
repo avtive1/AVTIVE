@@ -4,10 +4,7 @@ import { headers } from "next/headers";
 import { BetaAccessSection } from "@/features/marketing/components/BetaAccessSection";
 import { MarketingFooter } from "@/features/marketing/components/MarketingFooter";
 import { MarketingNavbar } from "@/features/marketing/components/MarketingNavbar";
-import {
-  isMarketingHostname,
-  normalizeHostname,
-} from "@/features/marketing/marketing-links";
+import { normalizeHostname } from "@/features/marketing/marketing-links";
 
 export const metadata: Metadata = {
   title: "Beta Access | Avtive",
@@ -18,19 +15,16 @@ export const metadata: Metadata = {
 export default async function BetaAccessPage() {
   const hdrs = await headers();
   const currentHost = normalizeHostname(
-    hdrs.get("x-avtive-marketing-host") ||
-      hdrs.get("x-forwarded-host") ||
-      hdrs.get("host")
+    hdrs.get("x-forwarded-host") || hdrs.get("host")
   );
-  const homeHref = isMarketingHostname(currentHost) ? "/" : "/marketing";
 
   return (
     <Suspense fallback={<div className="min-h-screen bg-white" />}>
-      <MarketingNavbar currentHost={currentHost} homeHref={homeHref} />
+      <MarketingNavbar currentHost={currentHost} homeHref="/" />
       <main>
-        <BetaAccessSection currentHost={currentHost} homeHref={homeHref} />
+        <BetaAccessSection currentHost={currentHost} homeHref="/" />
       </main>
-      <MarketingFooter currentHost={currentHost} homeHref={homeHref} />
+      <MarketingFooter currentHost={currentHost} homeHref="/" />
     </Suspense>
   );
 }

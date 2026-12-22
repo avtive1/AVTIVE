@@ -211,7 +211,7 @@ export function HowTeamWorks() {
           </p>
         </div>
 
-        <div className="my-3.5 ml-16 flex h-[33px] w-fit">
+        <div className="my-3.5 ml-10 flex h-[33px] w-fit sm:ml-16">
           {[0, 1, 2].map((idx) => (
             <div key={idx} className="relative h-full w-[73px] border-l border-dashed border-black">
               <svg

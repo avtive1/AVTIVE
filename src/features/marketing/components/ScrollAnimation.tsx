@@ -3,25 +3,28 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 
-function subscribeNoop() {
-  return () => {};
+function subscribeViewport(cb: () => void) {
+  window.addEventListener("resize", cb);
+  return () => window.removeEventListener("resize", cb);
 }
 
-function getClientTrue() {
-  return true;
+function getClientViewportWidth() {
+  return window.innerWidth;
 }
 
-function getServerFalse() {
-  return false;
+function getServerViewportWidth() {
+  return 0;
 }
 
 export function ScrollAnimation() {
   const [animationProgress, setAnimationProgress] = useState(0);
-  const isClient = useSyncExternalStore(
-    subscribeNoop,
-    getClientTrue,
-    getServerFalse
+  const viewportWidth = useSyncExternalStore(
+    subscribeViewport,
+    getClientViewportWidth,
+    getServerViewportWidth
   );
+  const isClient = viewportWidth > 0;
+  const isMobile = viewportWidth > 0 && viewportWidth < 640;
   const sectionRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -67,7 +70,7 @@ export function ScrollAnimation() {
 
   const getHandPositions = () => {
     if (!isClient) return { leftHandX: -20, rightHandX: 60 };
-    const width = window.innerWidth;
+    const width = viewportWidth;
     if (width >= 300 && width <= 400) {
       return {
         leftHandX: -40 + animationProgress * 30,
@@ -126,15 +129,10 @@ export function ScrollAnimation() {
 
   if (!isClient) {
     return (
-      <section className="relative flex min-h-screen items-center justify-center bg-white">
+      <section className="relative flex min-h-screen items-center justify-center overflow-x-hidden bg-white">
         <div className="mx-auto w-full max-w-[2000px] pt-40">
-          <div className="relative mx-auto hidden max-w-[2000px] overflow-hidden sm:block sm:h-[520px] md:h-[790px]">
-            <div className="absolute top-1/2 left-1/2 z-0 h-[300px] w-[300px] -translate-x-1/2 -translate-y-1/2 sm:h-[400px] sm:w-[400px]">
-              <Image src="/launching/diamond.svg" alt="Avtive diamond" fill priority />
-            </div>
-          </div>
-          <div className="relative h-[280px] w-full overflow-hidden sm:hidden">
-            <div className="absolute top-1/2 left-1/2 z-0 h-[250px] w-[250px] -translate-x-1/2 -translate-y-1/2">
+          <div className="relative mx-auto h-[280px] max-w-[2000px] overflow-hidden sm:h-[520px] md:h-[790px]">
+            <div className="absolute top-1/2 left-1/2 z-0 h-[250px] w-[250px] -translate-x-1/2 -translate-y-1/2 sm:h-[400px] sm:w-[400px]">
               <Image src="/launching/diamond.svg" alt="Avtive diamond" fill priority />
             </div>
           </div>
@@ -146,93 +144,99 @@ export function ScrollAnimation() {
   return (
     <section
       ref={sectionRef}
-      className="relative flex h-[50vh] items-center justify-center bg-white sm:min-h-screen"
+      className="relative flex h-[50vh] items-center justify-center overflow-x-hidden bg-white sm:min-h-screen"
     >
       <div className="mx-auto w-full max-w-[2000px]">
-        {/* Desktop / Tablet */}
-        <div className="relative mx-auto hidden max-w-[2000px] overflow-hidden sm:block sm:h-[520px] md:h-[790px]">
-          <div className="absolute top-1/2 left-1/2 z-0 h-[300px] w-[300px] -translate-x-1/2 -translate-y-1/2 sm:h-[400px] sm:w-[400px]">
-            <Image src="/launching/diamond.svg" alt="Avtive diamond" fill priority />
-          </div>
-          <div
-            className="absolute top-20 right-0 z-10 h-[200px] w-[320px] sm:top-10 sm:h-[300px] sm:w-[460px] md:top-60 md:h-[360px] md:w-[770px] lg:w-[700px] xl:h-[400px] xl:w-[900px]"
-            style={{
-              transform: `translateX(${rightHandX}%)`,
-              transition: "transform 0.3s ease-out",
-              transformOrigin: "right top",
-            }}
-          >
-            <Image
-              src="/launching/righthand.png"
-              alt="Right hand sharing digital business card"
-              fill
-              sizes="(max-width: 768px) 460px, (max-width: 1280px) 770px, 900px"
-            />
-          </div>
-          <div
-            className="absolute bottom-0 z-10 h-[200px] w-[320px] sm:h-[300px] sm:w-[460px] md:bottom-17 md:h-[360px] md:w-[770px] lg:w-[700px] xl:w-[830px] 2xl:bottom-4 2xl:h-[430px] 2xl:w-[950px]"
-            style={{
-              left: "0",
-              width: "140%",
-              transform: `translateX(${leftHandX}%)`,
-              transition: "transform 0.3s ease-out",
-              transformOrigin: "left bottom",
-            }}
-          >
-            <div className="relative h-full w-full">
+        {!isMobile ? (
+          /* Desktop / Tablet (>= 640px) */
+          <div className="relative mx-auto h-[520px] max-w-[2000px] overflow-hidden md:h-[790px]">
+            <div className="absolute top-1/2 left-1/2 z-0 h-[400px] w-[400px] -translate-x-1/2 -translate-y-1/2">
+              <Image src="/launching/diamond.svg" alt="Avtive diamond" fill priority />
+            </div>
+            <div
+              className="absolute top-10 right-0 z-10 h-[300px] w-[460px] md:top-60 md:h-[360px] md:w-[770px] lg:w-[700px] xl:h-[400px] xl:w-[900px]"
+              style={{
+                transform: `translateX(${rightHandX}%)`,
+                transition: "transform 0.3s ease-out",
+                transformOrigin: "right top",
+              }}
+            >
               <Image
-                src="/launching/lefthand.png"
-                alt="Left hand sharing digital business card"
+                src="/launching/righthand.png"
+                alt="Right hand sharing digital business card"
                 fill
-                sizes="(max-width: 768px) 460px, (max-width: 1280px) 770px, 950px"
-                className="scale-110 object-contain object-left-bottom"
+                loading="eager"
+                sizes="(max-width: 768px) 460px, (max-width: 1280px) 770px, 900px"
+              />
+            </div>
+            <div
+              className="absolute bottom-0 z-10 h-[300px] w-[460px] md:bottom-17 md:h-[360px] md:w-[770px] lg:w-[700px] xl:w-[830px] 2xl:bottom-4 2xl:h-[430px] 2xl:w-[950px]"
+              style={{
+                left: "0",
+                width: "140%",
+                transform: `translateX(${leftHandX}%)`,
+                transition: "transform 0.3s ease-out",
+                transformOrigin: "left bottom",
+              }}
+            >
+              <div className="relative h-full w-full">
+                <Image
+                  src="/launching/lefthand.png"
+                  alt="Left hand sharing digital business card"
+                  fill
+                  loading="eager"
+                  sizes="(max-width: 768px) 460px, (max-width: 1280px) 770px, 950px"
+                  className="scale-110 object-contain object-left-bottom"
+                />
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* Mobile (< 640px) */
+          <div className="relative h-[300px] w-full overflow-hidden">
+            <div className="absolute top-1/2 left-1/2 z-0 h-[250px] w-[250px] -translate-x-1/2 -translate-y-1/2">
+              <Image src="/launching/diamond.svg" alt="Avtive diamond" fill loading="eager" />
+            </div>
+            <div
+              className="absolute bottom-8 left-0 z-10 h-[130px]"
+              style={{
+                left: "0",
+                width: "120%",
+                transform: `translateX(${leftHandX}%)`,
+                transition: "transform 0.3s ease-out",
+                transformOrigin: "left bottom",
+              }}
+            >
+              <div className="relative h-full w-full">
+                <Image
+                  src="/launching/lefthand.png"
+                  alt="Left hand sharing digital business card"
+                  fill
+                  loading="eager"
+                  sizes="320px"
+                  className="scale-120 object-contain object-left-bottom"
+                />
+              </div>
+            </div>
+            <div
+              className="absolute top-18 right-0 z-10 h-[130px] w-[250px]"
+              style={{
+                transform: `translateX(${rightHandX}%)`,
+                transition: "transform 0.3s ease-out",
+                transformOrigin: "right top",
+              }}
+            >
+              <Image
+                src="/launching/smallrighthand.png"
+                alt="Right hand sharing digital business card"
+                fill
+                loading="eager"
+                sizes="250px"
+                className="object-contain"
               />
             </div>
           </div>
-        </div>
-
-        {/* Mobile */}
-        <div className="relative h-[300px] w-full overflow-hidden sm:hidden">
-          <div className="absolute top-1/2 left-1/2 z-0 h-[250px] w-[250px] -translate-x-1/2 -translate-y-1/2">
-            <Image src="/launching/diamond.svg" alt="Avtive diamond" fill />
-          </div>
-          <div
-            className="absolute bottom-8 left-0 z-10 h-[130px]"
-            style={{
-              left: "0",
-              width: "120%",
-              transform: `translateX(${leftHandX}%)`,
-              transition: "transform 0.3s ease-out",
-              transformOrigin: "left bottom",
-            }}
-          >
-            <div className="relative h-full w-full">
-              <Image
-                src="/launching/lefthand.png"
-                alt="Left hand sharing digital business card"
-                fill
-                sizes="320px"
-                className="scale-120 object-contain object-left-bottom"
-              />
-            </div>
-          </div>
-          <div
-            className="absolute top-18 right-0 z-10 h-[130px] w-[250px]"
-            style={{
-              transform: `translateX(${rightHandX}%)`,
-              transition: "transform 0.3s ease-out",
-              transformOrigin: "right top",
-            }}
-          >
-            <Image
-              src="/launching/smallrighthand.png"
-              alt="Right hand sharing digital business card"
-              fill
-              sizes="250px"
-              className="object-contain"
-            />
-          </div>
-        </div>
+        )}
       </div>
     </section>
   );

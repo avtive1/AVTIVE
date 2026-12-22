@@ -1,41 +1,15 @@
-import { NextResponse, type NextRequest } from "next/server";
-import {
-  getCanonicalAppOrigin,
-  isAppOnlyPathname,
-  isMarketingHostname,
-  normalizeHostname,
-} from "@/features/marketing/marketing-links";
+import type { NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/proxy";
 
+/**
+ * Unified single-application proxy:
+ * - Public marketing routes (/, /beta-access, /unsubscribe) and public sharing/invite
+ *   routes render without forcing login.
+ * - Auth and workspace routes (/login, /register, /signup, /onboarding/*, /dashboard/*)
+ *   live on the exact same application origin with refreshed Supabase SSR cookies
+ *   and zero cross-domain redirects.
+ */
 export async function proxy(request: NextRequest) {
-  const rawHost =
-    request.headers.get("x-forwarded-host") ||
-    request.headers.get("host") ||
-    request.nextUrl.host;
-  const pathname = request.nextUrl.pathname;
-
-  if (isMarketingHostname(rawHost)) {
-    // 1. On marketing hosts (www.avtive.app, avtive.app), serve the integrated
-    //    marketing homepage at "/" without replacing the main app's root screen.
-    if (pathname === "/") {
-      const rewriteUrl = request.nextUrl.clone();
-      rewriteUrl.pathname = "/marketing";
-      const reqHeaders = new Headers(request.headers);
-      reqHeaders.set("x-avtive-marketing-host", normalizeHostname(rawHost));
-      return NextResponse.rewrite(rewriteUrl, {
-        request: { headers: reqHeaders },
-      });
-    }
-
-    // 2. Application/auth/workspace routes must never render inside the marketing
-    //    domain — safely redirect to the canonical App origin preserving query params.
-    if (isAppOnlyPathname(pathname)) {
-      const appOrigin = getCanonicalAppOrigin();
-      const target = new URL(`${pathname}${request.nextUrl.search}`, appOrigin);
-      return NextResponse.redirect(target, 307);
-    }
-  }
-
   return updateSession(request);
 }
 

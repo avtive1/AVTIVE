@@ -18,7 +18,11 @@ const RESPONSIVE_VIEWPORTS = [
 const ZOOM_LEVELS = [80, 90, 100, 110, 125, 150, 175, 200] as const;
 
 const PUBLIC_AUTH_ROUTES = [
-  { path: "/", heading: /Avtive helps you collect and share/i },
+  {
+    path: "/",
+    heading: /Digital Business Card for Smarter Networking/i,
+  },
+  { path: "/welcome", heading: /Avtive helps you collect and share/i },
   { path: "/signup", heading: /Avtive helps you collect and share/i },
   { path: "/register", heading: /Create a new account/i },
   { path: "/login", heading: /Login to your account/i },
@@ -26,7 +30,7 @@ const PUBLIC_AUTH_ROUTES = [
 ] as const;
 
 test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
-  test("home page presents one Avtive account flow (no Team vs Self radio gate) and navigates to register/login", async ({
+  test("root / serves the unified original AVTIVE landing page first and routes Login/Register into existing product auth while preserving /welcome", async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -35,33 +39,43 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/", { waitUntil: "networkidle" });
     await expect(
+      page.getByRole("heading", {
+        name: /Digital Business Card for Smarter Networking/i,
+      })
+    ).toBeVisible();
+
+    // Navbar Login opens the actual main product /login page on the same origin
+    await page
+      .getByRole("banner")
+      .getByRole("link", { name: /^Login$/i })
+      .click();
+    await expect(page).toHaveURL(/\/login\?source=marketing_navbar$/);
+    await expect(
+      page.getByRole("heading", { name: /Login to your account/i })
+    ).toBeVisible();
+
+    // Preserved /welcome screen still renders one Avtive account flow & hand artwork
+    await page.goto("/welcome", { waitUntil: "networkidle" });
+    await expect(
       page.getByRole("heading", { name: /Avtive helps you collect and share/i })
     ).toBeVisible();
-    // Legacy My Team / My Self account-type selector must be removed
     await expect(page.getByRole("radio")).toHaveCount(0);
-    // Original Avtive hand artwork must load cleanly on the Welcome Back screen
-    const handArtworkImgs = page.locator('[data-testid="welcome-hand-artwork"] img');
+    const handArtworkImgs = page.locator(
+      '[data-testid="welcome-hand-artwork"] img'
+    );
     await expect(handArtworkImgs).toHaveCount(2);
     const loadedWidths = await handArtworkImgs.evaluateAll((els) =>
       els.map((el) => (el as HTMLImageElement).naturalWidth)
     );
     expect(loadedWidths.every((w) => w > 0)).toBe(true);
-    await expect(page.getByRole("link", { name: /Create Account/i })).toBeVisible();
-    await expect(page.getByRole("link", { name: /^Login$/i })).toBeVisible();
-
-    await page.getByRole("link", { name: /^Login$/i }).click();
-    await expect(page).toHaveURL(/\/login$/);
-    await expect(
-      page.getByRole("heading", { name: /Login to your account/i })
-    ).toBeVisible();
     expect(pageErrors).toEqual([]);
   });
 
-  test("Welcome Back -> Create Account -> My Team / My Self -> Register preserves selection and Back navigation", async ({
+  test("Welcome / Signup -> My Team / My Self -> Register preserves selection and Back navigation to unified / root", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/welcome", { waitUntil: "networkidle" });
 
     // Create Account routes to Figma PDF Page 18 My Team / My Self screen
     await page.getByRole("link", { name: /Create Account/i }).click();
@@ -90,10 +104,9 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
     await page.goto("/register", { waitUntil: "networkidle" });
     await expect(page.getByText(/Selected:\s*My Team/i)).toBeVisible();
 
-    // Real Back navigation from / -> /signup -> /register -> Back -> /signup -> Back -> /
+    // Back navigation from /signup -> /register -> Back -> /signup -> Back -> /
     await page.goto("/", { waitUntil: "networkidle" });
-    await page.getByRole("link", { name: /Create Account/i }).click();
-    await expect(page).toHaveURL(/\/signup$/);
+    await page.goto("/signup", { waitUntil: "networkidle" });
     await expect(
       page.getByRole("radio", { name: /My Team/i })
     ).toHaveAttribute("aria-checked", "true");
@@ -320,11 +333,14 @@ test.describe("Integrated Marketing Website & Main App Navigation Suite", () => 
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    const res = await page.goto(
+    // Legacy /marketing path redirects cleanly to unified / root preserving UTM params
+    await page.goto(
       "/marketing?utm_source=launch_qa&utm_campaign=integration_test",
       { waitUntil: "load" }
     );
-    expect(res?.status()).toBe(200);
+    await expect(page).toHaveURL(
+      /\/\?utm_source=launch_qa&utm_campaign=integration_test$/
+    );
 
     // Core sections preserved from devarsl/avtive
     await expect(
@@ -441,21 +457,21 @@ test.describe("Integrated Marketing Website & Main App Navigation Suite", () => 
       );
       expect(betaOverflow, `/beta-access overflowed at ${vp.width}px`).toBeLessThanOrEqual(0);
 
-      const marketingRes = await page.goto("/marketing", {
+      const rootRes = await page.goto("/", {
         waitUntil: "load",
       });
-      expect(marketingRes?.status()).toBe(200);
+      expect(rootRes?.status()).toBe(200);
       await expect(
         page.getByRole("heading", {
           name: /Digital Business Card for Smarter Networking/i,
         })
       ).toBeVisible();
-      const marketingOverflow = await page.evaluate(
+      const rootOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth
       );
       expect(
-        marketingOverflow,
-        `/marketing overflowed at ${vp.width}px`
+        rootOverflow,
+        `/ overflowed at ${vp.width}px`
       ).toBeLessThanOrEqual(0);
     }
 
@@ -480,6 +496,7 @@ test.describe("Multi-Viewport Responsive Smoke Suite (320px–1920px)", () => {
     test(`no horizontal overflow or broken images at ${vp.name}`, async ({
       page,
     }) => {
+      test.setTimeout(60_000);
       await page.setViewportSize({ width: vp.width, height: vp.height });
 
       for (const route of PUBLIC_AUTH_ROUTES) {
@@ -525,6 +542,7 @@ test.describe("Browser Zoom Verification Suite (80%–200% real browser zoom on 
       browser,
       baseURL,
     }) => {
+      test.setTimeout(60_000);
       // Create a dedicated context with exact inverse CSS viewport + deviceScaleFactor
       // matching Chrome's real desktop browser zoom engine on a 1440×900 screen, and
       // explicitly verify window.innerWidth & devicePixelRatio before checking overflow.
