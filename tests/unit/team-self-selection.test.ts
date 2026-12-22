@@ -27,12 +27,15 @@ describe("Figma PDF Page 18 — My Team / My Self account selection & onboarding
     );
 
     expect(signupPageSrc).toContain("AccountTypeSelection");
-    expect(entrySrc).toContain('href="/signup"');
-    expect(entrySrc).toContain('href="/login"');
+    expect(entrySrc).toContain('buildAuthFlowHref("/signup"');
+    expect(entrySrc).toContain("href={signupHref}");
+    expect(entrySrc).toContain('buildAuthFlowHref("/login"');
+    expect(entrySrc).toContain("href={loginHref}");
 
     // Exact Figma PDF Page 18 copy & structure
     expect(selectionSrc).toContain('variant="cloud"');
     expect(selectionSrc).toContain('backFallbackHref="/"');
+    expect(selectionSrc).toContain("showHandArtwork");
     expect(selectionSrc).toContain(
       "Avtive helps you collect and share your business info at every event."
     );

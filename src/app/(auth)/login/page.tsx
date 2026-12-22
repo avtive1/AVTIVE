@@ -1,3 +1,4 @@
+import { extractAttributionParams } from "@/features/auth/account-type-intent";
 import { sanitizeRedirectPath } from "@/features/auth/auth.schemas";
 import { LoginForm } from "@/features/auth/components/LoginForm";
 
@@ -11,22 +12,28 @@ const CALLBACK_ERROR_MESSAGES: Record<string, string> = {
 };
 
 type LoginPageProps = {
-  searchParams: Promise<{ error?: string; next?: string; email?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const params = await searchParams;
-  const initialError = params.error
-    ? CALLBACK_ERROR_MESSAGES[params.error] ?? ""
+  const rawError = Array.isArray(params.error) ? params.error[0] : params.error;
+  const rawNext = Array.isArray(params.next) ? params.next[0] : params.next;
+  const rawEmail = Array.isArray(params.email) ? params.email[0] : params.email;
+
+  const initialError = rawError
+    ? CALLBACK_ERROR_MESSAGES[rawError] ?? ""
     : "";
-  const nextPath = params.next ? sanitizeRedirectPath(params.next, "") : "";
-  const initialEmail = (params.email ?? "").trim();
+  const nextPath = rawNext ? sanitizeRedirectPath(rawNext, "") : "";
+  const initialEmail = (rawEmail ?? "").trim();
+  const attribution = extractAttributionParams(params);
 
   return (
     <LoginForm
       initialError={initialError}
       initialEmail={initialEmail}
       nextPath={nextPath}
+      attribution={attribution}
     />
   );
 }
