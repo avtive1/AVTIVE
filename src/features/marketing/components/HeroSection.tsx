@@ -175,12 +175,7 @@ export function HeroSection({ currentHost = "" }: HeroSectionProps) {
   const [isProblemOpen, setIsProblemOpen] = useState(false);
   const [isSolutionOpen, setIsSolutionOpen] = useState(false);
 
-  const registerHref = buildMarketingToAppHref("/register", {
-    source: "marketing_hero",
-    incomingParams: searchParams,
-    currentHost,
-  });
-  const loginHref = buildMarketingToAppHref("/login", {
+  const authEntryHref = buildMarketingToAppHref("/welcome", {
     source: "marketing_hero",
     incomingParams: searchParams,
     currentHost,
@@ -200,18 +195,12 @@ export function HeroSection({ currentHost = "" }: HeroSectionProps) {
           follow-ups
         </p>
 
-        <div className="mb-6 flex flex-wrap items-center justify-center gap-3">
+        <div className="mb-6 flex items-center justify-center">
           <Link
-            href={registerHref}
-            className="inline-flex h-11 items-center justify-center rounded-[12px] bg-[#335CFF] px-6 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#294EE0] md:text-base"
+            href={authEntryHref}
+            className="inline-flex h-11 items-center justify-center rounded-[12px] bg-[#335CFF] px-7 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#294EE0] md:text-base"
           >
-            Get Started Free
-          </Link>
-          <Link
-            href={loginHref}
-            className="inline-flex h-11 items-center justify-center rounded-[12px] border border-gray-300 bg-white px-6 text-sm font-semibold text-gray-800 transition-colors hover:bg-gray-50 md:text-base"
-          >
-            Login to Avtive
+            Login / Sign Up
           </Link>
         </div>
       </div>

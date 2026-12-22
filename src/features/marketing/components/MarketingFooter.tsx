@@ -17,12 +17,7 @@ export function MarketingFooter({
 }: MarketingFooterProps) {
   const searchParams = useSearchParams();
   const anchorPrefix = homeHref === "/" ? "" : homeHref;
-  const registerHref = buildMarketingToAppHref("/register", {
-    source: "marketing_footer",
-    incomingParams: searchParams,
-    currentHost,
-  });
-  const loginHref = buildMarketingToAppHref("/login", {
+  const authEntryHref = buildMarketingToAppHref("/welcome", {
     source: "marketing_footer",
     incomingParams: searchParams,
     currentHost,
@@ -66,14 +61,9 @@ export function MarketingFooter({
                 Beta Access
               </span>
             </Link>
-            <Link href={registerHref}>
+            <Link href={authEntryHref}>
               <span className="text-lg font-medium text-[#335CFF] hover:underline">
-                Create Account
-              </span>
-            </Link>
-            <Link href={loginHref}>
-              <span className="text-lg font-medium text-gray-900 hover:text-deepblue">
-                Login
+                Login / Sign Up
               </span>
             </Link>
           </div>

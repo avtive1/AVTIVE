@@ -105,7 +105,11 @@ export function AccountTypeSelection() {
   });
 
   return (
-    <AuthSplitLayout variant="cloud" backFallbackHref="/">
+    <AuthSplitLayout
+      variant="cloud"
+      backFallbackHref="/"
+      showHandArtwork
+    >
       <div className="flex flex-col items-center gap-6">
         <div className="space-y-2 text-center">
           <h1 className="text-[22px] leading-snug font-semibold tracking-tight text-gray-900 sm:text-2xl">

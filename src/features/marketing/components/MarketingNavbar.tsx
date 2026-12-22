@@ -31,7 +31,7 @@ export function MarketingNavbar({
   }, []);
 
   const anchorPrefix = homeHref === "/" ? "" : homeHref;
-  const loginHref = buildMarketingToAppHref("/login", {
+  const authEntryHref = buildMarketingToAppHref("/welcome", {
     source: "marketing_navbar",
     incomingParams: searchParams,
     currentHost,
@@ -87,17 +87,10 @@ export function MarketingNavbar({
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 xl:gap-2.5">
             <Link
-              href={loginHref}
-              className="inline-flex h-9 items-center rounded-[10px] border border-gray-200 bg-white px-3 text-xs font-semibold whitespace-nowrap text-gray-800 transition-colors hover:bg-gray-50 sm:h-10 sm:px-3.5 sm:text-sm"
+              href={authEntryHref}
+              className="inline-flex h-9 items-center rounded-[10px] bg-[#335CFF] px-3 text-xs font-semibold whitespace-nowrap text-white shadow-xs transition-colors hover:bg-[#294EE0] sm:h-10 sm:px-4 sm:text-sm"
             >
-              Login
-            </Link>
-
-            <Link
-              href={registerHref}
-              className="hidden h-10 items-center rounded-[10px] bg-[#335CFF] px-3.5 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-[#294EE0] sm:inline-flex xl:px-4 xl:text-sm"
-            >
-              Create Account
+              Login / Sign Up
             </Link>
 
             <div className="hidden md:block">
@@ -143,18 +136,11 @@ export function MarketingNavbar({
               ))}
               <div className="mt-3 flex flex-col gap-2 border-t border-gray-100 pt-3">
                 <Link
-                  href={loginHref}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="inline-flex h-10 w-full items-center justify-center rounded-lg border border-gray-200 bg-white text-sm font-semibold text-gray-800 hover:bg-gray-50"
-                >
-                  Login
-                </Link>
-                <Link
-                  href={registerHref}
+                  href={authEntryHref}
                   onClick={() => setMobileMenuOpen(false)}
                   className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#335CFF] text-sm font-semibold text-white hover:bg-[#294EE0]"
                 >
-                  Create Account
+                  Login / Sign Up
                 </Link>
                 <button
                   type="button"

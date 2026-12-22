@@ -153,7 +153,7 @@ export function sanitizeAttributionValue(
  * on every hostname unless `forceAbsolute: true` is explicitly requested (e.g. emails).
  */
 export function buildMarketingToAppHref(
-  targetPath: "/register" | "/signup" | "/login",
+  targetPath: "/register" | "/signup" | "/login" | "/welcome",
   options?: {
     accountType?: AccountType;
     source?: string;
