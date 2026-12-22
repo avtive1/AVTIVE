@@ -65,10 +65,18 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
       '[data-testid="welcome-hand-artwork"] img'
     );
     await expect(welcomeHands).toHaveCount(2);
-    const loadedWidths = await welcomeHands.evaluateAll((els) =>
-      els.map((el) => (el as HTMLImageElement).naturalWidth)
-    );
-    expect(loadedWidths.every((w) => w > 0)).toBe(true);
+    await expect
+      .poll(
+        async () =>
+          welcomeHands.evaluateAll((els) =>
+            els.every((el) => {
+              const img = el as HTMLImageElement;
+              return img.complete && img.naturalWidth > 0;
+            })
+          ),
+        { timeout: 15_000 }
+      )
+      .toBe(true);
 
     // Login option on /welcome opens existing /login page preserving attribution
     await page.getByRole("link", { name: /^Login$/i }).click();
@@ -93,10 +101,18 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
       '[data-testid="welcome-hand-artwork"] img'
     );
     await expect(signupHands).toHaveCount(2);
-    const signupHandWidths = await signupHands.evaluateAll((els) =>
-      els.map((el) => (el as HTMLImageElement).naturalWidth)
-    );
-    expect(signupHandWidths.every((w) => w > 0)).toBe(true);
+    await expect
+      .poll(
+        async () =>
+          signupHands.evaluateAll((els) =>
+            els.every((el) => {
+              const img = el as HTMLImageElement;
+              return img.complete && img.naturalWidth > 0;
+            })
+          ),
+        { timeout: 15_000 }
+      )
+      .toBe(true);
 
     const teamRadio = page.getByRole("radio", { name: /My Team/i });
     const selfRadio = page.getByRole("radio", { name: /My Self/i });
