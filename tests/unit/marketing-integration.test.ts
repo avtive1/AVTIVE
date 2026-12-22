@@ -77,8 +77,8 @@ describe("Marketing Website Integration — Hostname Routing, Attribution & Lega
       expect(isAppOnlyPathname("/p/jane-doe")).toBe(false);
     });
 
-    it("builds same-origin relative auth links by default on all hostnames and absolute URLs only when forceAbsolute is true", () => {
-      process.env.NEXT_PUBLIC_APP_URL = "https://avtive-rho.vercel.app";
+    it("builds same-origin relative auth links by default on all hostnames and canonical www.avtive.app absolute URLs only when forceAbsolute is true", () => {
+      process.env.NEXT_PUBLIC_SITE_URL = "https://www.avtive.app";
 
       const incoming = new URLSearchParams(
         "utm_source=google&utm_campaign=launch_2026&evil=ignore"
@@ -88,7 +88,7 @@ describe("Marketing Website Integration — Hostname Routing, Attribution & Lega
       const localRegister = buildMarketingToAppHref("/register", {
         source: "marketing_hero",
         incomingParams: incoming,
-        currentHost: "avtive-rho.vercel.app",
+        currentHost: "localhost:3000",
       });
       expect(localRegister).toBe(
         "/register?source=marketing_hero&utm_source=google&utm_campaign=launch_2026"
@@ -105,13 +105,13 @@ describe("Marketing Website Integration — Hostname Routing, Attribution & Lega
         "/register?accountType=team&source=marketing_hero&utm_source=google&utm_campaign=launch_2026"
       );
 
-      // Explicit forceAbsolute: true (e.g. outbound transactional email CTA) -> absolute URL
+      // Explicit forceAbsolute: true (e.g. outbound transactional email CTA) -> canonical www.avtive.app
       const emailRegister = buildMarketingToAppHref("/register", {
         source: "waitlist_welcome_email",
         forceAbsolute: true,
       });
       expect(emailRegister).toBe(
-        "https://avtive-rho.vercel.app/register?source=waitlist_welcome_email"
+        "https://www.avtive.app/register?source=waitlist_welcome_email"
       );
 
       // Rejects open-redirect external next URLs
@@ -124,16 +124,16 @@ describe("Marketing Website Integration — Hostname Routing, Attribution & Lega
       expect(safeNext).not.toContain("evil.example");
     });
 
-    it("resolves canonical unified origin safely and rejects non-http protocols", () => {
-      process.env.NEXT_PUBLIC_APP_URL = "javascript:alert(1)";
-      process.env.NEXT_PUBLIC_SITE_URL = "https://www.avtive.app/some/path";
+    it("resolves canonical unified origin to https://www.avtive.app, normalizes bare apex, and rejects non-http protocols", () => {
+      process.env.NEXT_PUBLIC_SITE_URL = "javascript:alert(1)";
+      process.env.NEXT_PUBLIC_APP_URL = "https://avtive.app/some/path";
       expect(getCanonicalAppOrigin()).toBe("https://www.avtive.app");
 
       delete process.env.NEXT_PUBLIC_APP_URL;
       delete process.env.NEXT_PUBLIC_SITE_URL;
       delete process.env.NEXT_PUBLIC_MARKETING_URL;
-      expect(getCanonicalAppOrigin()).toBe("https://avtive-rho.vercel.app");
-      expect(normalizeHostname("App.Avtive.App:443")).toBe("app.avtive.app");
+      expect(getCanonicalAppOrigin()).toBe("https://www.avtive.app");
+      expect(normalizeHostname("WWW.Avtive.App:443")).toBe("www.avtive.app");
     });
 
     it("preserves safe attribution params across auth routes (/signup, /register, /login)", () => {
@@ -168,13 +168,25 @@ describe("Marketing Website Integration — Hostname Routing, Attribution & Lega
       );
     });
 
-    it("proxy runs unified updateSession across all hostnames without cross-domain 307 redirects or split rewrites", async () => {
+    it("proxy redirects bare avtive.app (308) to www.avtive.app and runs unified updateSession on www.avtive.app without cross-domain splits", async () => {
+      // Bare apex avtive.app -> 308 permanent redirect to canonical www.avtive.app
+      const apexReq = new NextRequest(
+        "https://avtive.app/welcome?source=marketing_navbar",
+        { headers: { host: "avtive.app" } }
+      );
+      const apexRes = await proxy(apexReq);
+      expect(apexRes.status).toBe(308);
+      expect(apexRes.headers.get("location")).toBe(
+        "https://www.avtive.app/welcome?source=marketing_navbar"
+      );
+      expect(updateSessionMock).not.toHaveBeenCalled();
+
       for (const url of [
         "https://www.avtive.app/",
+        "https://www.avtive.app/welcome?source=marketing_navbar",
         "https://www.avtive.app/login",
         "https://www.avtive.app/register?source=marketing_hero&utm_source=x",
-        "https://avtive-rho.vercel.app/",
-        "https://avtive-rho.vercel.app/dashboard",
+        "https://www.avtive.app/dashboard",
       ]) {
         const parsed = new URL(url);
         const req = new NextRequest(url, {

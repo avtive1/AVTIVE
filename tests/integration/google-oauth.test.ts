@@ -168,7 +168,7 @@ describe("Google OAuth client action & callback route", () => {
       })
     );
     const loc = res.headers.get("location") ?? "";
-    expect(loc).toBe("https://avtive.app/login?error=auth_callback_failed");
+    expect(loc).toBe("https://www.avtive.app/login?error=auth_callback_failed");
     expect(loc).not.toContain("evil.example.com");
   });
 

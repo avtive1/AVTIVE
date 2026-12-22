@@ -39,7 +39,13 @@ function resolveRequestOrigin(request: NextRequest): string {
       ? rawForwardedProto
       : url.protocol.replace(":", "") || "https";
 
-  // Only trust x-forwarded-host when it matches the configured canonical site host
+  // Normalize bare apex avtive.app to the single canonical www.avtive.app origin
+  const isApexAvtive =
+    forwardedHost?.toLowerCase() === "avtive.app" ||
+    url.hostname.toLowerCase() === "avtive.app";
+  if (isApexAvtive) {
+    return "https://www.avtive.app";
+  }
   // or the actual request host (prevents open redirect via spoofed proxy headers).
   if (
     forwardedHost &&

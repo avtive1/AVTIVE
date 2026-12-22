@@ -105,6 +105,17 @@ function zodFieldErrors(
   return errors;
 }
 
+function resolveBrowserAuthOrigin(): string {
+  if (typeof window === "undefined") {
+    return "https://www.avtive.app";
+  }
+  const hostname = (window.location?.hostname ?? "").toLowerCase();
+  if (hostname === "avtive.app") {
+    return "https://www.avtive.app";
+  }
+  return window.location.origin;
+}
+
 export async function registerWithEmail(input: {
   fullName: string;
   email: string;
@@ -174,7 +185,7 @@ export async function registerWithEmail(input: {
       email: normalizedEmail,
       password: parsed.data.password,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback?${callbackParams.toString()}`,
+        emailRedirectTo: `${resolveBrowserAuthOrigin()}/auth/callback?${callbackParams.toString()}`,
         data: {
           full_name: parsed.data.fullName,
           account_type: parsed.data.accountType,
@@ -484,7 +495,7 @@ export async function resendVerificationOtp(
       type: "signup",
       email: trimmed,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback?${callbackParams.toString()}`,
+        emailRedirectTo: `${resolveBrowserAuthOrigin()}/auth/callback?${callbackParams.toString()}`,
       },
     });
 
@@ -673,7 +684,7 @@ export async function signInWithOAuthProvider(
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: `${window.location.origin}/auth/callback?${callbackParams.toString()}`,
+        redirectTo: `${resolveBrowserAuthOrigin()}/auth/callback?${callbackParams.toString()}`,
       },
     });
 

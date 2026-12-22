@@ -72,9 +72,12 @@ describe("Stage 1 foundation: env validation", () => {
     expect(isServerSupabaseAdminConfigured()).toBe(true);
   });
 
-  it("validates site URL and strips trailing slashes", () => {
-    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://app.avtive.app/");
-    expect(getSiteUrl()).toBe("https://app.avtive.app");
+  it("validates site URL, normalizes bare apex avtive.app to www.avtive.app, and strips trailing slashes", () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.avtive.app/");
+    expect(getSiteUrl()).toBe("https://www.avtive.app");
+
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://avtive.app/");
+    expect(getSiteUrl()).toBe("https://www.avtive.app");
 
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "not-a-url");
     expect(() => getSiteUrl()).toThrow("Invalid NEXT_PUBLIC_SITE_URL");
