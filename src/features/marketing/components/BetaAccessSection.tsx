@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -15,6 +15,19 @@ interface BetaAccessSectionProps {
   homeHref?: string;
 }
 
+function subscribeViewport(cb: () => void) {
+  window.addEventListener("resize", cb);
+  return () => window.removeEventListener("resize", cb);
+}
+
+function getClientViewportWidth() {
+  return window.innerWidth;
+}
+
+function getServerViewportWidth() {
+  return 0;
+}
+
 export function BetaAccessSection({
   currentHost = "",
   homeHref = "/",
@@ -23,6 +36,12 @@ export function BetaAccessSection({
   const searchParams = useSearchParams();
   const [showBackButton, setShowBackButton] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const viewportWidth = useSyncExternalStore(
+    subscribeViewport,
+    getClientViewportWidth,
+    getServerViewportWidth
+  );
+  const isMobile = viewportWidth > 0 && viewportWidth < 640;
 
   const registerHref = buildMarketingToAppHref("/register", {
     source: "marketing_beta_access",
@@ -69,75 +88,78 @@ export function BetaAccessSection({
         </div>
       </div>
 
-      {/* Desktop Animated Hands */}
-      <div className="relative mx-auto hidden max-w-[1800px] overflow-x-hidden sm:-mt-10 sm:block sm:h-[500px] lg:-mt-20 xl:h-[600px]">
-        <motion.div
-          className="absolute top-0 right-0 h-[200px] w-[240px] sm:h-[350px] sm:w-[380px] md:w-[480px] lg:w-[620px] xl:w-[750px] 2xl:w-[820px]"
-          initial={{ x: "100%", opacity: 0 }}
-          whileInView={{ x: 0, opacity: 1 }}
-          transition={{ duration: 1, ease: "easeOut", delay: 0.2 }}
-          viewport={{ once: true }}
-        >
-          <Image
-            src="/launching/righthand.png"
-            alt="Right hand"
-            fill
-            sizes="(max-width: 768px) 380px, (max-width: 1280px) 620px, 820px"
-            className="object-contain object-right-top"
-          />
-        </motion.div>
+      {/* Desktop / Mobile Animated Hands (mount active branch only to avoid hidden 6MB PNG fetches) */}
+      {viewportWidth === 0 ? (
+        <div className="h-[300px] sm:h-[500px] xl:h-[600px]" />
+      ) : !isMobile ? (
+        <div className="relative mx-auto -mt-10 h-[500px] max-w-[1800px] overflow-x-hidden lg:-mt-20 xl:h-[600px]">
+          <motion.div
+            className="absolute top-0 right-0 h-[350px] w-[380px] md:w-[480px] lg:w-[620px] xl:w-[750px] 2xl:w-[820px]"
+            initial={{ x: "100%", opacity: 0 }}
+            whileInView={{ x: 0, opacity: 1 }}
+            transition={{ duration: 1, ease: "easeOut", delay: 0.2 }}
+            viewport={{ once: true }}
+          >
+            <Image
+              src="/launching/righthand.png"
+              alt="Right hand"
+              fill
+              sizes="(max-width: 768px) 380px, (max-width: 1280px) 620px, 820px"
+              className="object-contain object-right-top"
+            />
+          </motion.div>
 
-        <motion.div
-          className="absolute bottom-0 h-[180px] w-[230px] sm:h-[300px] sm:w-[380px] md:w-[480px] lg:h-[310px] lg:w-[620px] xl:h-[320px] xl:w-[750px] 2xl:h-[450px] 2xl:w-[890px] 3xl:h-[450px]"
-          initial={{ x: "-100%", opacity: 0 }}
-          whileInView={{ x: 0, opacity: 1 }}
-          transition={{ duration: 1, ease: "easeOut" }}
-          viewport={{ once: true }}
-        >
-          <Image
-            src="/launching/lefthand.png"
-            alt="Left hand"
-            fill
-            sizes="(max-width: 768px) 380px, (max-width: 1280px) 620px, 890px"
-            className="object-contain object-left-bottom"
-          />
-        </motion.div>
-      </div>
+          <motion.div
+            className="absolute bottom-0 h-[300px] w-[380px] md:w-[480px] lg:h-[310px] lg:w-[620px] xl:h-[320px] xl:w-[750px] 2xl:h-[450px] 2xl:w-[890px]"
+            initial={{ x: "-100%", opacity: 0 }}
+            whileInView={{ x: 0, opacity: 1 }}
+            transition={{ duration: 1, ease: "easeOut" }}
+            viewport={{ once: true }}
+          >
+            <Image
+              src="/launching/lefthand.png"
+              alt="Left hand"
+              fill
+              sizes="(max-width: 768px) 380px, (max-width: 1280px) 620px, 890px"
+              className="object-contain object-left-bottom"
+            />
+          </motion.div>
+        </div>
+      ) : (
+        <div className="relative mx-auto -mt-20 h-[300px] w-full overflow-hidden">
+          <motion.div
+            className="absolute top-0 right-0 h-[200px] w-[240px]"
+            initial={{ x: "100%", opacity: 0 }}
+            whileInView={{ x: 0, opacity: 1 }}
+            transition={{ duration: 1, ease: "easeOut", delay: 0.2 }}
+            viewport={{ once: true }}
+          >
+            <Image
+              src="/launching/smallrighthand.png"
+              alt="Right hand"
+              fill
+              sizes="240px"
+              className="object-contain object-right-top"
+            />
+          </motion.div>
 
-      {/* Mobile Animated Hands */}
-      <div className="relative mx-auto -mt-20 h-[300px] w-full overflow-hidden sm:hidden">
-        <motion.div
-          className="absolute top-0 right-0 h-[200px] w-[240px]"
-          initial={{ x: "100%", opacity: 0 }}
-          whileInView={{ x: 0, opacity: 1 }}
-          transition={{ duration: 1, ease: "easeOut", delay: 0.2 }}
-          viewport={{ once: true }}
-        >
-          <Image
-            src="/launching/smallrighthand.png"
-            alt="Right hand"
-            fill
-            sizes="240px"
-            className="object-contain object-right-top"
-          />
-        </motion.div>
-
-        <motion.div
-          className="absolute bottom-0 h-[180px] w-[230px]"
-          initial={{ x: "-100%", opacity: 0 }}
-          whileInView={{ x: 0, opacity: 1 }}
-          transition={{ duration: 1, ease: "easeOut" }}
-          viewport={{ once: true }}
-        >
-          <Image
-            src="/launching/lefthand.png"
-            alt="Left hand"
-            fill
-            sizes="230px"
-            className="object-contain object-left-bottom"
-          />
-        </motion.div>
-      </div>
+          <motion.div
+            className="absolute bottom-0 h-[180px] w-[230px]"
+            initial={{ x: "-100%", opacity: 0 }}
+            whileInView={{ x: 0, opacity: 1 }}
+            transition={{ duration: 1, ease: "easeOut" }}
+            viewport={{ once: true }}
+          >
+            <Image
+              src="/launching/lefthand.png"
+              alt="Left hand"
+              fill
+              sizes="230px"
+              className="object-contain object-left-bottom"
+            />
+          </motion.div>
+        </div>
+      )}
 
       {/* Heading & CTAs */}
       <div className="-mt-2 flex flex-col items-center justify-center px-4 text-center md:-mt-6 xl:-mt-10">

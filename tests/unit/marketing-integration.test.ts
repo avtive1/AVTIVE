@@ -65,6 +65,7 @@ describe("Marketing Website Integration — Hostname Routing, Attribution & Lega
       expect(isAppOnlyPathname("/login")).toBe(true);
       expect(isAppOnlyPathname("/register")).toBe(true);
       expect(isAppOnlyPathname("/signup")).toBe(true);
+      expect(isAppOnlyPathname("/welcome")).toBe(true);
       expect(isAppOnlyPathname("/dashboard")).toBe(true);
       expect(isAppOnlyPathname("/workspaces/invite/abc")).toBe(true);
       expect(isAppOnlyPathname("/auth/callback")).toBe(true);
@@ -76,14 +77,14 @@ describe("Marketing Website Integration — Hostname Routing, Attribution & Lega
       expect(isAppOnlyPathname("/p/jane-doe")).toBe(false);
     });
 
-    it("builds safe relative links on preview/app hosts and canonical App URLs on marketing hosts", () => {
-      process.env.NEXT_PUBLIC_APP_URL = "https://app.avtive.app";
+    it("builds same-origin relative auth links by default on all hostnames and absolute URLs only when forceAbsolute is true", () => {
+      process.env.NEXT_PUBLIC_APP_URL = "https://avtive-rho.vercel.app";
 
       const incoming = new URLSearchParams(
         "utm_source=google&utm_campaign=launch_2026&evil=ignore"
       );
 
-      // On preview / localhost -> relative URL
+      // On preview / app host -> relative same-origin URL
       const localRegister = buildMarketingToAppHref("/register", {
         source: "marketing_hero",
         incomingParams: incoming,
@@ -93,15 +94,24 @@ describe("Marketing Website Integration — Hostname Routing, Attribution & Lega
         "/register?source=marketing_hero&utm_source=google&utm_campaign=launch_2026"
       );
 
-      // On www.avtive.app -> absolute App origin URL
-      const prodRegister = buildMarketingToAppHref("/register", {
+      // On www.avtive.app -> ALSO relative same-origin URL (single unified application)
+      const unifiedProdRegister = buildMarketingToAppHref("/register", {
         source: "marketing_hero",
         accountType: "team",
         incomingParams: incoming,
         currentHost: "www.avtive.app",
       });
-      expect(prodRegister).toBe(
-        "https://app.avtive.app/register?accountType=team&source=marketing_hero&utm_source=google&utm_campaign=launch_2026"
+      expect(unifiedProdRegister).toBe(
+        "/register?accountType=team&source=marketing_hero&utm_source=google&utm_campaign=launch_2026"
+      );
+
+      // Explicit forceAbsolute: true (e.g. outbound transactional email CTA) -> absolute URL
+      const emailRegister = buildMarketingToAppHref("/register", {
+        source: "waitlist_welcome_email",
+        forceAbsolute: true,
+      });
+      expect(emailRegister).toBe(
+        "https://avtive-rho.vercel.app/register?source=waitlist_welcome_email"
       );
 
       // Rejects open-redirect external next URLs
@@ -110,16 +120,19 @@ describe("Marketing Website Integration — Hostname Routing, Attribution & Lega
         next: "https://evil.example/phish",
         currentHost: "www.avtive.app",
       });
-      expect(safeNext).toBe(
-        "https://app.avtive.app/login?source=marketing_navbar"
-      );
+      expect(safeNext).toBe("/login?source=marketing_navbar");
       expect(safeNext).not.toContain("evil.example");
     });
 
-    it("never falls back to a marketing hostname as the canonical app origin", () => {
-      process.env.NEXT_PUBLIC_APP_URL = "https://www.avtive.app";
-      process.env.NEXT_PUBLIC_SITE_URL = "https://avtive.app";
-      expect(getCanonicalAppOrigin()).toBe("https://app.avtive.app");
+    it("resolves canonical unified origin safely and rejects non-http protocols", () => {
+      process.env.NEXT_PUBLIC_APP_URL = "javascript:alert(1)";
+      process.env.NEXT_PUBLIC_SITE_URL = "https://www.avtive.app/some/path";
+      expect(getCanonicalAppOrigin()).toBe("https://www.avtive.app");
+
+      delete process.env.NEXT_PUBLIC_APP_URL;
+      delete process.env.NEXT_PUBLIC_SITE_URL;
+      delete process.env.NEXT_PUBLIC_MARKETING_URL;
+      expect(getCanonicalAppOrigin()).toBe("https://avtive-rho.vercel.app");
       expect(normalizeHostname("App.Avtive.App:443")).toBe("app.avtive.app");
     });
 
@@ -155,36 +168,61 @@ describe("Marketing Website Integration — Hostname Routing, Attribution & Lega
       );
     });
 
-    it("proxy rewrites / on www.avtive.app to /marketing, redirects app routes to app origin, and leaves app/preview root untouched", async () => {
-      process.env.NEXT_PUBLIC_APP_URL = "https://app.avtive.app";
-
-      // 1. Marketing domain root -> internal rewrite to /marketing
-      const marketingRootReq = new NextRequest("https://www.avtive.app/", {
-        headers: { host: "www.avtive.app" },
-      });
-      const marketingRootRes = await proxy(marketingRootReq);
-      expect(marketingRootRes.headers.get("x-middleware-rewrite")).toContain(
-        "/marketing"
-      );
-      expect(updateSessionMock).not.toHaveBeenCalled();
-
-      // 2. App route hit on marketing domain -> 307 redirect to canonical app origin
-      const appOnMarketingReq = new NextRequest(
+    it("proxy runs unified updateSession across all hostnames without cross-domain 307 redirects or split rewrites", async () => {
+      for (const url of [
+        "https://www.avtive.app/",
+        "https://www.avtive.app/login",
         "https://www.avtive.app/register?source=marketing_hero&utm_source=x",
-        { headers: { host: "www.avtive.app" } }
-      );
-      const appOnMarketingRes = await proxy(appOnMarketingReq);
-      expect(appOnMarketingRes.status).toBe(307);
-      expect(appOnMarketingRes.headers.get("location")).toBe(
-        "https://app.avtive.app/register?source=marketing_hero&utm_source=x"
+        "https://avtive-rho.vercel.app/",
+        "https://avtive-rho.vercel.app/dashboard",
+      ]) {
+        const parsed = new URL(url);
+        const req = new NextRequest(url, {
+          headers: { host: parsed.host },
+        });
+        const res = await proxy(req);
+        expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+        expect(res.status).toBe(200);
+      }
+      expect(updateSessionMock).toHaveBeenCalledTimes(5);
+    });
+
+    it("ensures zero Firebase dependencies in package.json and zero Firebase SDK imports in src/", () => {
+      const pkg = JSON.parse(
+        fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8")
+      ) as {
+        dependencies?: Record<string, string>;
+        devDependencies?: Record<string, string>;
+      };
+      const allDeps = [
+        ...Object.keys(pkg.dependencies ?? {}),
+        ...Object.keys(pkg.devDependencies ?? {}),
+      ];
+      expect(allDeps.filter((d) => d.toLowerCase().includes("firebase"))).toEqual(
+        []
       );
 
-      // 3. Preview/App domain root -> passes through to updateSession (Welcome Back preserved)
-      const previewRootReq = new NextRequest("https://avtive-rho.vercel.app/", {
-        headers: { host: "avtive-rho.vercel.app" },
+      const walkFiles = (dir: string): string[] => {
+        const out: string[] = [];
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            out.push(...walkFiles(full));
+          } else if (/\.(ts|tsx|js|jsx|mjs|cjs)$/.test(entry.name)) {
+            out.push(full);
+          }
+        }
+        return out;
+      };
+
+      const srcFiles = walkFiles(path.join(process.cwd(), "src"));
+      const firebaseImports = srcFiles.filter((filePath) => {
+        const content = fs.readFileSync(filePath, "utf8");
+        return /from\s+["']firebase(?:\/|["'])|require\(\s*["']firebase/i.test(
+          content
+        );
       });
-      await proxy(previewRootReq);
-      expect(updateSessionMock).toHaveBeenCalledTimes(1);
+      expect(firebaseImports).toEqual([]);
     });
   });
 

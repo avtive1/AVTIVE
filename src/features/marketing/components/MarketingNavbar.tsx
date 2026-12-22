@@ -52,9 +52,9 @@ export function MarketingNavbar({
   return (
     <header className="sticky top-0 z-50 border-b border-gray-100/80 bg-white/95 backdrop-blur-xs">
       <Container>
-        <div className="m-auto flex w-full max-w-[1160px] items-center justify-between gap-3 py-2 lg:px-4">
-          <Link href={homeHref} aria-label="Avtive Home">
-            <div className="relative flex h-[54px] w-[124px] items-center justify-center md:h-[60px] md:w-[152px]">
+        <div className="m-auto flex w-full max-w-[1160px] items-center justify-between gap-2 py-2 sm:gap-3 xl:px-4">
+          <Link href={homeHref} aria-label="Avtive Home" className="shrink-0">
+            <div className="relative flex h-[46px] w-[104px] items-center justify-center sm:h-[54px] sm:w-[128px] lg:w-[136px] xl:h-[60px] xl:w-[152px]">
               <Image
                 src="/logo.svg"
                 alt="Avtive"
@@ -67,7 +67,7 @@ export function MarketingNavbar({
 
           <nav
             aria-label="Marketing navigation"
-            className="hidden items-center gap-1 lg:flex"
+            className="hidden items-center gap-0.5 lg:flex xl:gap-1"
           >
             {navLinks.map((item) => {
               const active = pathname === item.href;
@@ -75,7 +75,7 @@ export function MarketingNavbar({
                 <Link
                   key={item.label}
                   href={item.href}
-                  className={`rounded-md px-3.5 py-2 text-sm font-medium transition-colors hover:bg-gray-100 hover:text-gray-900 ${
+                  className={`rounded-md px-2.5 py-2 text-sm font-medium whitespace-nowrap transition-colors hover:bg-gray-100 hover:text-gray-900 xl:px-3.5 ${
                     active ? "bg-gray-100 text-gray-900" : "text-graphite"
                   }`}
                 >
@@ -85,23 +85,26 @@ export function MarketingNavbar({
             })}
           </nav>
 
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 xl:gap-2.5">
             <Link
               href={loginHref}
-              className="hidden h-10 items-center rounded-[10px] border border-gray-200 bg-white px-3.5 text-sm font-semibold text-gray-800 transition-colors hover:bg-gray-50 sm:inline-flex"
+              className="inline-flex h-9 items-center rounded-[10px] border border-gray-200 bg-white px-3 text-xs font-semibold whitespace-nowrap text-gray-800 transition-colors hover:bg-gray-50 sm:h-10 sm:px-3.5 sm:text-sm"
             >
               Login
             </Link>
 
             <Link
               href={registerHref}
-              className="inline-flex h-10 items-center rounded-[10px] bg-[#335CFF] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#294EE0] sm:px-4 sm:text-sm"
+              className="hidden h-10 items-center rounded-[10px] bg-[#335CFF] px-3.5 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-[#294EE0] sm:inline-flex xl:px-4 xl:text-sm"
             >
               Create Account
             </Link>
 
             <div className="hidden md:block">
-              <AnimatedButton onClick={() => setIsModalOpen(true)}>
+              <AnimatedButton
+                onClick={() => setIsModalOpen(true)}
+                className="whitespace-nowrap lg:px-3.5 lg:text-xs xl:px-4 xl:text-sm"
+              >
                 Join Waitlist
               </AnimatedButton>
             </div>
@@ -111,7 +114,7 @@ export function MarketingNavbar({
               aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
               aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className="inline-flex size-10 items-center justify-center rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 lg:hidden"
+              className="inline-flex size-9 items-center justify-center rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 sm:size-10 lg:hidden"
             >
               {mobileMenuOpen ? (
                 <X className="size-5" />

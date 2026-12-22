@@ -17,7 +17,7 @@ function ProblemOverlay({ closeModal }: { closeModal: () => void }) {
       aria-label="Networking Problems"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-4"
     >
-      <div className="relative h-[320px] w-[360px] rounded-[31px] bg-[rgba(255,175,171,0.18)] backdrop-blur-[20px]">
+      <div className="relative min-h-[320px] w-full max-w-[360px] rounded-[31px] bg-[rgba(255,175,171,0.18)] backdrop-blur-[20px]">
         <button
           type="button"
           aria-label="Close problem dialog"
@@ -27,7 +27,7 @@ function ProblemOverlay({ closeModal }: { closeModal: () => void }) {
           ✕
         </button>
         <div className="flex flex-col gap-y-4 py-8">
-          <div className="mx-10 flex items-center justify-center text-center">
+          <div className="mx-6 flex items-center justify-center text-center sm:mx-10">
             <Image
               src="/animate-icons/error3.png"
               alt="Problem indicator"
@@ -40,7 +40,7 @@ function ProblemOverlay({ closeModal }: { closeModal: () => void }) {
               Missed follow-ups &amp; poor contact management
             </p>
           </div>
-          <div className="mx-10 flex items-center justify-center text-center">
+          <div className="mx-6 flex items-center justify-center text-center sm:mx-10">
             <Image
               src="/animate-icons/error3.png"
               alt="Problem indicator"
@@ -53,7 +53,7 @@ function ProblemOverlay({ closeModal }: { closeModal: () => void }) {
               Limited networking and outdated contact methods
             </p>
           </div>
-          <div className="mx-10 flex items-center justify-center text-center">
+          <div className="mx-6 flex items-center justify-center text-center sm:mx-10">
             <Image
               src="/animate-icons/error3.png"
               alt="Problem indicator"
@@ -67,7 +67,7 @@ function ProblemOverlay({ closeModal }: { closeModal: () => void }) {
             </p>
           </div>
 
-          <div className="relative mx-auto mr-12 flex items-center justify-start gap-2 rounded-[3px] border border-dashed border-[#E42B31] px-5 py-2">
+          <div className="relative mx-auto mr-6 flex items-center justify-start gap-2 rounded-[3px] border border-dashed border-[#E42B31] px-4 py-2 sm:mr-12 sm:px-5">
             <Image
               src="/hero/icons/error2.svg"
               alt="Warning"
@@ -94,7 +94,7 @@ function SolutionOverlay({ closeModal }: { closeModal: () => void }) {
       aria-label="Avtive Solutions"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-4"
     >
-      <div className="relative h-[330px] w-[340px] rounded-[31px] bg-[rgba(152,229,205,0.35)] backdrop-blur-[20px]">
+      <div className="relative min-h-[330px] w-full max-w-[340px] rounded-[31px] bg-[rgba(152,229,205,0.35)] backdrop-blur-[20px]">
         <button
           type="button"
           aria-label="Close solution dialog"
@@ -143,7 +143,7 @@ function SolutionOverlay({ closeModal }: { closeModal: () => void }) {
               Digital business cards with auto-sync &amp; instant sharing
             </p>
           </div>
-          <div className="mx-auto h-[45px] w-[320px] rounded-full bg-gradient-to-r from-mintgreen to-deepblue p-[1px]">
+          <div className="mx-auto h-[45px] w-[calc(100%-24px)] max-w-[320px] rounded-full bg-gradient-to-r from-mintgreen to-deepblue p-[1px]">
             <div className="flex h-full w-full items-center justify-between rounded-full bg-[#E2F7F1] pr-[7px] pl-[19px]">
               <p className="text-[10px] font-semibold">
                 AI-powered smart connections &amp; reminders
@@ -217,7 +217,7 @@ export function HeroSection({ currentHost = "" }: HeroSectionProps) {
       </div>
 
       {/* Desktop Hero Composition (lg+) */}
-      <div className="relative mx-auto hidden h-[90vh] w-full max-w-[1920px] items-center justify-center gap-5 lg:flex">
+      <div className="relative mx-auto hidden h-[90vh] w-full max-w-[1920px] items-center justify-center gap-5 overflow-hidden lg:flex">
         <div className="relative hidden h-full w-full lg:flex lg:justify-center">
           <Image
             src="/hero/color_background2.svg"

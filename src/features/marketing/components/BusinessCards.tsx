@@ -144,23 +144,14 @@ export function BusinessCards() {
     return () => clearInterval(interval);
   }, [isAutoScrolling]);
 
-  const cardSizeStyle = {
-    width: "320px",
-    height: "360px",
-    minWidth: "320px",
-    maxWidth: "320px",
-    minHeight: "360px",
-    maxHeight: "360px",
-  };
+  const cardClassName =
+    "flex min-h-[360px] w-full max-w-[320px] flex-col rounded-[24px] border-2 border-[#EBEBEB] bg-[#F7F7F7] sm:h-[360px] md:h-[360px] md:w-[320px] md:min-w-[320px] md:max-h-[360px]";
 
   const renderCard = (cardData: (typeof CARDS_DATA)[number]) => {
     switch (cardData.type) {
       case "digital":
         return (
-          <Card
-            className="flex flex-col rounded-[24px] border-2 border-[#EBEBEB] bg-[#F7F7F7]"
-            style={cardSizeStyle}
-          >
+          <Card className={cardClassName}>
             <CardHeader>
               <CardTitle className="text-[24px] leading-tight font-bold">
                 {cardData.title}
@@ -188,10 +179,7 @@ export function BusinessCards() {
 
       case "ai-notes":
         return (
-          <Card
-            className="flex flex-col rounded-[24px] border-2 border-[#EBEBEB] bg-[#F7F7F7]"
-            style={cardSizeStyle}
-          >
+          <Card className={cardClassName}>
             <CardHeader>
               <div className="relative mb-4 h-[80px] w-full">
                 <Image
@@ -228,10 +216,7 @@ export function BusinessCards() {
 
       case "sharing-control":
         return (
-          <Card
-            className="flex flex-col rounded-[24px] border-2 border-[#EBEBEB] bg-[#F7F7F7]"
-            style={cardSizeStyle}
-          >
+          <Card className={cardClassName}>
             <CardHeader>
               <CardTitle className="text-[20px] leading-tight font-bold">
                 {cardData.title}
@@ -258,10 +243,7 @@ export function BusinessCards() {
 
       case "ai-networking":
         return (
-          <Card
-            className="relative flex flex-col rounded-[24px] border-2 border-[#EBEBEB] bg-[#F7F7F7]"
-            style={cardSizeStyle}
-          >
+          <Card className={`relative ${cardClassName}`}>
             <CardHeader className="pb-4">
               <CardTitle className="text-[20px] leading-tight font-bold">
                 {cardData.title}
@@ -306,10 +288,7 @@ export function BusinessCards() {
 
       case "card-scanner":
         return (
-          <Card
-            className="flex flex-col rounded-[24px] border-2 border-[#EBEBEB] bg-[#F7F7F7]"
-            style={cardSizeStyle}
-          >
+          <Card className={cardClassName}>
             <CardHeader>
               <CardTitle className="text-[24px] leading-tight font-bold">
                 {cardData.title}
@@ -335,12 +314,12 @@ export function BusinessCards() {
   const extendedCards = [...CARDS_DATA, ...CARDS_DATA, ...CARDS_DATA];
 
   return (
-    <div className="mx-auto mt-[30px] w-[95%] px-4 py-8 select-none md:mt-[97px]">
+    <div className="mx-auto mt-[30px] w-full px-3 py-8 select-none sm:w-[95%] sm:px-4 md:mt-[97px]">
       {/* Mobile Vertical Stack */}
       <div className="block md:hidden">
         <div className="flex flex-col items-center gap-6">
           {CARDS_DATA.map((cardData) => (
-            <div key={cardData.id} style={{ width: "320px" }}>
+            <div key={cardData.id} className="flex w-full max-w-[320px] justify-center">
               {renderCard(cardData)}
             </div>
           ))}

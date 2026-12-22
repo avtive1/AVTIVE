@@ -16,6 +16,7 @@ const APP_ONLY_PATH_PREFIXES = [
   "/login",
   "/signup",
   "/register",
+  "/welcome",
   "/verify-email",
   "/forgot-password",
   "/reset-password",
@@ -47,7 +48,10 @@ export function normalizeHostname(rawHost: string | null | undefined): string {
 
 function getConfiguredMarketingHostSet(): Set<string> {
   const hosts = new Set(DEFAULT_MARKETING_HOSTS);
-  const extra = process.env.MARKETING_HOSTNAMES ?? process.env.NEXT_PUBLIC_MARKETING_HOSTNAMES ?? "";
+  const extra =
+    process.env.MARKETING_HOSTNAMES ??
+    process.env.NEXT_PUBLIC_MARKETING_HOSTNAMES ??
+    "";
   for (const part of extra.split(",")) {
     const clean = normalizeHostname(part);
     if (clean) hosts.add(clean);
@@ -56,10 +60,7 @@ function getConfiguredMarketingHostSet(): Set<string> {
 }
 
 /**
- * Returns true strictly when the incoming request hostname belongs to the
- * public marketing website domain (e.g. www.avtive.app, avtive.app).
- * Never treats app.avtive.app, avtive-rho.vercel.app, preview URLs, or localhost
- * as marketing hosts unless explicitly configured via MARKETING_HOSTNAMES.
+ * Identifies configured public marketing domain hostnames (e.g. www.avtive.app, avtive.app).
  */
 export function isMarketingHostname(rawHost: string | null | undefined): boolean {
   const host = normalizeHostname(rawHost);
@@ -68,8 +69,8 @@ export function isMarketingHostname(rawHost: string | null | undefined): boolean
 }
 
 /**
- * Returns true when a pathname belongs exclusively to the Avtive application
- * (auth, onboarding, workspace, or dashboard) rather than the marketing site.
+ * Returns true when a pathname belongs to the Avtive product auth, onboarding,
+ * workspace, or dashboard routes rather than the public marketing pages.
  */
 export function isAppOnlyPathname(pathname: string): boolean {
   const clean = pathname.trim();
@@ -82,38 +83,42 @@ export function isAppOnlyPathname(pathname: string): boolean {
 }
 
 /**
- * Resolves the safe canonical origin of the main Avtive application
- * (e.g., https://app.avtive.app or https://avtive-rho.vercel.app).
- * Only allows http(s) URLs and never falls back to arbitrary user-supplied hosts.
+ * Resolves the canonical origin of the unified Avtive application for outbound
+ * transactional emails and absolute link generation.
+ * Only allows http(s) URLs and never trusts arbitrary user-supplied hosts.
  */
 export function getCanonicalAppOrigin(): string {
   const candidates = [
     process.env.NEXT_PUBLIC_APP_URL,
     process.env.NEXT_PUBLIC_SITE_URL,
+    process.env.NEXT_PUBLIC_MARKETING_URL,
   ];
   for (const raw of candidates) {
     const trimmed = raw?.trim();
     if (!trimmed) continue;
     try {
       const parsed = new URL(trimmed);
-      if (
-        (parsed.protocol === "https:" || parsed.protocol === "http:") &&
-        !isMarketingHostname(parsed.host)
-      ) {
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
         return parsed.origin;
       }
     } catch {
       // ignore invalid URL
     }
   }
-  return "https://app.avtive.app";
+  return "https://avtive-rho.vercel.app";
 }
 
 export function getCanonicalMarketingOrigin(): string {
-  const raw = process.env.NEXT_PUBLIC_MARKETING_URL?.trim();
-  if (raw) {
+  const candidates = [
+    process.env.NEXT_PUBLIC_MARKETING_URL,
+    process.env.NEXT_PUBLIC_SITE_URL,
+    process.env.NEXT_PUBLIC_APP_URL,
+  ];
+  for (const raw of candidates) {
+    const trimmed = raw?.trim();
+    if (!trimmed) continue;
     try {
-      const parsed = new URL(raw);
+      const parsed = new URL(trimmed);
       if (parsed.protocol === "https:" || parsed.protocol === "http:") {
         return parsed.origin;
       }
@@ -139,14 +144,13 @@ export function sanitizeAttributionValue(
 }
 
 /**
- * Builds a safe link from the marketing website to the central Avtive application
- * authentication routes (/register, /signup, /login) preserving safe attribution
- * and next-redirect parameters.
+ * Builds a safe same-origin link from the integrated landing page to the existing
+ * Avtive product authentication routes (/register, /signup, /login), preserving
+ * sanitized attribution and next-redirect parameters.
  *
- * - On marketing hosts (www.avtive.app, avtive.app): returns an absolute URL
- *   targeting the canonical App origin (e.g. https://app.avtive.app/register?...).
- * - On app/preview/local hosts (app.avtive.app, avtive-rho.vercel.app, localhost):
- *   returns a clean relative path (/register?...) so preview & local QA stay on-origin.
+ * Because the landing page and product run as ONE unified Next.js application,
+ * links default to clean same-origin relative paths (/login?..., /register?...)
+ * on every hostname unless `forceAbsolute: true` is explicitly requested (e.g. emails).
  */
 export function buildMarketingToAppHref(
   targetPath: "/register" | "/signup" | "/login",
@@ -192,11 +196,7 @@ export function buildMarketingToAppHref(
   const qs = params.toString();
   const relativePath = qs ? `${targetPath}?${qs}` : targetPath;
 
-  const useAbsolute =
-    options?.forceAbsolute === true ||
-    isMarketingHostname(options?.currentHost);
-
-  if (useAbsolute) {
+  if (options?.forceAbsolute === true) {
     return `${getCanonicalAppOrigin()}${relativePath}`;
   }
 

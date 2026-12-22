@@ -44,11 +44,11 @@ export function HowItWorks({ currentHost = "" }: HowItWorksProps) {
           }
           className="mt-[37px] w-full items-center"
         >
-          <TabsList className="h-[49px]">
-            <TabsTrigger className="h-[38px] w-[159px]" value="individual">
+          <TabsList className="h-[49px] max-w-[calc(100vw-24px)]">
+            <TabsTrigger className="h-[38px] w-[136px] sm:w-[159px]" value="individual">
               Individual
             </TabsTrigger>
-            <TabsTrigger className="h-[38px] w-[159px]" value="team">
+            <TabsTrigger className="h-[38px] w-[136px] sm:w-[159px]" value="team">
               Team
             </TabsTrigger>
           </TabsList>

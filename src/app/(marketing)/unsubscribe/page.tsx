@@ -1,11 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { UnsubscribeView } from "@/features/marketing/components/UnsubscribeView";
-import {
-  isMarketingHostname,
-  normalizeHostname,
-} from "@/features/marketing/marketing-links";
 
 export const metadata: Metadata = {
   title: "Unsubscribe | Avtive",
@@ -13,15 +8,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function UnsubscribePage() {
-  const hdrs = await headers();
-  const currentHost = normalizeHostname(
-    hdrs.get("x-avtive-marketing-host") ||
-      hdrs.get("x-forwarded-host") ||
-      hdrs.get("host")
-  );
-  const homeHref = isMarketingHostname(currentHost) ? "/" : "/marketing";
-
+export default function UnsubscribePage() {
   return (
     <Suspense
       fallback={
@@ -30,7 +17,7 @@ export default async function UnsubscribePage() {
         </div>
       }
     >
-      <UnsubscribeView homeHref={homeHref} />
+      <UnsubscribeView homeHref="/" />
     </Suspense>
   );
 }
