@@ -66,7 +66,7 @@ export async function renderQrToCanvas(
     isCancelled,
   } = options;
   if (isCancelled?.()) return;
-  const qr = QRCode.create(value || "https://avtive.app", {
+  const qr = QRCode.create(value || "https://www.avtive.app", {
     errorCorrectionLevel: "H",
   });
   const modules = qr.modules;

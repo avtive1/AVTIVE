@@ -152,7 +152,16 @@ export function getSiteUrl(): string {
     throw new Error("Invalid NEXT_PUBLIC_SITE_URL configuration.");
   }
 
-  return parsed.data.replace(/\/+$/, "");
+  const normalized = parsed.data.replace(/\/+$/, "");
+  try {
+    const url = new URL(normalized);
+    if (url.hostname.toLowerCase() === "avtive.app") {
+      return "https://www.avtive.app";
+    }
+    return url.origin;
+  } catch {
+    return normalized;
+  }
 }
 
 /**

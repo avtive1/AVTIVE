@@ -384,7 +384,7 @@ function sanitizeEmailHref(raw: string, fallback: string): string {
   const normalized = normalizeHttpUrl(raw);
   if (normalized) return normalized;
   const fallbackNorm = normalizeHttpUrl(fallback);
-  return fallbackNorm || "https://avtive.app";
+  return fallbackNorm || "https://www.avtive.app";
 }
 
 /**

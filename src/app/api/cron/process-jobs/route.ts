@@ -102,7 +102,9 @@ async function handleCronDispatch(request: NextRequest) {
   const staleBeforeIso = new Date(nowMs - 10 * 60 * 1000).toISOString();
   const siteUrl = (
     process.env.NEXT_PUBLIC_SITE_URL?.trim() || request.nextUrl.origin
-  ).replace(/\/+$/, "");
+  )
+    .replace(/\/+$/, "")
+    .replace(/^https?:\/\/avtive\.app$/i, "https://www.avtive.app");
 
   // Reclaim stale `processing` jobs left behind by crashed workers so they are not stuck forever
   await admin
