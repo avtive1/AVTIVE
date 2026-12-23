@@ -1,11 +1,8 @@
+"use client";
+
+import { useTranslations } from "next-intl";
 import { Check, ChevronRight } from "lucide-react";
 import type { OnboardingStep } from "../onboarding.types";
-
-const STEPS: { number: OnboardingStep; label: string }[] = [
-  { number: 1, label: "Get Started" },
-  { number: 2, label: "Pick Your Style" },
-  { number: 3, label: "Add Details" },
-];
 
 type OnboardingStepperProps = {
   currentStep: OnboardingStep;
@@ -16,6 +13,12 @@ type OnboardingStepperProps = {
  * Get Started -> Pick Your Style -> Add Details (-> Dashboard).
  */
 export function OnboardingStepper({ currentStep }: OnboardingStepperProps) {
+  const t = useTranslations("onboarding");
+  const STEPS: { number: OnboardingStep; label: string }[] = [
+    { number: 1, label: t("stepGetStarted") },
+    { number: 2, label: t("stepPickStyle") },
+    { number: 3, label: t("stepAddDetails") },
+  ];
   return (
     <nav aria-label="Onboarding progress" className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5 sm:gap-x-3">
       {STEPS.map((step, index) => {

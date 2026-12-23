@@ -185,6 +185,17 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
   let persistedPersonalAddress = "";
   let persistedPersonalSlug = "";
 
+  const initialFirstName =
+    (typeof meta.full_name === "string" && meta.full_name.trim())
+      ? meta.full_name.trim().split(/\s+/)[0]
+      : (authEmail.split("@")[0] || "User").split(/\s+/)[0] || "User";
+  const initialDefaultWorkspaceName = `${initialFirstName}'s Workspace`;
+
+  const workspacesPromise = getUserWorkspacesState(
+    user.id,
+    initialDefaultWorkspaceName
+  );
+
   if (isPublicSupabaseConfigured()) {
     const supabase = await createClient();
 
@@ -517,11 +528,11 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     persistedPersonalName && persistedPersonalTitle && (persistedPersonalSlug || usernameSlug)
   );
 
-  const workspacesState = await getUserWorkspacesState(
-    user.id,
-    defaultWorkspaceName
-  );
+  const workspacesState = await workspacesPromise;
   const activeWorkspace = workspacesState.activeWorkspace;
+  if (activeWorkspace.isPersonal && activeWorkspace.name === initialDefaultWorkspaceName) {
+    activeWorkspace.name = defaultWorkspaceName;
+  }
   const workspaceName = activeWorkspace.name;
 
   // When an additional (non-personal) workspace is active, load its isolated workspace card

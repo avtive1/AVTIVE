@@ -16,7 +16,7 @@ import {
 const marketingOrigin = getCanonicalMarketingOrigin();
 
 export const metadata: Metadata = {
-  title: "avtive — Digital Business Card for Smarter Networking",
+  title: "avtive",
   description:
     "The Future of Networking Starts Here. Share your digital business card instantly with NFC, QR, and smart follow-ups.",
   openGraph: {

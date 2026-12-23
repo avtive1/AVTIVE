@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { AvtiveLogo } from "@/components/layout/AvtiveLogo";
 import { buildMarketingToAppHref } from "../marketing-links";
 import { Container } from "./Container";
@@ -18,6 +19,7 @@ export function MarketingNavbar({
   homeHref = "/",
 }: MarketingNavbarProps) {
   const searchParams = useSearchParams();
+  const t = useTranslations("nav");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const anchorPrefix = homeHref === "/" ? "" : homeHref;
@@ -28,10 +30,10 @@ export function MarketingNavbar({
   });
 
   const navLinks = [
-    { href: `${anchorPrefix}#howitworks`, label: "How It Works" },
-    { href: `${anchorPrefix}#feature`, label: "Features" },
-    { href: `${anchorPrefix}#faqs`, label: "FAQs" },
-    { href: "/beta-access", label: "Beta Access" },
+    { href: `${anchorPrefix}#howitworks`, label: t("howItWorks") },
+    { href: `${anchorPrefix}#feature`, label: t("features") },
+    { href: `${anchorPrefix}#faqs`, label: t("faqs") },
+    { href: "/beta-access", label: t("betaAccess") },
   ];
 
   return (
@@ -60,7 +62,7 @@ export function MarketingNavbar({
               href={authEntryHref}
               className="inline-flex h-10 items-center justify-center rounded-[10px] bg-[#0A3E94] px-4 text-xs font-semibold whitespace-nowrap text-white shadow-xs transition-colors hover:bg-[#083173] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A3E94] focus-visible:ring-offset-2 sm:px-5 sm:text-sm"
             >
-              Login / Sign Up
+              {t("loginSignup")}
             </Link>
 
             <button
@@ -101,7 +103,7 @@ export function MarketingNavbar({
                   onClick={() => setMobileMenuOpen(false)}
                   className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#0A3E94] text-sm font-semibold text-white transition-colors hover:bg-[#083173] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A3E94] focus-visible:ring-offset-2"
                 >
-                  Login / Sign Up
+                  {t("loginSignup")}
                 </Link>
               </div>
             </nav>

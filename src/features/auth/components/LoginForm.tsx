@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Eye, EyeOff, Lock, Mail, UserCheck } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ export function LoginForm({
   attribution,
 }: LoginFormProps) {
   const router = useRouter();
+  const t = useTranslations("auth");
   const isWorkspaceInviteFlow = nextPath.startsWith("/workspaces/invite/");
 
   const [email, setEmail] = useState(initialEmail);
@@ -106,7 +108,7 @@ export function LoginForm({
       topRight={
         <>
           <span className="text-xs sm:text-sm text-gray-500">
-            Don&apos;t have an account?
+            {t("dontHaveAccount")}
           </span>
           <Link
             href={
@@ -125,7 +127,7 @@ export function LoginForm({
             }
             className="inline-flex h-8 items-center rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 hover:text-gray-900 sm:text-sm"
           >
-            Register
+            {t("register")}
           </Link>
         </>
       }
@@ -137,12 +139,12 @@ export function LoginForm({
 
         <div className="space-y-1 text-center">
           <h1 className="text-2xl font-semibold tracking-tight text-gray-900">
-            Login to your account
+            {t("loginTitle")}
           </h1>
           <p className="text-sm text-gray-500">
             {isWorkspaceInviteFlow
-              ? "Sign in with your Avtive account to continue to your workspace invitation."
-              : "Enter your details to login."}
+              ? t("loginInviteSubtitle")
+              : t("loginSubtitle")}
           </p>
         </div>
 
@@ -176,7 +178,7 @@ export function LoginForm({
         <form onSubmit={handleSubmit} noValidate className="flex w-full flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="loginEmail" className="text-xs font-medium text-gray-700">
-              Email Address <span className="text-[#335CFF]">*</span>
+              {t("emailLabel")} <span className="text-[#335CFF]">*</span>
             </Label>
             <div className="relative">
               <Mail className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-gray-400" />
@@ -191,7 +193,7 @@ export function LoginForm({
                   setFieldErrors((prev) => ({ ...prev, email: "" }));
                   setFormError("");
                 }}
-                placeholder="Enter your email"
+                placeholder={t("emailPlaceholder")}
                 aria-invalid={Boolean(fieldErrors.email)}
                 className="h-10 rounded-lg border-gray-200 bg-white pl-9 text-sm"
               />
@@ -203,7 +205,7 @@ export function LoginForm({
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="loginPassword" className="text-xs font-medium text-gray-700">
-              Password <span className="text-[#335CFF]">*</span>
+              {t("passwordLabel")} <span className="text-[#335CFF]">*</span>
             </Label>
             <div className="relative">
               <Lock className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-gray-400" />
@@ -218,7 +220,7 @@ export function LoginForm({
                   setFieldErrors((prev) => ({ ...prev, password: "" }));
                   setFormError("");
                 }}
-                placeholder="Enter your password"
+                placeholder={t("passwordPlaceholder")}
                 aria-invalid={Boolean(fieldErrors.password)}
                 className="h-10 rounded-lg border-gray-200 bg-white pr-10 pl-9 text-sm"
               />
@@ -248,7 +250,7 @@ export function LoginForm({
                 htmlFor="keepLoggedIn"
                 className="cursor-pointer select-none text-xs text-gray-600 sm:text-sm"
               >
-                Keep me logged in
+                {t("keepLoggedIn")}
               </label>
             </div>
 
@@ -256,7 +258,7 @@ export function LoginForm({
               href="/forgot-password"
               className="text-xs font-medium text-gray-700 underline underline-offset-4 hover:text-[#335CFF] sm:text-sm"
             >
-              Forgot password?
+              {t("forgotPassword")}
             </Link>
           </div>
 
@@ -266,7 +268,7 @@ export function LoginForm({
             loading={loading}
             className="mt-1 w-full rounded-lg"
           >
-            {loading ? "Logging in..." : "Login"}
+            {loading ? t("loggingIn") : t("login")}
           </Button>
         </form>
       </div>

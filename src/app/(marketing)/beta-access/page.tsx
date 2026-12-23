@@ -7,7 +7,7 @@ import { MarketingNavbar } from "@/features/marketing/components/MarketingNavbar
 import { normalizeHostname } from "@/features/marketing/marketing-links";
 
 export const metadata: Metadata = {
-  title: "Beta Access | avtive",
+  title: "avtive",
   description:
     "avtive Web Beta is live now. Create your digital business card and transform the way you connect.",
 };

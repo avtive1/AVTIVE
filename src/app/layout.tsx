@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import localFont from "next/font/local";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages } from "next-intl/server";
+import { isRtlLocale, resolveUiLocale } from "@/i18n/config";
 import Providers from "./providers";
 import "./globals.css";
 
@@ -49,14 +52,20 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const rawLocale = await getLocale();
+  const locale = resolveUiLocale(rawLocale);
+  const messages = await getMessages();
+  const dir = isRtlLocale(locale) ? "rtl" : "ltr";
+
   return (
     <html
-      lang="en"
+      lang={locale}
+      dir={dir}
       className={`${inter.variable} ${lufga.variable} min-h-full antialiased`}
       suppressHydrationWarning
     >
@@ -64,7 +73,9 @@ export default function RootLayout({
         className="flex min-h-dvh flex-col overflow-x-clip bg-background text-foreground"
         suppressHydrationWarning
       >
-        <Providers>{children}</Providers>
+        <NextIntlClientProvider locale={locale} messages={messages}>
+          <Providers>{children}</Providers>
+        </NextIntlClientProvider>
       </body>
     </html>
   );

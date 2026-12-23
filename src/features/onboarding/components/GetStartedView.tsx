@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LinkedInImportModal } from "./LinkedInImportModal";
@@ -33,6 +34,7 @@ export function GetStartedView({
   nextPath = "",
 }: GetStartedViewProps) {
   const router = useRouter();
+  const t = useTranslations("onboarding");
   const [resumeOpen, setResumeOpen] = useState(initialModal === "resume");
   const [linkedInOpen, setLinkedInOpen] = useState(initialModal === "linkedin");
   const [enteringManually, setEnteringManually] = useState(false);
@@ -57,10 +59,10 @@ export function GetStartedView({
       <div className="flex w-full max-w-[540px] flex-col items-center">
         <div className="w-full text-left">
           <h1 className="text-3xl font-semibold tracking-tight text-gray-900 sm:text-4xl">
-            Welcome <span className="text-[#FB8C24]">{firstName}!</span>
+            {t("welcomeNamed", { name: firstName })}
           </h1>
           <p className="mt-2 text-sm text-gray-500 sm:text-base">
-            Import your details or enter them manually to set up your card.
+            {t("getStartedSubtitle")}
           </p>
         </div>
 
@@ -70,10 +72,10 @@ export function GetStartedView({
               <Upload className="size-4" />
             </div>
             <span className="text-[11px] font-medium tracking-wider text-gray-400 uppercase">
-              RESUME
+              {t("resumeLabel")}
             </span>
             <p className="mt-1 text-sm font-semibold text-gray-900">
-              Upload your Resume
+              {t("uploadResumeTitle")}
             </p>
             <Button
               type="button"
@@ -82,7 +84,7 @@ export function GetStartedView({
               onClick={() => setResumeOpen(true)}
               className="mt-3 h-10 min-w-[110px] rounded-lg border-gray-200 bg-white px-4 text-xs font-semibold text-gray-700 hover:bg-gray-50"
             >
-              Upload
+              {t("uploadButton")}
             </Button>
           </div>
 
@@ -98,10 +100,10 @@ export function GetStartedView({
               </span>
             </div>
             <span className="text-[11px] font-medium tracking-wider text-gray-400 uppercase">
-              LINKEDIN
+              {t("linkedinLabel")}
             </span>
             <p className="mt-1 text-sm font-semibold text-gray-900">
-              Import from LinkedIn
+              {t("importLinkedinTitle")}
             </p>
             <Button
               type="button"
@@ -110,7 +112,7 @@ export function GetStartedView({
               onClick={() => setLinkedInOpen(true)}
               className="mt-3 h-10 min-w-[110px] rounded-lg border-gray-200 bg-white px-4 text-xs font-semibold text-gray-700 hover:bg-gray-50"
             >
-              Link
+              {t("linkButton")}
             </Button>
           </div>
         </div>
@@ -124,10 +126,10 @@ export function GetStartedView({
           {enteringManually ? (
             <>
               <Loader2 className="size-4 animate-spin" />
-              <span>Opening...</span>
+              <span>{t("opening")}</span>
             </>
           ) : (
-            <span>Enter Manually</span>
+            <span>{t("enterManually")}</span>
           )}
         </Button>
       </div>
