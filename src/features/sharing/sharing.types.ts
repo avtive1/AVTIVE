@@ -140,12 +140,21 @@ export const DEFAULT_SHARING_CONFIG: SharingConfig = {
   sigDisclaimer: "",
 };
 
+export type ShareBlockedReason =
+  | "none"
+  | "incomplete"
+  | "private"
+  | "missing_slug"
+  | "unavailable";
+
 export type SharingWorkspaceBundle = {
   profile: UserProfileBundle;
   config: SharingConfig;
   publicProfileUrl: string;
   qrProfileUrl: string;
   sharingTableReady: boolean;
+  canShare: boolean;
+  shareBlockedReason: ShareBlockedReason;
 };
 
 export type SharingActionResult =

@@ -227,20 +227,29 @@ function parsePublicRecommendations(raw: unknown): PublicRecommendationItem[] {
   return list;
 }
 
+export type PublicCardLookupResult =
+  | { status: "found"; card: CardPreviewData }
+  | { status: "not_found" }
+  | { status: "error"; message: string };
+
 /**
- * Fetches whitelisted public digital card fields via column-scoped Postgres RPC `get_public_card`.
- * Never exposes private user tables to anonymous callers.
+ * Fetches whitelisted public digital card fields via column-scoped Postgres RPC `get_public_card`,
+ * distinguishing genuinely missing/ineligible cards (`not_found`) from database/RPC errors (`error`)
+ * so `/p/[slug]` never turns backend failures into misleading 404 responses.
  */
-export async function getPublicCardBySlug(
+export async function lookupPublicCardBySlug(
   rawSlug: string
-): Promise<CardPreviewData | null> {
+): Promise<PublicCardLookupResult> {
   const slug = rawSlug.trim().toLowerCase();
   if (!slug || !/^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/.test(slug)) {
-    return null;
+    return { status: "not_found" };
   }
 
   if (!isPublicSupabaseConfigured()) {
-    return null;
+    return {
+      status: "error",
+      message: "Digital card service is temporarily unavailable.",
+    };
   }
 
   try {
@@ -249,13 +258,20 @@ export async function getPublicCardBySlug(
       p_slug: slug,
     });
 
-    if (error || !data || typeof data !== "object") {
-      return null;
+    if (error) {
+      return {
+        status: "error",
+        message: "Unable to load this digital card right now. Please try again.",
+      };
+    }
+
+    if (!data || typeof data !== "object") {
+      return { status: "not_found" };
     }
 
     const payload = data as RawPublicCardJson;
     if (!payload.username_slug) {
-      return null;
+      return { status: "not_found" };
     }
 
     const ownerName = payload.name?.trim() || "Avtive Member";
@@ -263,57 +279,73 @@ export async function getPublicCardBySlug(
     const rawLeadCapture = payload.lead_capture;
 
     return {
-      usernameSlug: payload.username_slug,
-      isPublic: true,
-      name: ownerName,
-      title: payload.title?.trim() || "",
-      organization: payload.organization?.trim() || "",
-      location: payload.location?.trim() || "",
-      about: payload.about?.trim() || "",
-      avatarUrl: payload.avatar_url?.trim() || null,
-      coverUrl: payload.cover_url?.trim() || null,
-      vcardTheme: normalizeVCardTheme(payload.vcard_theme),
-      visibilityConfig: normalizeCardVisibilityConfig(payload.visibility_config),
-      isVerified: Boolean(payload.is_verified),
-      recommendations: parsePublicRecommendations(payload.recommendations),
-      contact: {
-        email: payload.contact?.email?.trim() || "",
-        countryCode: payload.contact?.country_code?.trim() || "+1",
-        phone: payload.contact?.phone?.trim() || "",
-        address: payload.contact?.address?.trim() || "",
-        website: payload.contact?.website?.trim() || "",
-        additionalEmails: parseAdditionalEmails(
-          payload.contact?.additional_emails
-        ),
-        additionalPhones: parseAdditionalPhones(
-          payload.contact?.additional_phones
-        ),
+      status: "found",
+      card: {
+        usernameSlug: payload.username_slug,
+        isPublic: true,
+        name: ownerName,
+        title: payload.title?.trim() || "",
+        organization: payload.organization?.trim() || "",
+        location: payload.location?.trim() || "",
+        about: payload.about?.trim() || "",
+        avatarUrl: payload.avatar_url?.trim() || null,
+        coverUrl: payload.cover_url?.trim() || null,
+        vcardTheme: normalizeVCardTheme(payload.vcard_theme),
+        visibilityConfig: normalizeCardVisibilityConfig(payload.visibility_config),
+        isVerified: Boolean(payload.is_verified),
+        recommendations: parsePublicRecommendations(payload.recommendations),
+        contact: {
+          email: payload.contact?.email?.trim() || "",
+          countryCode: payload.contact?.country_code?.trim() || "+1",
+          phone: payload.contact?.phone?.trim() || "",
+          address: payload.contact?.address?.trim() || "",
+          website: payload.contact?.website?.trim() || "",
+          additionalEmails: parseAdditionalEmails(
+            payload.contact?.additional_emails
+          ),
+          additionalPhones: parseAdditionalPhones(
+            payload.contact?.additional_phones
+          ),
+        },
+        socialLinks: parseSocialLinks(payload.social_links),
+        expertise: {
+          services: parseStringArray(payload.expertise?.services),
+          skills: parseSkillItems(payload.expertise?.skills),
+          portfolioLinks: parsePortfolioLinks(payload.expertise?.portfolio_links),
+          coverLetter: payload.expertise?.cover_letter?.trim() || "",
+        },
+        leadCapture: rawLeadCapture
+          ? {
+              enabled:
+                typeof rawLeadCapture.enabled === "boolean"
+                  ? rawLeadCapture.enabled
+                  : true,
+              headerText:
+                rawLeadCapture.header_text?.trim() || defaultCapture.headerText,
+              disclaimerText:
+                rawLeadCapture.disclaimer_text?.trim() ||
+                defaultCapture.disclaimerText,
+              buttonText:
+                rawLeadCapture.button_text?.trim() || defaultCapture.buttonText,
+              fields: parseLeadCaptureFields(rawLeadCapture.fields),
+            }
+          : defaultCapture,
       },
-      socialLinks: parseSocialLinks(payload.social_links),
-      expertise: {
-        services: parseStringArray(payload.expertise?.services),
-        skills: parseSkillItems(payload.expertise?.skills),
-        portfolioLinks: parsePortfolioLinks(payload.expertise?.portfolio_links),
-        coverLetter: payload.expertise?.cover_letter?.trim() || "",
-      },
-      leadCapture: rawLeadCapture
-        ? {
-            enabled:
-              typeof rawLeadCapture.enabled === "boolean"
-                ? rawLeadCapture.enabled
-                : true,
-            headerText:
-              rawLeadCapture.header_text?.trim() || defaultCapture.headerText,
-            disclaimerText:
-              rawLeadCapture.disclaimer_text?.trim() ||
-              defaultCapture.disclaimerText,
-            buttonText:
-              rawLeadCapture.button_text?.trim() || defaultCapture.buttonText,
-            fields: parseLeadCaptureFields(rawLeadCapture.fields),
-          }
-        : defaultCapture,
     };
   } catch {
-    return null;
+    return {
+      status: "error",
+      message: "Unable to load this digital card right now. Please try again.",
+    };
   }
+}
+
+/**
+ * Backward-compatible wrapper returning the resolved public card or null.
+ */
+export async function getPublicCardBySlug(
+  rawSlug: string
+): Promise<CardPreviewData | null> {
+  const result = await lookupPublicCardBySlug(rawSlug);
+  return result.status === "found" ? result.card : null;
 }

@@ -17,7 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useModalFocusTrap } from "@/lib/accessibility/use-modal-focus";
 import { renderQrToDataUrl, triggerPngDownload } from "../qr-renderer";
-import type { SharingConfig } from "../sharing.types";
+import type { ShareBlockedReason, SharingConfig } from "../sharing.types";
 import { QrCodePreviewCanvas } from "./QrCodePreviewCanvas";
 
 type SharePopoverModalProps = {
@@ -28,13 +28,16 @@ type SharePopoverModalProps = {
   publicProfileUrl: string;
   qrProfileUrl: string;
   config: SharingConfig;
+  canShare?: boolean;
+  shareBlockedReason?: ShareBlockedReason;
   profileCompletionPercent?: number;
   nextIncompleteProfileHref?: string;
 };
 
 /**
  * Share modal popover matching Avtive.pdf Page 15.
- * Blocks all sharing actions until profile completion reaches 100%.
+ * Blocks all sharing actions until profile completion reaches 100%, visibility is Public,
+ * and a persisted public URL slug exists.
  */
 export function SharePopoverModal({
   open,
@@ -44,6 +47,8 @@ export function SharePopoverModal({
   publicProfileUrl,
   qrProfileUrl,
   config,
+  canShare: canShareProp,
+  shareBlockedReason = "incomplete",
   profileCompletionPercent = 100,
   nextIncompleteProfileHref = "/profile",
 }: SharePopoverModalProps) {
@@ -58,7 +63,10 @@ export function SharePopoverModal({
 
   if (!open) return null;
 
-  const canShare = profileCompletionPercent >= 100;
+  const canShare =
+    canShareProp !== undefined
+      ? canShareProp
+      : profileCompletionPercent >= 100 && Boolean(publicProfileUrl);
   const shareUrlWithSource = `${publicProfileUrl}?src=link`;
   const shareText = `Connect with ${profileName} on avtive`;
 
@@ -152,18 +160,31 @@ export function SharePopoverModal({
           <div className="mt-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-center">
             <Lock className="mx-auto size-5 text-amber-600" />
             <p className="text-sm font-semibold text-gray-900">
-              Complete your profile to share ({profileCompletionPercent}%)
+              {shareBlockedReason === "private"
+                ? "Public sharing is turned off"
+                : shareBlockedReason === "missing_slug"
+                  ? "Public URL not saved yet"
+                  : shareBlockedReason === "unavailable"
+                    ? "Public card unavailable right now"
+                    : `Complete your profile to share (${profileCompletionPercent}%)`}
             </p>
             <p className="text-xs text-gray-600">
-              You must complete 100% of your profile before sharing your link,
-              QR code, or social card.
+              {shareBlockedReason === "private"
+                ? "Set your card visibility to Public in Profile Settings to enable sharing."
+                : shareBlockedReason === "missing_slug"
+                  ? "Save your profile username slug in Profile Settings before sharing."
+                  : shareBlockedReason === "unavailable"
+                    ? "Please check your Profile Settings or try again shortly."
+                    : "You must complete 100% of your profile before sharing your link, QR code, or social card."}
             </p>
             <Link
               href={nextIncompleteProfileHref}
               onClick={onClose}
               className="inline-flex h-9 items-center justify-center rounded-lg bg-[#335CFF] px-4 text-xs font-semibold text-white hover:bg-[#294EE0]"
             >
-              Complete Profile
+              {shareBlockedReason === "incomplete"
+                ? "Complete Profile"
+                : "Open Profile Settings"}
             </Link>
           </div>
         ) : (
