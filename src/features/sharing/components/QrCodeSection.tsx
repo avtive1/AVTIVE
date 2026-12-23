@@ -1,16 +1,7 @@
 "use client";
 
 import { useRef, useState, type ChangeEvent } from "react";
-import {
-  Check,
-  Copy,
-  Download,
-  Loader2,
-  Pipette,
-  Trash2,
-  Upload,
-  User,
-} from "lucide-react";
+import { Check, Copy, Download, Loader2, Lock, Pipette, Trash2, Upload, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { renderQrToDataUrl, triggerPngDownload } from "../qr-renderer";
 import { saveSharingConfigAction } from "../sharing.actions";
@@ -50,7 +41,15 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
     setSavedConfig(bundle.config);
     setConfig(bundle.config);
   }
-  const canShare = bundle.profile.profileCompletionPercent >= 100;
+  const canShare = bundle.canShare;
+  const blockedMessage =
+    bundle.shareBlockedReason === "private"
+      ? "Turn on Public visibility in Profile Settings to enable QR sharing."
+      : bundle.shareBlockedReason === "missing_slug"
+        ? "Save your profile URL slug in Profile Settings to generate a QR code."
+        : bundle.shareBlockedReason === "unavailable"
+          ? "Your public card is not yet live. Verify your profile details in Profile Settings."
+          : `Complete 100% of your profile (${bundle.profile.profileCompletionPercent}%) to unlock your scannable QR code.`;
 
   const handleUploadLogo = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -154,32 +153,55 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
 
   const previewSlot = (
     <div className="space-y-3">
-      <div className="flex flex-col items-center rounded-2xl bg-linear-to-br from-[#5B21B6] via-[#86198F] to-[#1E1B4B] px-6 py-7 text-center shadow-sm">
-        <div className="rounded-2xl bg-white p-3.5 shadow-md">
-          <QrCodePreviewCanvas
-            value={bundle.qrProfileUrl}
-            size={212}
-            color={config.qrColor}
-            style={config.qrStyle}
-            logoUrl={config.qrLogoUrl}
-            showDefaultLogo
-          />
+      {canShare && bundle.qrProfileUrl ? (
+        <div className="flex flex-col items-center rounded-2xl bg-linear-to-br from-[#5B21B6] via-[#86198F] to-[#1E1B4B] px-6 py-7 text-center shadow-sm">
+          <div className="rounded-2xl bg-white p-3.5 shadow-md">
+            <QrCodePreviewCanvas
+              value={bundle.qrProfileUrl}
+              size={212}
+              color={config.qrColor}
+              style={config.qrStyle}
+              logoUrl={config.qrLogoUrl}
+              showDefaultLogo
+            />
+          </div>
+          <p className="mt-4 text-sm font-medium text-white/95">
+            Scan to Connect
+          </p>
         </div>
-        <p className="mt-4 text-sm font-medium text-white/95">
-          Scan to Connect
-        </p>
-      </div>
+      ) : (
+        <div
+          data-testid="qr-locked-preview"
+          className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-300 bg-gray-50 px-6 py-10 text-center"
+        >
+          <span className="flex size-12 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+            <Lock className="size-5" />
+          </span>
+          <p className="mt-3 text-sm font-semibold text-gray-900">
+            QR Code Locked
+          </p>
+          <p className="mt-1 max-w-[240px] text-xs leading-relaxed text-gray-600">
+            {blockedMessage}
+          </p>
+        </div>
+      )}
 
       <Button
         type="button"
-        disabled={downloading || !canShare}
+        disabled={downloading || !canShare || !bundle.qrProfileUrl}
         onClick={() => void handleDownloadPng()}
         className="h-10 w-full gap-2 rounded-xl bg-[#335CFF] text-xs font-semibold text-white hover:bg-[#294EE0] disabled:bg-gray-200 disabled:text-gray-500"
       >
         <Download className="size-4" />
         <span>
           {!canShare
-            ? "Complete Profile (100%) to Download"
+            ? bundle.shareBlockedReason === "private"
+              ? "Make Card Public to Download"
+              : bundle.shareBlockedReason === "missing_slug"
+                ? "Save Public URL to Download"
+                : bundle.shareBlockedReason === "unavailable"
+                  ? "QR Temporarily Unavailable"
+                  : "Complete Profile (100%) to Download"
             : downloading
               ? "Exporting PNG..."
               : "Download QR PNG"}
@@ -196,6 +218,8 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
       publicProfileUrl={bundle.publicProfileUrl}
       qrProfileUrl={bundle.qrProfileUrl}
       sharingTableReady={bundle.sharingTableReady}
+      canShare={bundle.canShare}
+      shareBlockedReason={bundle.shareBlockedReason}
       previewSlot={previewSlot}
     >
       <div className="space-y-6">
@@ -277,7 +301,11 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
               id="qr-profile-url"
               type="text"
               readOnly
-              value={bundle.qrProfileUrl}
+              value={
+                canShare && bundle.qrProfileUrl
+                  ? bundle.qrProfileUrl
+                  : "Public QR URL unavailable until sharing requirements are met"
+              }
               className="h-11 min-w-0 flex-1 px-3.5 text-xs font-medium text-gray-700 outline-none"
             />
             <button

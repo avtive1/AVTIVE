@@ -30,6 +30,7 @@ export function ProfilePhotoStep({
   const [uploadedPath, setUploadedPath] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [skipping, setSkipping] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
 
@@ -120,9 +121,12 @@ export function ProfilePhotoStep({
   };
 
   const handleContinue = async () => {
+    if (uploading || saving || skipping) return;
     setErrorMessage("");
     if (!avatarUrl) {
+      setSaving(true);
       router.push("/onboarding/welcome");
+      window.setTimeout(() => setSaving(false), 3000);
       return;
     }
 
@@ -131,24 +135,32 @@ export function ProfilePhotoStep({
       const result = await saveOnboardingAvatar(avatarUrl);
       if (!result.ok) {
         setErrorMessage(result.formError);
+        setSaving(false);
         return;
       }
       setUploadedPath(null);
       router.push(result.redirectTo);
       router.refresh();
+      window.setTimeout(() => setSaving(false), 4000);
     } catch {
       setErrorMessage("Unable to save your profile picture right now.");
-    } finally {
       setSaving(false);
     }
   };
 
   const handleSkip = async () => {
-    if (uploadedPath) {
-      await cleanupUnsavedUpload(uploadedPath);
-      setUploadedPath(null);
+    if (uploading || saving || skipping) return;
+    setSkipping(true);
+    try {
+      if (uploadedPath) {
+        await cleanupUnsavedUpload(uploadedPath);
+        setUploadedPath(null);
+      }
+      router.push("/onboarding/welcome");
+      window.setTimeout(() => setSkipping(false), 3000);
+    } catch {
+      setSkipping(false);
     }
-    router.push("/onboarding/welcome");
   };
 
   return (
@@ -267,25 +279,35 @@ export function ProfilePhotoStep({
         <div className="mt-7 flex flex-col gap-2.5">
           <Button
             type="button"
-            disabled={uploading || saving}
+            disabled={uploading || saving || skipping}
             onClick={() => void handleContinue()}
-            className="h-11 w-full rounded-xl bg-[#335CFF] text-sm font-medium text-white shadow-2xs hover:bg-[#294EE0]"
+            className="h-11 w-full gap-2 rounded-xl bg-[#335CFF] text-sm font-medium text-white shadow-2xs hover:bg-[#294EE0]"
           >
-            {saving
-              ? "Saving..."
-              : avatarUrl
-                ? "Save & Continue"
-                : "Continue"}
+            {saving ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                <span>{avatarUrl ? "Saving..." : "Opening..."}</span>
+              </>
+            ) : (
+              <span>{avatarUrl ? "Save & Continue" : "Continue"}</span>
+            )}
           </Button>
 
           <Button
             type="button"
             variant="ghost"
-            disabled={uploading || saving}
+            disabled={uploading || saving || skipping}
             onClick={() => void handleSkip()}
-            className="h-10 w-full rounded-xl text-xs font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-800"
+            className="h-10 w-full gap-1.5 rounded-xl text-xs font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-800"
           >
-            Skip for now
+            {skipping ? (
+              <>
+                <Loader2 className="size-3.5 animate-spin text-[#335CFF]" />
+                <span>Opening...</span>
+              </>
+            ) : (
+              <span>Skip for now</span>
+            )}
           </Button>
         </div>
       </div>

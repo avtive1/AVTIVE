@@ -739,6 +739,7 @@ export function AddDetailsForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [goingBack, setGoingBack] = useState(false);
 
   const handleDiscardDraft = () => {
     setServerDraftDismissed(true);
@@ -828,6 +829,7 @@ export function AddDetailsForm({
       if (!result.ok) {
         setFieldErrors(result.fieldErrors ?? {});
         setFormError(result.formError);
+        setLoading(false);
         return;
       }
 
@@ -850,9 +852,18 @@ export function AddDetailsForm({
       const targetUrl = resolvedNext || result.redirectTo;
       router.push(targetUrl);
       router.refresh();
-    } finally {
+      window.setTimeout(() => setLoading(false), 4500);
+    } catch {
+      setFormError("Unable to save your details right now. Please try again.");
       setLoading(false);
     }
+  };
+
+  const handleBackToStyle = () => {
+    if (loading || goingBack) return;
+    setGoingBack(true);
+    router.push("/onboarding/style");
+    window.setTimeout(() => setGoingBack(false), 3000);
   };
 
   return (
@@ -862,6 +873,7 @@ export function AddDetailsForm({
       fullName={initialFullName}
       avatarUrl={avatarUrl}
       backFallbackHref="/onboarding/style"
+      navigating={loading || goingBack}
     >
       <div className="w-full max-w-[700px]">
         <div className="space-y-1.5">
@@ -1139,19 +1151,26 @@ export function AddDetailsForm({
           ) : null}
 
           <div className="grid grid-cols-2 gap-3 pt-4">
-            <Link href="/onboarding/style" className="w-full">
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11 w-full rounded-lg border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50"
-              >
-                Back to Style
-              </Button>
-            </Link>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={loading || goingBack}
+              onClick={handleBackToStyle}
+              className="h-11 w-full gap-2 rounded-lg border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              {goingBack ? (
+                <>
+                  <Loader2 className="size-4 animate-spin text-[#335CFF]" />
+                  <span>Opening...</span>
+                </>
+              ) : (
+                <span>Back to Style</span>
+              )}
+            </Button>
 
             <Button
               type="submit"
-              disabled={loading}
+              disabled={loading || goingBack}
               className="h-11 w-full gap-2 rounded-lg bg-[#335CFF] text-sm font-semibold text-white hover:bg-[#294EE0]"
             >
               {loading ? (

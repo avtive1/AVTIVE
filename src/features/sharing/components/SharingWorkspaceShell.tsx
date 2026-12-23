@@ -14,7 +14,11 @@ import { Alert } from "@/components/ui/alert";
 import { DashboardHeader } from "@/features/dashboard/components/DashboardHeader";
 import { DashboardSidebar } from "@/features/dashboard/components/DashboardSidebar";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
-import type { SharingConfig, SharingSection } from "../sharing.types";
+import type {
+  ShareBlockedReason,
+  SharingConfig,
+  SharingSection,
+} from "../sharing.types";
 import { SharePopoverModal } from "./SharePopoverModal";
 
 const SHARING_MENU_ITEMS: {
@@ -56,6 +60,8 @@ type SharingWorkspaceShellProps = {
   publicProfileUrl: string;
   qrProfileUrl: string;
   sharingTableReady: boolean;
+  canShare?: boolean;
+  shareBlockedReason?: ShareBlockedReason;
   previewSlot: ReactNode;
   children: ReactNode;
 };
@@ -71,14 +77,62 @@ export function SharingWorkspaceShell({
   publicProfileUrl,
   qrProfileUrl,
   sharingTableReady,
+  canShare: canShareProp,
+  shareBlockedReason: shareBlockedReasonProp,
   previewSlot,
   children,
 }: SharingWorkspaceShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
 
-  const displayShortUrl = publicProfileUrl.replace(/^https?:\/\//i, "");
-  const canShare = profile.profileCompletionPercent >= 100;
+  const displayShortUrl = publicProfileUrl
+    ? publicProfileUrl.replace(/^https?:\/\//i, "")
+    : "No public URL saved yet";
+  const hasPersistedSlug =
+    profile.hasPersistedSlug !== undefined
+      ? profile.hasPersistedSlug
+      : Boolean(publicProfileUrl);
+  const derivedReason: ShareBlockedReason = !hasPersistedSlug
+    ? "missing_slug"
+    : !profile.card.isPublic
+      ? "private"
+      : profile.profileCompletionPercent < 100
+        ? "incomplete"
+        : "none";
+  const shareBlockedReason = shareBlockedReasonProp ?? derivedReason;
+  const canShare =
+    canShareProp !== undefined
+      ? canShareProp
+      : derivedReason === "none" && Boolean(publicProfileUrl);
+
+  const bannerCopy =
+    shareBlockedReason === "private"
+      ? {
+          title: "Sharing is locked (Profile is Private).",
+          body: "Switch your card visibility to Public in Profile Settings to enable sharing links and QR codes.",
+          ctaLabel: "Open Profile Settings",
+          ctaHref: "/profile",
+        }
+      : shareBlockedReason === "missing_slug"
+        ? {
+            title: "Sharing is locked (Public URL missing).",
+            body: "Save your profile username slug in Profile Settings before generating a QR code.",
+            ctaLabel: "Set Public URL",
+            ctaHref: "/profile",
+          }
+        : shareBlockedReason === "unavailable"
+          ? {
+              title: "Sharing is temporarily unavailable.",
+              body: "We couldn't confirm your live public card right now. Check Profile Settings or try again shortly.",
+              ctaLabel: "Review Profile",
+              ctaHref: "/profile",
+            }
+          : {
+              title: `Sharing is locked (${profile.profileCompletionPercent}% complete).`,
+              body: "Complete 100% of your profile before copying links, downloading QR codes, or sharing publicly.",
+              ctaLabel: profile.nextIncompleteProfileLabel,
+              ctaHref: profile.nextIncompleteProfileHref,
+            };
 
   return (
     <div className="flex min-h-dvh w-full bg-[#F9FAFB]">
@@ -146,15 +200,14 @@ export function SharingWorkspaceShell({
               <div className="flex items-center gap-2">
                 <Lock className="size-4 shrink-0 text-amber-600" />
                 <span>
-                  <strong>Sharing is locked ({profile.profileCompletionPercent}% complete).</strong>{" "}
-                  Complete 100% of your profile before copying links, downloading QR codes, or sharing publicly.
+                  <strong>{bannerCopy.title}</strong> {bannerCopy.body}
                 </span>
               </div>
               <Link
-                href={profile.nextIncompleteProfileHref}
+                href={bannerCopy.ctaHref}
                 className="inline-flex h-8 shrink-0 items-center rounded-lg bg-[#335CFF] px-3 text-xs font-semibold text-white hover:bg-[#294EE0]"
               >
-                {profile.nextIncompleteProfileLabel}
+                {bannerCopy.ctaLabel}
               </Link>
             </div>
           ) : null}
@@ -208,18 +261,24 @@ export function SharingWorkspaceShell({
             <aside className="xl:col-span-4">
               <div className="space-y-4 xl:sticky xl:top-6">
                 <div className="flex items-center overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xs">
-                  <Link
-                    href={`/p/${encodeURIComponent(profile.card.usernameSlug)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-w-0 flex-1 truncate px-3.5 py-2.5 text-xs font-medium text-gray-700 hover:text-[#335CFF]"
-                  >
-                    {displayShortUrl}
-                  </Link>
+                  {canShare && publicProfileUrl ? (
+                    <Link
+                      href={`/p/${encodeURIComponent(profile.card.usernameSlug)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-w-0 flex-1 truncate px-3.5 py-2.5 text-xs font-medium text-gray-700 hover:text-[#335CFF]"
+                    >
+                      {displayShortUrl}
+                    </Link>
+                  ) : (
+                    <span className="min-w-0 flex-1 truncate px-3.5 py-2.5 text-xs font-medium text-gray-400">
+                      {displayShortUrl}
+                    </span>
+                  )}
                   <button
                     type="button"
                     disabled={!canShare}
-                    aria-label={canShare ? "Open share options" : "Sharing locked until profile is 100% complete"}
+                    aria-label={canShare ? "Open share options" : "Sharing locked until requirements are met"}
                     onClick={() => canShare && setShareOpen(true)}
                     className="inline-flex h-10 w-11 shrink-0 items-center justify-center border-l border-gray-200 bg-[#EEF2FF] text-[#335CFF] transition-colors hover:bg-[#E0E7FF] disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
                   >
@@ -242,6 +301,8 @@ export function SharingWorkspaceShell({
         publicProfileUrl={publicProfileUrl}
         qrProfileUrl={qrProfileUrl}
         config={config}
+        canShare={canShare}
+        shareBlockedReason={shareBlockedReason}
         profileCompletionPercent={profile.profileCompletionPercent}
         nextIncompleteProfileHref={profile.nextIncompleteProfileHref}
       />

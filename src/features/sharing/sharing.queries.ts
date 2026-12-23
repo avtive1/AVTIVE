@@ -1,3 +1,4 @@
+import { lookupPublicCardBySlug } from "@/features/cards/cards.queries";
 import { getFullUserProfile } from "@/features/profile/profile.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { resolveRequestSiteUrl } from "@/lib/site-url";
@@ -8,6 +9,7 @@ import {
   type BadgeType,
   type EmailSignatureFieldToggles,
   type QrStyle,
+  type ShareBlockedReason,
   type SharingConfig,
   type SharingWorkspaceBundle,
   type VirtualBackgroundFieldToggles,
@@ -36,10 +38,37 @@ export async function getSharingWorkspaceBundle(): Promise<SharingWorkspaceBundl
   const profile = await getFullUserProfile();
 
   const siteBase = await resolveRequestSiteUrl();
+  const rawSlug = profile.card.usernameSlug?.trim() || "";
+  const hasPersistedSlug =
+    profile.hasPersistedSlug !== undefined
+      ? profile.hasPersistedSlug && Boolean(rawSlug)
+      : Boolean(rawSlug);
+  const slug = encodeURIComponent(rawSlug);
+  const publicProfileUrl = hasPersistedSlug ? `${siteBase}/p/${slug}` : "";
+  const qrProfileUrl = publicProfileUrl ? `${publicProfileUrl}?src=qr` : "";
 
-  const slug = encodeURIComponent(profile.card.usernameSlug);
-  const publicProfileUrl = `${siteBase}/p/${slug}`;
-  const qrProfileUrl = `${publicProfileUrl}?src=qr`;
+  let canShare = false;
+  let shareBlockedReason: ShareBlockedReason = "incomplete";
+
+  if (!hasPersistedSlug) {
+    shareBlockedReason = "missing_slug";
+  } else if (!profile.card.isPublic) {
+    shareBlockedReason = "private";
+  } else if (profile.profileCompletionPercent < 100) {
+    shareBlockedReason = "incomplete";
+  } else if (isPublicSupabaseConfigured()) {
+    const publicLookup = await lookupPublicCardBySlug(rawSlug);
+    if (publicLookup.status === "found") {
+      canShare = true;
+      shareBlockedReason = "none";
+    } else {
+      canShare = false;
+      shareBlockedReason = "unavailable";
+    }
+  } else {
+    canShare = true;
+    shareBlockedReason = "none";
+  }
 
   const config: SharingConfig = {
     ...DEFAULT_SHARING_CONFIG,
@@ -139,5 +168,7 @@ export async function getSharingWorkspaceBundle(): Promise<SharingWorkspaceBundl
     publicProfileUrl,
     qrProfileUrl,
     sharingTableReady,
+    canShare,
+    shareBlockedReason,
   };
 }
