@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getPublicCardBySlug } from "@/features/cards/cards.queries";
+import { lookupPublicCardBySlug } from "@/features/cards/cards.queries";
 import { getCardShareEligibilityBySlug } from "@/features/cards/share-eligibility";
 import { generateVCardString } from "@/features/cards/cards.types";
 import { getSiteUrl } from "@/lib/env";
@@ -15,14 +15,36 @@ export async function GET(
   context: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await context.params;
-  const card = await getPublicCardBySlug(slug);
+  const lookup = await lookupPublicCardBySlug(slug);
 
-  if (!card) {
+  if (lookup.status === "error") {
+    return NextResponse.json(
+      { ok: false, error: lookup.message },
+      { status: 503 }
+    );
+  }
+
+  if (lookup.status === "not_found") {
+    const eligibility = await getCardShareEligibilityBySlug(slug);
+    if (eligibility.exists && !eligibility.isShareable) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: eligibility.isPublic
+            ? "Profile must be 100% complete before sharing or downloading a vCard."
+            : "This profile is private and cannot be downloaded.",
+          completionPercent: eligibility.completionPercent,
+        },
+        { status: 403 }
+      );
+    }
     return NextResponse.json(
       { ok: false, error: "Public profile not found." },
       { status: 404 }
     );
   }
+
+  const card = lookup.card;
 
   const eligibility = await getCardShareEligibilityBySlug(slug, card);
   if (!eligibility.isShareable) {

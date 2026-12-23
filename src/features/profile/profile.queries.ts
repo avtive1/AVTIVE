@@ -527,6 +527,7 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
   let activeCardReady = Boolean(
     persistedPersonalName && persistedPersonalTitle && (persistedPersonalSlug || usernameSlug)
   );
+  let hasPersistedSlug = Boolean(persistedPersonalSlug.trim());
 
   const workspacesState = await workspacesPromise;
   const activeWorkspace = workspacesState.activeWorkspace;
@@ -610,6 +611,7 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     activeCardPersistedPhone = phone;
     activeCardPersistedAddress = address;
     activeCardReady = Boolean(wsCard?.title?.trim() && wsCard?.username_slug?.trim());
+    hasPersistedSlug = Boolean(wsCard?.username_slug?.trim());
   }
 
   // Load published recommendations scoped strictly to the active workspace
@@ -718,6 +720,7 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     personalUserName,
     personalAvatarUrl,
     activeCardReady,
+    hasPersistedSlug,
     onboardingCompleted: Boolean(meta.onboarding_completed),
     isPlatformAdmin,
     notifications,

@@ -13,6 +13,7 @@ type OnboardingShellProps = {
   fullName?: string;
   avatarUrl?: string | null;
   backFallbackHref?: string;
+  navigating?: boolean;
   children: ReactNode;
 };
 
@@ -24,10 +25,20 @@ type OnboardingShellProps = {
 export function OnboardingShell({
   currentStep,
   backFallbackHref = "/onboarding/welcome",
+  navigating = false,
   children,
 }: OnboardingShellProps) {
   return (
     <div className="flex min-h-screen flex-col bg-[#F9FAFB]">
+      {navigating ? (
+        <div
+          role="progressbar"
+          aria-label="Navigating onboarding step"
+          className="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-blue-100"
+        >
+          <div className="h-full w-1/2 animate-pulse bg-[#335CFF]" />
+        </div>
+      ) : null}
       <header className="border-b border-gray-100 bg-white">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:flex-nowrap sm:px-8 sm:py-4">
           <div className="flex shrink-0 items-center">
