@@ -206,116 +206,131 @@ export function HeroSection({ currentHost = "" }: HeroSectionProps) {
       </div>
 
       {/* Desktop Hero Composition (lg+) */}
-      <div className="relative mx-auto hidden h-[90vh] w-full max-w-[1920px] items-center justify-center gap-5 overflow-hidden lg:flex">
+      <div className="relative mx-auto hidden min-h-[600px] w-full max-w-[1600px] items-center justify-center gap-5 overflow-x-clip px-4 pb-6 lg:flex lg:h-[660px] xl:h-[700px]">
         <div className="relative hidden h-full w-full lg:flex lg:justify-center">
           <Image
             src="/hero/color_background2.svg"
             alt="Avtive digital networking comparison backdrop"
             fill
             priority
+            className="object-contain object-center"
           />
 
           {/* Right Solution Overlay */}
-          <div className="absolute hidden lg:top-1/2 lg:right-[110px] lg:block lg:-translate-y-1/2 xl:right-52 2xl:right-72">
-            <Image
-              src="/hero/icons/digital.svg"
-              alt="Digital business cards"
-              width={440}
-              height={140}
-              priority
-              className="relative top-5 left-[-30px] h-fit w-60"
-            />
-
-            <div className="relative bottom-[72px] left-40 flex max-w-34 gap-1">
-              <Image
-                src="/animate-icons/tick.svg"
-                alt=""
-                height={21}
-                width={21}
-                priority
-                className="duration-1000"
-              />
-              <p className="text-[10px] font-medium">
-                Smart introductions <br />
-                and engagement tools
-              </p>
+          <div className="absolute hidden lg:top-1/2 lg:right-6 lg:block lg:-translate-y-1/2 xl:right-20 2xl:right-32">
+            <div className="flex w-[260px] flex-col gap-2.5 rounded-2xl border border-[#B3E8D8] bg-white/90 p-3.5 shadow-sm backdrop-blur-xs xl:w-[290px]">
+              <div className="flex items-start gap-2">
+                <Image
+                  src="/animate-icons/tick.svg"
+                  alt=""
+                  height={20}
+                  width={20}
+                  priority
+                  className="mt-0.5 shrink-0"
+                />
+                <p className="text-xs leading-snug font-semibold text-gray-900">
+                  Digital business cards with auto-sync &amp; instant sharing
+                </p>
+              </div>
+              <div className="flex items-start gap-2">
+                <Image
+                  src="/animate-icons/tick.svg"
+                  alt=""
+                  height={20}
+                  width={20}
+                  priority
+                  className="mt-0.5 shrink-0"
+                />
+                <p className="text-xs leading-snug font-medium text-gray-800">
+                  Smart introductions and engagement tools
+                </p>
+              </div>
+              <div className="flex items-start gap-2">
+                <Image
+                  src="/animate-icons/tick.svg"
+                  alt=""
+                  height={20}
+                  width={20}
+                  priority
+                  className="mt-0.5 shrink-0"
+                />
+                <p className="text-xs leading-snug font-medium text-gray-800">
+                  Interactive, SEO-optimized profiles with real-time updates
+                </p>
+              </div>
+              <div className="flex items-center justify-between gap-2 rounded-full border border-[#0FB287]/40 bg-[#E2F7F1] px-3 py-1.5">
+                <p className="text-[11px] leading-tight font-semibold text-[#15363B]">
+                  AI-powered smart connections &amp; reminders
+                </p>
+                <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-white">
+                  <Image
+                    src="/hero/icons/bell.svg"
+                    alt="AI reminder"
+                    width={14}
+                    height={14}
+                    priority
+                  />
+                </span>
+              </div>
             </div>
-            <div className="relative -bottom-1 left-44 flex max-w-44 gap-1 xl:bottom-2 xl:left-54">
-              <Image
-                src="/animate-icons/tick.svg"
-                alt=""
-                height={21}
-                width={21}
-                priority
-                className="duration-1000"
-              />
-              <p className="text-[10px] font-medium">
-                Interactive, SEO-optimized profiles with real-time updates
-              </p>
-            </div>
-            <Image
-              src="/hero/icons/ai.svg"
-              alt="AI-powered smart connections"
-              width={250}
-              height={40}
-              priority
-              className="relative mt-2 h-fit"
-            />
           </div>
 
           {/* Left Problem Overlay */}
-          <div className="absolute hidden lg:top-1/2 lg:left-5 lg:block lg:-translate-y-1/2 xl:left-28 2xl:left-52">
-            <Card className="relative top-6 flex flex-row items-center gap-2 rounded-[20px] bg-white/50 py-0 pr-4 pl-3">
-              <p className="text-center text-xs font-bold">
-                Missed follow-ups &amp; poor contact management
-              </p>
-              <Image
-                src="/animate-icons/error3.png"
-                alt="Missed follow-up problem"
-                width={35}
-                height={35}
-                priority
-                className="rotate-[-7.18deg] drop-shadow-[0px_6px_4px_rgba(0,0,0,0.25)] duration-1000"
-              />
-            </Card>
-            <Image
-              src="/hero/icons/warring.svg"
-              alt="Time constraints warning"
-              width={180}
-              height={80}
-              priority
-              className="relative left-8 mt-10 h-fit duration-1000"
-            />
-            <Card className="relative left-55 -mt-5 flex max-w-40 flex-col items-center gap-0 overflow-visible rounded-[20px] bg-white/50 p-0 py-1">
-              <Image
-                src="/animate-icons/error3.png"
-                alt="Outdated contact methods"
-                width={35}
-                height={35}
-                priority
-                className="absolute -top-5 rotate-[-7.18deg] drop-shadow-[0px_6px_4px_rgba(0,0,0,0.25)] duration-1000"
-              />
-              <p className="mt-5 mb-1 text-center text-xs leading-tight font-bold">
-                Limited networking
-                <br /> and outdated contact <br />
-                methods
-              </p>
-            </Card>
-
-            <Card className="relative left-0 -mt-5 flex max-w-40 flex-col items-center gap-0 overflow-visible rounded-[20px] bg-white/50 p-0 py-1">
-              <Image
-                src="/animate-icons/error3.png"
-                alt="Awkward interactions"
-                width={35}
-                height={35}
-                priority
-                className="absolute -top-5 rotate-[-7.18deg] drop-shadow-[0px_6px_4px_rgba(0,0,0,0.25)] duration-1000"
-              />
-              <p className="mt-5 mb-1 text-center text-xs leading-tight font-semibold">
-                Awkward interactions <br />
-                and social anxiety
-              </p>
-            </Card>
+          <div className="absolute hidden lg:top-1/2 lg:left-6 lg:block lg:-translate-y-1/2 xl:left-20 2xl:left-32">
+            <div className="flex w-[250px] flex-col gap-2.5 xl:w-[275px]">
+              <Card className="flex flex-row items-center gap-2.5 rounded-2xl border border-red-100 bg-white/90 px-3.5 py-2.5 shadow-sm backdrop-blur-xs">
+                <Image
+                  src="/animate-icons/error3.png"
+                  alt="Missed follow-up problem"
+                  width={26}
+                  height={24}
+                  priority
+                  className="shrink-0"
+                />
+                <p className="text-left text-xs leading-snug font-semibold text-gray-900">
+                  Missed follow-ups &amp; poor contact management
+                </p>
+              </Card>
+              <Card className="flex flex-row items-center gap-2.5 rounded-2xl border border-dashed border-[#E42B31]/60 bg-white/90 px-3.5 py-2.5 shadow-sm backdrop-blur-xs">
+                <Image
+                  src="/animate-icons/error3.png"
+                  alt="Time constraints warning"
+                  width={26}
+                  height={24}
+                  priority
+                  className="shrink-0"
+                />
+                <p className="text-left text-xs leading-snug font-semibold text-gray-900">
+                  Time constraints and weak online presence
+                </p>
+              </Card>
+              <Card className="flex flex-row items-center gap-2.5 rounded-2xl border border-red-100 bg-white/90 px-3.5 py-2.5 shadow-sm backdrop-blur-xs">
+                <Image
+                  src="/animate-icons/error3.png"
+                  alt="Outdated contact methods"
+                  width={26}
+                  height={24}
+                  priority
+                  className="shrink-0"
+                />
+                <p className="text-left text-xs leading-snug font-semibold text-gray-900">
+                  Limited networking and outdated contact methods
+                </p>
+              </Card>
+              <Card className="flex flex-row items-center gap-2.5 rounded-2xl border border-red-100 bg-white/90 px-3.5 py-2.5 shadow-sm backdrop-blur-xs">
+                <Image
+                  src="/animate-icons/error3.png"
+                  alt="Awkward interactions"
+                  width={26}
+                  height={24}
+                  priority
+                  className="shrink-0"
+                />
+                <p className="text-left text-xs leading-snug font-semibold text-gray-900">
+                  Awkward interactions and social anxiety
+                </p>
+              </Card>
+            </div>
           </div>
         </div>
       </div>

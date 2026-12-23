@@ -4,6 +4,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const rpcMock = vi.fn();
 const isAdminConfiguredMock = vi.fn(() => true);
 const serverCreateClientMock = vi.fn();
+const getShareEligibilityMock = vi.fn(async () => ({
+  ownerUserId: "owner-1",
+  completionPercent: 100,
+  isShareable: true,
+}));
+
+vi.mock("@/features/cards/share-eligibility", () => ({
+  getCardShareEligibilityBySlug: () => getShareEligibilityMock(),
+}));
 
 vi.mock("@/lib/env", () => ({
   isPublicSupabaseConfigured: () => true,
@@ -74,6 +83,32 @@ describe("Public Leads & Connection Response API routes (hardened)", () => {
     serverCreateClientMock.mockReset();
     isAdminConfiguredMock.mockReset();
     isAdminConfiguredMock.mockReturnValue(true);
+    getShareEligibilityMock.mockReset();
+    getShareEligibilityMock.mockResolvedValue({
+      ownerUserId: "owner-1",
+      completionPercent: 100,
+      isShareable: true,
+    });
+  });
+
+  it("blocks public lead submissions with HTTP 403 when profile completion is below 100%", async () => {
+    getShareEligibilityMock.mockResolvedValueOnce({
+      ownerUserId: "owner-1",
+      completionPercent: 88,
+      isShareable: false,
+    });
+
+    const req = makeJsonRequest("http://localhost:3000/api/public/leads", {
+      slug: "incomplete-card",
+      source: "link",
+      clientSubmissionId: "client-sub-incomplete-1",
+      visitorName: "Jane Doe",
+      visitorEmail: "jane@example.com",
+      communicationConsent: true,
+    });
+    const res = await submitLeadPost(req);
+    expect(res.status).toBe(403);
+    expect(rpcMock).not.toHaveBeenCalled();
   });
 
   it("extracts trusted validated client IPs and rejects spoofed/malformed values", () => {

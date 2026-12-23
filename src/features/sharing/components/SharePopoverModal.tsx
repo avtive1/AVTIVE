@@ -6,6 +6,7 @@ import {
   Check,
   Copy,
   Download,
+  Lock,
   Mail,
   MessageCircle,
   Plus,
@@ -27,11 +28,13 @@ type SharePopoverModalProps = {
   publicProfileUrl: string;
   qrProfileUrl: string;
   config: SharingConfig;
+  profileCompletionPercent?: number;
+  nextIncompleteProfileHref?: string;
 };
 
 /**
- * Share modal popover matching Avtive.pdf Page 15:
- * Profile URL, Copy, My Avtive card link, QR preview, PNG Download, social share intents, and Add More.
+ * Share modal popover matching Avtive.pdf Page 15.
+ * Blocks all sharing actions until profile completion reaches 100%.
  */
 export function SharePopoverModal({
   open,
@@ -41,6 +44,8 @@ export function SharePopoverModal({
   publicProfileUrl,
   qrProfileUrl,
   config,
+  profileCompletionPercent = 100,
+  nextIncompleteProfileHref = "/profile",
 }: SharePopoverModalProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const [copied, setCopied] = useState(false);
@@ -53,10 +58,12 @@ export function SharePopoverModal({
 
   if (!open) return null;
 
+  const canShare = profileCompletionPercent >= 100;
   const shareUrlWithSource = `${publicProfileUrl}?src=link`;
-  const shareText = `Connect with ${profileName} on Avtive`;
+  const shareText = `Connect with ${profileName} on avtive`;
 
   const handleCopy = async () => {
+    if (!canShare) return;
     try {
       await navigator.clipboard.writeText(shareUrlWithSource);
       setCopied(true);
@@ -67,6 +74,7 @@ export function SharePopoverModal({
   };
 
   const handleDownloadQr = async () => {
+    if (!canShare) return;
     setDownloadError("");
     setDownloading(true);
     try {
@@ -140,6 +148,26 @@ export function SharePopoverModal({
           </button>
         </div>
 
+        {!canShare ? (
+          <div className="mt-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-center">
+            <Lock className="mx-auto size-5 text-amber-600" />
+            <p className="text-sm font-semibold text-gray-900">
+              Complete your profile to share ({profileCompletionPercent}%)
+            </p>
+            <p className="text-xs text-gray-600">
+              You must complete 100% of your profile before sharing your link,
+              QR code, or social card.
+            </p>
+            <Link
+              href={nextIncompleteProfileHref}
+              onClick={onClose}
+              className="inline-flex h-9 items-center justify-center rounded-lg bg-[#335CFF] px-4 text-xs font-semibold text-white hover:bg-[#294EE0]"
+            >
+              Complete Profile
+            </Link>
+          </div>
+        ) : (
+        <>
         {/* Profile URL + Copy */}
         <div className="mt-4 flex items-center gap-2 rounded-xl border border-gray-200 bg-[#F9FAFB] p-1.5">
           <input
@@ -320,6 +348,8 @@ export function SharePopoverModal({
             ) : null}
           </div>
         ) : null}
+        </>
+        )}
       </div>
     </div>
   );

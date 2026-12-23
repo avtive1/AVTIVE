@@ -12,7 +12,7 @@ const FAQ_ITEMS = [
     question:
       "How can I get early access to the Avtive App and be among the first users?",
     answer:
-      "To get early access to Avtive, you can create your free Avtive account directly or join our waitlist on the website. Early users get priority access to our digital business card app and upcoming mobile releases.",
+      "You can create your free avtive account directly from the website to build and share your digital business card right away.",
   },
   {
     id: "item-2",

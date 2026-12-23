@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   IdCard,
   Image as ImageIcon,
+  Lock,
   Mail,
   QrCode,
   Upload,
@@ -77,6 +78,7 @@ export function SharingWorkspaceShell({
   const [shareOpen, setShareOpen] = useState(false);
 
   const displayShortUrl = publicProfileUrl.replace(/^https?:\/\//i, "");
+  const canShare = profile.profileCompletionPercent >= 100;
 
   return (
     <div className="flex min-h-dvh w-full bg-[#F9FAFB]">
@@ -139,6 +141,24 @@ export function SharingWorkspaceShell({
         </div>
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
+          {!canShare ? (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+              <div className="flex items-center gap-2">
+                <Lock className="size-4 shrink-0 text-amber-600" />
+                <span>
+                  <strong>Sharing is locked ({profile.profileCompletionPercent}% complete).</strong>{" "}
+                  Complete 100% of your profile before copying links, downloading QR codes, or sharing publicly.
+                </span>
+              </div>
+              <Link
+                href={profile.nextIncompleteProfileHref}
+                className="inline-flex h-8 shrink-0 items-center rounded-lg bg-[#335CFF] px-3 text-xs font-semibold text-white hover:bg-[#294EE0]"
+              >
+                {profile.nextIncompleteProfileLabel}
+              </Link>
+            </div>
+          ) : null}
+
           {!sharingTableReady ? (
             <Alert variant="warning" className="mb-5 text-xs">
               Sharing preset storage is temporarily unavailable. Live QR
@@ -198,11 +218,12 @@ export function SharingWorkspaceShell({
                   </Link>
                   <button
                     type="button"
-                    aria-label="Open share options"
-                    onClick={() => setShareOpen(true)}
-                    className="inline-flex h-10 w-11 shrink-0 items-center justify-center border-l border-gray-200 bg-[#EEF2FF] text-[#335CFF] transition-colors hover:bg-[#E0E7FF]"
+                    disabled={!canShare}
+                    aria-label={canShare ? "Open share options" : "Sharing locked until profile is 100% complete"}
+                    onClick={() => canShare && setShareOpen(true)}
+                    className="inline-flex h-10 w-11 shrink-0 items-center justify-center border-l border-gray-200 bg-[#EEF2FF] text-[#335CFF] transition-colors hover:bg-[#E0E7FF] disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
                   >
-                    <Upload className="size-4" />
+                    {canShare ? <Upload className="size-4" /> : <Lock className="size-4" />}
                   </button>
                 </div>
 
@@ -221,6 +242,8 @@ export function SharingWorkspaceShell({
         publicProfileUrl={publicProfileUrl}
         qrProfileUrl={qrProfileUrl}
         config={config}
+        profileCompletionPercent={profile.profileCompletionPercent}
+        nextIncompleteProfileHref={profile.nextIncompleteProfileHref}
       />
     </div>
   );

@@ -4,9 +4,8 @@ import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Briefcase,
   FileText,
-  GraduationCap,
+  Loader2,
   Plus,
   RefreshCw,
   Trash2,
@@ -179,9 +178,6 @@ function ReviewedSectionPanel({
     setNewService("");
   };
 
-  const experienceHighlights = draft.parsed.experienceHighlights ?? [];
-  const educationHighlights = draft.parsed.educationHighlights ?? [];
-
   return (
     <section
       aria-label="Review extracted resume details"
@@ -204,7 +200,7 @@ function ReviewedSectionPanel({
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/onboarding/resume"
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50"
           >
             <RefreshCw className="size-3.5" />
             <span>Replace Resume</span>
@@ -213,21 +209,13 @@ function ReviewedSectionPanel({
             type="button"
             variant="outline"
             onClick={onDiscard}
-            className="h-8 gap-1 rounded-lg border-gray-200 px-2.5 text-xs text-gray-600 hover:text-red-600"
+            className="h-9 gap-1.5 rounded-lg border-gray-200 px-3 text-xs font-semibold text-gray-600 hover:text-red-600"
           >
             <Trash2 className="size-3.5" />
             <span>Discard</span>
           </Button>
         </div>
       </div>
-
-      {draft.warnings.length > 0 ? (
-        <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-800">
-          {draft.warnings.map((warning, idx) => (
-            <p key={idx}>{warning}</p>
-          ))}
-        </div>
-      ) : null}
 
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         <div className="space-y-1">
@@ -363,14 +351,15 @@ function ReviewedSectionPanel({
               }
             }}
             placeholder="Add a service you offer (optional)"
-            className="h-9 flex-1 rounded-lg border-gray-200 bg-white text-xs"
+            className="h-10 flex-1 rounded-lg border-gray-200 bg-white text-sm"
           />
           <Button
             type="button"
             variant="outline"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={handleAddService}
             disabled={!newService.trim() || reviewedServices.length >= 12}
-            className="h-9 shrink-0 gap-1 rounded-lg border-gray-200 px-3 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            className="h-10 min-w-[84px] shrink-0 gap-1.5 rounded-lg border-gray-200 px-4 text-xs font-semibold text-gray-800 hover:bg-gray-50"
           >
             <Plus className="size-3.5" />
             <span>Add</span>
@@ -406,41 +395,6 @@ function ReviewedSectionPanel({
           </div>
         ) : null}
       </div>
-
-      {experienceHighlights.length > 0 || educationHighlights.length > 0 ? (
-        <div className="grid grid-cols-1 gap-3 rounded-xl border border-gray-100 bg-gray-50/70 p-3 sm:grid-cols-2">
-          {experienceHighlights.length > 0 ? (
-            <div className="space-y-1">
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-gray-700">
-                <Briefcase className="size-3.5 text-[#335CFF]" />
-                <span>Detected Experience</span>
-              </p>
-              <ul className="space-y-1 text-xs text-gray-600">
-                {experienceHighlights.map((line, i) => (
-                  <li key={i} className="truncate" title={line}>
-                    • {line}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {educationHighlights.length > 0 ? (
-            <div className="space-y-1">
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-gray-700">
-                <GraduationCap className="size-3.5 text-[#335CFF]" />
-                <span>Detected Education</span>
-              </p>
-              <ul className="space-y-1 text-xs text-gray-600">
-                {educationHighlights.map((line, i) => (
-                  <li key={i} className="truncate" title={line}>
-                    • {line}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
 
       {reviewedSocialLinks.length > 0 ? (
         <div className="space-y-1.5">
@@ -878,7 +832,7 @@ export function AddDetailsForm({
       }
 
       clearPendingResumeDraft(userId);
-      // Route to Step 4 ("Get Your Digital Card"), preserving any workspace invite ?next=
+      // Route straight to /dashboard (or preserved workspace invite ?next=) after saving details
       let resolvedNext = nextPath ? sanitizeRedirectPath(nextPath, "") : "";
       if (!resolvedNext) {
         try {
@@ -893,10 +847,8 @@ export function AddDetailsForm({
         }
       }
 
-      const step4Url = resolvedNext
-        ? `${result.redirectTo}?next=${encodeURIComponent(resolvedNext)}`
-        : result.redirectTo;
-      router.push(step4Url);
+      const targetUrl = resolvedNext || result.redirectTo;
+      router.push(targetUrl);
       router.refresh();
     } finally {
       setLoading(false);
@@ -1200,9 +1152,16 @@ export function AddDetailsForm({
             <Button
               type="submit"
               disabled={loading}
-              className="h-11 w-full rounded-lg bg-[#335CFF] text-sm font-medium text-white hover:bg-[#294EE0]"
+              className="h-11 w-full gap-2 rounded-lg bg-[#335CFF] text-sm font-semibold text-white hover:bg-[#294EE0]"
             >
-              {loading ? "Saving..." : "Save & Preview Card"}
+              {loading ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <span>Save &amp; Go to Dashboard</span>
+              )}
             </Button>
           </div>
         </form>

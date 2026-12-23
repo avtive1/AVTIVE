@@ -73,7 +73,7 @@ describe("Onboarding reviewed details save & draft isolation", () => {
 
     expect(result).toEqual({
       ok: true,
-      redirectTo: "/onboarding/card",
+      redirectTo: "/dashboard",
     });
 
     const tablesCalled = Array.from(
@@ -95,6 +95,7 @@ describe("Onboarding reviewed details save & draft isolation", () => {
         full_name: "Alice Edited",
         title: "Staff Designer",
         organization: "Avtive Studio",
+        onboarding_completed: true,
       },
     });
   });

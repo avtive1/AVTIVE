@@ -163,8 +163,9 @@ export function SkillsPicker({
           type="button"
           variant="outline"
           disabled={!query.trim() || skills.length >= maxSkills}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => addSkillName(query)}
-          className="h-10 shrink-0 rounded-xl border-gray-200 px-3.5 text-xs font-medium"
+          className="h-10 min-w-[84px] shrink-0 gap-1.5 rounded-lg border-gray-200 px-4 text-xs font-semibold text-gray-800 hover:bg-gray-50"
         >
           <Plus className="size-3.5" />
           <span>Add</span>
@@ -215,8 +216,9 @@ export function SkillsPicker({
                     key={`${item.category}:${item.name}`}
                     type="button"
                     disabled={skills.length >= maxSkills}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => addSkillName(item.name)}
-                    className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-700 transition-colors hover:border-[#335CFF] hover:bg-blue-50/50 hover:text-[#335CFF] disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-1 rounded-full border border-gray-200 bg-white px-2.5 text-xs text-gray-700 transition-colors hover:border-[#335CFF] hover:bg-blue-50/50 hover:text-[#335CFF] disabled:opacity-50"
                   >
                     <Plus className="size-3 text-gray-400" />
                     <span>{item.name}</span>
@@ -234,12 +236,7 @@ export function SkillsPicker({
               </p>
             )}
           </div>
-        ) : (
-          <p className="text-[11px] text-gray-500">
-            Click &ldquo;Browse categories&rdquo; or start typing to pick from
-            12 professional categories or add any custom skill.
-          </p>
-        )}
+        ) : null}
       </div>
 
       {error ? (

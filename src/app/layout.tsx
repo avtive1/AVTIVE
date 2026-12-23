@@ -37,8 +37,16 @@ const lufga = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Avtive",
+  title: "avtive",
   description: "Collect and share your business info at every event.",
+  icons: {
+    icon: [
+      { url: "/launching/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon.png", type: "image/png" },
+    ],
+    shortcut: "/favicon.png",
+    apple: "/favicon.png",
+  },
 };
 
 export default function RootLayout({

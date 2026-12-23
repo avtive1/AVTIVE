@@ -50,6 +50,7 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
     setSavedConfig(bundle.config);
     setConfig(bundle.config);
   }
+  const canShare = bundle.profile.profileCompletionPercent >= 100;
 
   const handleUploadLogo = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -86,6 +87,7 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
   };
 
   const handleCopyUrl = async () => {
+    if (!canShare) return;
     try {
       await navigator.clipboard.writeText(bundle.qrProfileUrl);
       setCopied(true);
@@ -96,6 +98,7 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
   };
 
   const handleDownloadPng = async () => {
+    if (!canShare) return;
     setErrorMessage("");
     setDownloading(true);
     try {
@@ -169,12 +172,18 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
 
       <Button
         type="button"
-        disabled={downloading}
+        disabled={downloading || !canShare}
         onClick={() => void handleDownloadPng()}
-        className="h-10 w-full gap-2 rounded-xl bg-[#335CFF] text-xs font-semibold text-white hover:bg-[#294EE0]"
+        className="h-10 w-full gap-2 rounded-xl bg-[#335CFF] text-xs font-semibold text-white hover:bg-[#294EE0] disabled:bg-gray-200 disabled:text-gray-500"
       >
         <Download className="size-4" />
-        <span>{downloading ? "Exporting PNG..." : "Download QR PNG"}</span>
+        <span>
+          {!canShare
+            ? "Complete Profile (100%) to Download"
+            : downloading
+              ? "Exporting PNG..."
+              : "Download QR PNG"}
+        </span>
       </Button>
     </div>
   );
@@ -273,9 +282,10 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
             />
             <button
               type="button"
+              disabled={!canShare}
               onClick={() => void handleCopyUrl()}
               aria-label="Copy profile QR URL"
-              className="inline-flex h-11 items-center gap-1.5 border-l border-gray-200 bg-[#EEF2FF] px-3.5 text-xs font-semibold text-[#335CFF] hover:bg-[#E0E7FF]"
+              className="inline-flex h-11 items-center gap-1.5 border-l border-gray-200 bg-[#EEF2FF] px-3.5 text-xs font-semibold text-[#335CFF] hover:bg-[#E0E7FF] disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
             >
               {copied ? (
                 <>

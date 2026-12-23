@@ -145,7 +145,7 @@ export function BusinessCards() {
   }, [isAutoScrolling]);
 
   const cardClassName =
-    "flex min-h-[360px] w-full max-w-[320px] flex-col rounded-[24px] border-2 border-[#EBEBEB] bg-[#F7F7F7] sm:h-[360px] md:h-[360px] md:w-[320px] md:min-w-[320px] md:max-h-[360px]";
+    "flex min-h-[372px] w-full max-w-[320px] flex-col rounded-[24px] border border-[#E5E7EB] bg-[#F7F7F7] md:w-[320px] md:min-w-[320px]";
 
   const renderCard = (cardData: (typeof CARDS_DATA)[number]) => {
     switch (cardData.type) {

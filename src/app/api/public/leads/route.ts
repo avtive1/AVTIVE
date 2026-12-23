@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { getCardShareEligibilityBySlug } from "@/features/cards/share-eligibility";
 import { publicLeadSubmitSchema } from "@/features/leads/leads.schemas";
 import { normalizePublicLeadSource } from "@/features/leads/leads.types";
 import { dispatchUserNotification } from "@/features/notifications/notifications.server";
@@ -74,6 +75,17 @@ export async function POST(request: NextRequest) {
       );
     }
   }
+  const eligibility = await getCardShareEligibilityBySlug(data.slug);
+  if (!eligibility.isShareable) {
+    return NextResponse.json(
+      {
+        error:
+          "This profile is not yet available for public sharing or connections.",
+      },
+      { status: 403 }
+    );
+  }
+
   const normalizedSource = normalizePublicLeadSource(data.source);
   const clientIp = extractTrustedClientIp(request);
   const ipHash = sha256Hex(clientIp).slice(0, 24);
