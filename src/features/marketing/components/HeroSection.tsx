@@ -175,7 +175,7 @@ export function HeroSection({ currentHost = "" }: HeroSectionProps) {
   const [isProblemOpen, setIsProblemOpen] = useState(false);
   const [isSolutionOpen, setIsSolutionOpen] = useState(false);
 
-  const authEntryHref = buildMarketingToAppHref("/welcome", {
+  const authEntryHref = buildMarketingToAppHref("/signup", {
     source: "marketing_hero",
     incomingParams: searchParams,
     currentHost,
