@@ -54,7 +54,7 @@ export function FAQSection() {
             </a>{" "}
             or{" "}
             <a
-              href="https://wa.me/923125175041"
+              href="https://wa.me/923223315222"
               target="_blank"
               rel="noopener noreferrer"
               className="cursor-pointer text-deepblue underline-offset-2 hover:underline"

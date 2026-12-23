@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { UnsubscribeView } from "@/features/marketing/components/UnsubscribeView";
 
 export const metadata: Metadata = {
-  title: "Unsubscribe | Avtive",
+  title: "avtive",
   description: "Manage your Avtive marketing email preferences.",
   robots: { index: false, follow: false },
 };

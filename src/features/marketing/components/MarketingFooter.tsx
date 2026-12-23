@@ -17,7 +17,7 @@ export function MarketingFooter({
 }: MarketingFooterProps) {
   const searchParams = useSearchParams();
   const anchorPrefix = homeHref === "/" ? "" : homeHref;
-  const authEntryHref = buildMarketingToAppHref("/welcome", {
+  const authEntryHref = buildMarketingToAppHref("/signup", {
     source: "marketing_footer",
     incomingParams: searchParams,
     currentHost,
@@ -60,8 +60,14 @@ export function MarketingFooter({
               Frequently Asked
             </Link>
             <Link
+              href="/beta-access"
+              className="text-sm font-medium text-gray-700 transition-colors hover:text-[#335CFF]"
+            >
+              Beta Access
+            </Link>
+            <Link
               href={authEntryHref}
-              className="inline-flex h-9 items-center rounded-lg bg-[#335CFF] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#294EE0]"
+              className="text-sm font-medium text-gray-700 transition-colors hover:text-[#335CFF]"
             >
               Login / Sign Up
             </Link>
@@ -74,7 +80,7 @@ export function MarketingFooter({
             </h2>
 
             <a
-              href="https://wa.me/923125175041"
+              href="https://wa.me/923223315222"
               target="_blank"
               rel="noopener noreferrer"
               className="flex w-full max-w-[280px] items-center justify-between gap-3 rounded-xl bg-[#0A3E94] px-4 py-3 text-white transition-opacity hover:opacity-95"
@@ -93,11 +99,11 @@ export function MarketingFooter({
             </a>
 
             <a
-              href="tel:+923125175041"
+              href="tel:+923223315222"
               className="w-full max-w-[280px] rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-left text-gray-900 transition-colors hover:border-[#335CFF]/40"
             >
               <p className="text-xs font-medium text-gray-500">Call us</p>
-              <p className="text-sm font-semibold">+92 312 5175041</p>
+              <p className="text-sm font-semibold">+923223315222</p>
             </a>
 
             <a

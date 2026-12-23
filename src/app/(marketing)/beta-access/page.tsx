@@ -1,9 +1,30 @@
-import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { BetaAccessSection } from "@/features/marketing/components/BetaAccessSection";
+import { MarketingFooter } from "@/features/marketing/components/MarketingFooter";
+import { MarketingNavbar } from "@/features/marketing/components/MarketingNavbar";
+import { normalizeHostname } from "@/features/marketing/marketing-links";
 
-/**
- * Legacy /beta-access waitlist screen has been removed per product requirements.
- * Redirect visitors cleanly to the unified /welcome authentication entry screen.
- */
-export default function BetaAccessPage() {
-  redirect("/welcome");
+export const metadata: Metadata = {
+  title: "avtive",
+  description:
+    "avtive Web Beta is live now. Create your digital business card and transform the way you connect.",
+};
+
+export default async function BetaAccessPage() {
+  const hdrs = await headers();
+  const currentHost = normalizeHostname(
+    hdrs.get("x-forwarded-host") || hdrs.get("host")
+  );
+
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+      <MarketingNavbar currentHost={currentHost} homeHref="/" />
+      <main>
+        <BetaAccessSection currentHost={currentHost} homeHref="/" />
+      </main>
+      <MarketingFooter currentHost={currentHost} homeHref="/" />
+    </Suspense>
+  );
 }

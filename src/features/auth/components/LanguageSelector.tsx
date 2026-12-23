@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { Check, ChevronDown, Globe, Search } from "lucide-react";
+import { isRtlLocale, LOCALE_COOKIE_NAME, resolveUiLocale } from "@/i18n/config";
 import {
   findLanguageOption,
-  getAllLanguageOptions,
+  getUiTranslatedLanguageOptions,
   normalizeIsoLanguageCode,
 } from "@/lib/validation/languages";
 
@@ -24,33 +27,57 @@ function subscribeLanguage(callback: () => void) {
 
 function readStoredLanguage(): string {
   try {
+    const cookieMatch = document.cookie
+      .split(";")
+      .map((c) => c.trim())
+      .find((c) => c.startsWith(`${LOCALE_COOKIE_NAME}=`));
+    if (cookieMatch) {
+      const cookieVal = decodeURIComponent(
+        cookieMatch.slice(LOCALE_COOKIE_NAME.length + 1)
+      );
+      if (cookieVal) return normalizeIsoLanguageCode(cookieVal);
+    }
     const raw = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    return raw ? normalizeIsoLanguageCode(raw) : "en-US";
+    return raw ? normalizeIsoLanguageCode(raw) : "";
   } catch {
-    return "en-US";
+    return "";
   }
 }
 
 function getServerLanguage(): string {
-  return "en-US";
+  return "";
+}
+
+function persistLocaleCookie(uiLocale: string): void {
+  try {
+    document.cookie = `${LOCALE_COOKIE_NAME}=${encodeURIComponent(uiLocale)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  } catch {
+    // Ignore cookie errors in restricted contexts
+  }
 }
 
 /**
- * Standardized searchable ISO 639-1 / BCP-47 language selector for auth/entry views.
- * Uses the exact same registry as General Settings and persists selection in localStorage.
+ * Searchable language selector powered by next-intl.
+ * Displays ONLY genuinely translated UI languages and persists the chosen locale
+ * via cookie + localStorage so refreshes and navigation keep the translated UI.
  */
 export function LanguageSelector() {
-  const selectedCode = useSyncExternalStore(
+  const router = useRouter();
+  const activeLocale = useLocale();
+  const t = useTranslations("language");
+  const storedCode = useSyncExternalStore(
     subscribeLanguage,
     readStoredLanguage,
     getServerLanguage
   );
+  const selectedCode = storedCode || normalizeIsoLanguageCode(activeLocale);
+
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const allLanguages = useMemo(() => getAllLanguageOptions(), []);
+  const translatedLanguages = useMemo(() => getUiTranslatedLanguageOptions(), []);
   const selectedOption = useMemo(
     () => findLanguageOption(selectedCode),
     [selectedCode]
@@ -58,17 +85,15 @@ export function LanguageSelector() {
 
   const filteredLanguages = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return allLanguages.slice(0, 40);
-    return allLanguages
-      .filter(
-        (lang) =>
-          lang.label.toLowerCase().includes(q) ||
-          lang.nativeName.toLowerCase().includes(q) ||
-          lang.code.toLowerCase().includes(q) ||
-          lang.regionTag.toLowerCase().includes(q)
-      )
-      .slice(0, 50);
-  }, [allLanguages, query]);
+    if (!q) return translatedLanguages;
+    return translatedLanguages.filter(
+      (lang) =>
+        lang.label.toLowerCase().includes(q) ||
+        lang.nativeName.toLowerCase().includes(q) ||
+        lang.code.toLowerCase().includes(q) ||
+        lang.regionTag.toLowerCase().includes(q)
+    );
+  }, [translatedLanguages, query]);
 
   useEffect(() => {
     if (!open) return;
@@ -94,19 +119,24 @@ export function LanguageSelector() {
   }, [open]);
 
   useEffect(() => {
-    document.documentElement.lang = selectedCode.split("-")[0] || "en";
+    const resolved = resolveUiLocale(selectedCode);
+    document.documentElement.lang = resolved;
+    document.documentElement.dir = isRtlLocale(resolved) ? "rtl" : "ltr";
   }, [selectedCode]);
 
   const handleSelect = (code: string) => {
     const normalized = normalizeIsoLanguageCode(code);
+    const uiLocale = resolveUiLocale(normalized);
     setOpen(false);
     setQuery("");
+    persistLocaleCookie(uiLocale);
     try {
       window.localStorage.setItem(LANGUAGE_STORAGE_KEY, normalized);
       window.dispatchEvent(new Event(LANGUAGE_CHANGE_EVENT));
     } catch {
       // Ignore storage errors
     }
+    router.refresh();
   };
 
   return (
@@ -133,7 +163,7 @@ export function LanguageSelector() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search language or code..."
+              placeholder={t("searchPlaceholder")}
               aria-label="Search languages"
               className="h-8 w-full rounded-lg border border-gray-200 bg-[#F9FAFB] pr-2 pl-8 text-xs text-gray-800 focus:border-[#335CFF] focus:bg-white focus:outline-none"
             />
@@ -145,7 +175,7 @@ export function LanguageSelector() {
           >
             {filteredLanguages.length === 0 ? (
               <li className="px-3 py-2 text-xs text-gray-500">
-                No matching languages.
+                {t("noResults")}
               </li>
             ) : (
               filteredLanguages.map((lang) => {

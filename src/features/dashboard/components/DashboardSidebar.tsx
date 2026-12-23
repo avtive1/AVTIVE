@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import {
   BadgeCheck,
@@ -22,6 +23,7 @@ import {
 } from "lucide-react";
 import { AvtiveLogo } from "@/components/layout/AvtiveLogo";
 import { Avatar } from "@/components/ui/avatar";
+import { clearPendingAccountType } from "@/features/auth/account-type-intent";
 import { signOutUser } from "@/features/auth/auth.actions";
 import { clearPendingResumeDraft } from "@/features/onboarding/resume-draft";
 import { WorkspaceSelectorDropdown } from "@/features/workspaces/components/WorkspaceSelectorDropdown";
@@ -70,19 +72,22 @@ export function DashboardSidebar({
   onCloseMobile,
 }: DashboardSidebarProps) {
   const router = useRouter();
+  const tNav = useTranslations("nav");
+  const tCommon = useTranslations("common");
   const [signingOut, setSigningOut] = useState(false);
 
   const handleSignOut = async () => {
     setSigningOut(true);
     try {
       clearPendingResumeDraft();
+      clearPendingAccountType();
       try {
         window.sessionStorage.removeItem("avtive_pending_invite_next");
       } catch {
         // Ignore storage cleanup errors
       }
       await signOutUser();
-      router.push("/login");
+      router.replace("/login");
       router.refresh();
     } finally {
       setSigningOut(false);
@@ -116,7 +121,7 @@ export function DashboardSidebar({
 
         <div>
           <p className="mb-2 px-2.5 text-[11px] font-semibold tracking-wider text-gray-400 uppercase">
-            Tools
+            {tNav("tools")}
           </p>
           <nav aria-label="Workspace navigation" className="space-y-1">
             <Link
@@ -136,7 +141,7 @@ export function DashboardSidebar({
                       : "text-gray-400"
                   }`}
                 />
-                <span>Dashboard</span>
+                <span>{tNav("dashboard")}</span>
               </span>
               {activeNav === "dashboard" ? (
                 <ChevronRight className="size-4 text-gray-500" />
@@ -158,7 +163,7 @@ export function DashboardSidebar({
                     activeNav === "my-card" ? "text-[#335CFF]" : "text-gray-400"
                   }`}
                 />
-                <span>My Card</span>
+                <span>{tNav("myCard")}</span>
               </span>
               {activeNav === "my-card" ? (
                 <ChevronRight className="size-4 text-gray-500" />
@@ -180,7 +185,7 @@ export function DashboardSidebar({
                     activeNav === "contacts" ? "text-[#335CFF]" : "text-gray-400"
                   }`}
                 />
-                <span>Contacts</span>
+                <span>{tNav("contacts")}</span>
               </span>
               {activeNav === "contacts" ? (
                 <ChevronRight className="size-4 text-gray-500" />
@@ -202,7 +207,7 @@ export function DashboardSidebar({
                     activeNav === "workspaces" ? "text-[#335CFF]" : "text-gray-400"
                   }`}
                 />
-                <span>Workspaces</span>
+                <span>{tNav("workspaces")}</span>
               </span>
               {activeNav === "workspaces" ? (
                 <ChevronRight className="size-4 text-gray-500" />
@@ -226,7 +231,7 @@ export function DashboardSidebar({
                       : "text-gray-400"
                   }`}
                 />
-                <span>Recommendations</span>
+                <span>{tNav("recommendations")}</span>
               </span>
               {activeNav === "recommendations" ? (
                 <ChevronRight className="size-4 text-gray-500" />
@@ -250,7 +255,7 @@ export function DashboardSidebar({
                       : "text-gray-400"
                   }`}
                 />
-                <span>Verification</span>
+                <span>{tNav("verification")}</span>
               </span>
               {activeNav === "verification" ? (
                 <ChevronRight className="size-4 text-gray-500" />
@@ -272,7 +277,7 @@ export function DashboardSidebar({
                     activeNav === "exports" ? "text-[#335CFF]" : "text-gray-400"
                   }`}
                 />
-                <span>Data Export</span>
+                <span>{tNav("dataExport")}</span>
               </span>
               {activeNav === "exports" ? (
                 <ChevronRight className="size-4 text-gray-500" />
@@ -294,7 +299,7 @@ export function DashboardSidebar({
                     activeNav === "support" ? "text-[#335CFF]" : "text-gray-400"
                   }`}
                 />
-                <span>Support</span>
+                <span>{tNav("support")}</span>
               </span>
               {activeNav === "support" ? (
                 <ChevronRight className="size-4 text-gray-500" />
@@ -317,7 +322,7 @@ export function DashboardSidebar({
                       activeNav === "admin" ? "text-[#335CFF]" : "text-gray-400"
                     }`}
                   />
-                  <span>Platform Admin</span>
+                  <span>{tNav("platformAdmin")}</span>
                 </span>
                 {activeNav === "admin" ? (
                   <ChevronRight className="size-4 text-gray-500" />
@@ -332,7 +337,7 @@ export function DashboardSidebar({
             >
               <span className="flex items-center gap-2.5">
                 <UserCog className="size-4 text-gray-400" />
-                <span>Work Setup</span>
+                <span>{tNav("workSetup")}</span>
               </span>
             </Link>
           </nav>
@@ -347,7 +352,7 @@ export function DashboardSidebar({
         >
           <span className="flex items-center gap-2.5">
             <Bell className="size-3.5 text-gray-400" />
-            <span>Notification Prefs</span>
+            <span>{tNav("notificationPrefs")}</span>
           </span>
         </Link>
         <Link
@@ -357,7 +362,7 @@ export function DashboardSidebar({
         >
           <span className="flex items-center gap-2.5">
             <UserCog className="size-3.5 text-gray-400" />
-            <span>Account &amp; Security</span>
+            <span>{tNav("accountSecurity")}</span>
           </span>
         </Link>
         <Link
@@ -375,7 +380,7 @@ export function DashboardSidebar({
                 activeNav === "settings" ? "text-[#335CFF]" : "text-gray-400"
               }`}
             />
-            <span>Settings</span>
+            <span>{tNav("settings")}</span>
           </span>
         </Link>
         <div className="flex items-center gap-2.5 px-1">
@@ -401,7 +406,7 @@ export function DashboardSidebar({
           className="flex w-full items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 hover:text-gray-900 disabled:opacity-60"
         >
           <LogOut className="size-3.5 text-gray-500" />
-          <span>{signingOut ? "Signing out..." : "Sign Out"}</span>
+          <span>{signingOut ? tCommon("signingOut") : tCommon("signOut")}</span>
         </button>
       </div>
     </div>

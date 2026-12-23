@@ -18,37 +18,53 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
     ? null
     : profile.activeWorkspace.id;
 
-  const { connections, metrics, tablesReady } =
-    await getUserConnectionsAndMetrics(profile.userId, scopedWorkspaceId);
   const notifications = profile.notifications ?? [];
 
   let linkedNotes: DashboardLinkedNoteSummary[] = [];
   let scheduledReminders: DashboardScheduledReminderSummary[] = [];
 
-  if (isPublicSupabaseConfigured()) {
-    const supabase = await createClient();
-    const notesBase = supabase
-      .from("meeting_notes")
-      .select("id, connection_id, title, meeting_date, structured_notes")
-      .order("meeting_date", { ascending: false })
-      .limit(100);
-    const remBase = supabase
-      .from("reminders")
-      .select("id, connection_id, title, person_name, remind_at, status, reminder_type")
-      .in("status", ["scheduled", "sent"])
-      .order("remind_at", { ascending: true })
-      .limit(100);
+  const connectionsPromise = getUserConnectionsAndMetrics(
+    profile.userId,
+    scopedWorkspaceId
+  );
 
-    const [notesRes, remRes] = await Promise.all([
-      scopedWorkspaceId
-        ? notesBase.eq("workspace_id", scopedWorkspaceId)
-        : notesBase.eq("user_id", profile.userId).is("workspace_id", null),
-      scopedWorkspaceId
-        ? remBase.eq("workspace_id", scopedWorkspaceId)
-        : remBase
-            .or(`user_id.eq.${profile.userId},assigned_to_user_id.eq.${profile.userId}`)
-            .is("workspace_id", null),
-    ]);
+  const supplementalPromise = isPublicSupabaseConfigured()
+    ? (async () => {
+        const supabase = await createClient();
+        const notesBase = supabase
+          .from("meeting_notes")
+          .select("id, connection_id, title, meeting_date, structured_notes")
+          .order("meeting_date", { ascending: false })
+          .limit(100);
+        const remBase = supabase
+          .from("reminders")
+          .select(
+            "id, connection_id, title, person_name, remind_at, status, reminder_type"
+          )
+          .in("status", ["scheduled", "sent"])
+          .order("remind_at", { ascending: true })
+          .limit(100);
+
+        return Promise.all([
+          scopedWorkspaceId
+            ? notesBase.eq("workspace_id", scopedWorkspaceId)
+            : notesBase.eq("user_id", profile.userId).is("workspace_id", null),
+          scopedWorkspaceId
+            ? remBase.eq("workspace_id", scopedWorkspaceId)
+            : remBase
+                .or(
+                  `user_id.eq.${profile.userId},assigned_to_user_id.eq.${profile.userId}`
+                )
+                .is("workspace_id", null),
+        ]);
+      })()
+    : Promise.resolve(null);
+
+  const [{ connections, metrics, tablesReady }, supplemental] =
+    await Promise.all([connectionsPromise, supplementalPromise]);
+
+  if (supplemental) {
+    const [notesRes, remRes] = supplemental;
 
     if (!notesRes.error && notesRes.data) {
       linkedNotes = notesRes.data.map((row) => {

@@ -20,9 +20,9 @@ const PRIORITY_REGIONAL_LOCALES: LanguageOption[] = [
   { code: "en-GB", label: "English (United Kingdom)", nativeName: "English", regionTag: "EN-GB", uiTranslated: true },
   { code: "ar-AE", label: "Arabic (UAE)", nativeName: "العربية", regionTag: "AR-AE", uiTranslated: false },
   { code: "ar-SA", label: "Arabic (Saudi Arabia)", nativeName: "العربية", regionTag: "AR-SA", uiTranslated: false },
-  { code: "ur-PK", label: "Urdu (Pakistan)", nativeName: "اردو", regionTag: "UR-PK", uiTranslated: false },
-  { code: "es-ES", label: "Spanish (Spain)", nativeName: "Español", regionTag: "ES-ES", uiTranslated: false },
-  { code: "es-MX", label: "Spanish (Mexico)", nativeName: "Español", regionTag: "ES-MX", uiTranslated: false },
+  { code: "ur-PK", label: "Urdu (Pakistan)", nativeName: "اردو", regionTag: "UR-PK", uiTranslated: true },
+  { code: "es-ES", label: "Spanish (Spain)", nativeName: "Español", regionTag: "ES-ES", uiTranslated: true },
+  { code: "es-MX", label: "Spanish (Mexico)", nativeName: "Español", regionTag: "ES-MX", uiTranslated: true },
   { code: "fr-FR", label: "French (France)", nativeName: "Français", regionTag: "FR-FR", uiTranslated: false },
   { code: "de-DE", label: "German (Germany)", nativeName: "Deutsch", regionTag: "DE-DE", uiTranslated: false },
   { code: "it-IT", label: "Italian (Italy)", nativeName: "Italiano", regionTag: "IT-IT", uiTranslated: false },
@@ -117,7 +117,7 @@ function buildLanguageRegistry(): LanguageOption[] {
       label: formatTitle(englishLabel),
       nativeName: formatTitle(nativeLabel),
       regionTag: iso.toUpperCase(),
-      uiTranslated: iso === "en",
+      uiTranslated: false,
     });
   }
 
@@ -137,6 +137,14 @@ function buildLanguageRegistry(): LanguageOption[] {
 
 export function getAllLanguageOptions(): LanguageOption[] {
   return buildLanguageRegistry();
+}
+
+/**
+ * Returns ONLY languages backed by complete, verified next-intl UI translations
+ * so UI selectors never expose fake or untranslated options.
+ */
+export function getUiTranslatedLanguageOptions(): LanguageOption[] {
+  return buildLanguageRegistry().filter((entry) => entry.uiTranslated);
 }
 
 export function getValidLanguageCodeSet(): Set<string> {
