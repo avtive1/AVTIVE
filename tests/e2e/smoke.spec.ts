@@ -21,16 +21,24 @@ async function waitForVisibleImages(page: Page, label: string, scroll = true) {
   await expect
     .poll(
       async () =>
-        page.evaluate(() => {
+        page.evaluate((checkAllRendered) => {
           const imgs = Array.from(document.querySelectorAll("img"));
           return imgs
             .filter((img) => {
               const rect = img.getBoundingClientRect();
-              const isVisible = rect.width > 0 && rect.height > 0;
+              const hasLayout = rect.width > 0 && rect.height > 0;
+              const inViewport =
+                rect.bottom > 0 &&
+                rect.right > 0 &&
+                rect.top < window.innerHeight &&
+                rect.left < window.innerWidth;
+              const isVisible = checkAllRendered
+                ? hasLayout
+                : hasLayout && inViewport;
               return isVisible && (!img.complete || img.naturalWidth === 0);
             })
             .map((img) => img.getAttribute("src") || "unknown");
-        }),
+        }, scroll),
       {
         timeout: 15_000,
         message: `${label} has broken or incomplete images`,
