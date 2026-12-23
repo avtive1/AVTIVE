@@ -41,7 +41,7 @@ export function BetaAccessSection({
   );
   const isMobile = viewportWidth > 0 && viewportWidth < 640;
 
-  const authEntryHref = buildMarketingToAppHref("/welcome", {
+  const authEntryHref = buildMarketingToAppHref("/signup", {
     source: "marketing_beta_access",
     incomingParams: searchParams,
     currentHost,

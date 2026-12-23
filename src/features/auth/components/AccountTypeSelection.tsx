@@ -126,47 +126,6 @@ export function AccountTypeSelection() {
           className="flex w-full flex-col gap-3"
         >
           <button
-            ref={teamRef}
-            type="button"
-            role="radio"
-            aria-checked={selected === "team"}
-            tabIndex={selected === "team" ? 0 : -1}
-            onClick={() => handleSelect("team")}
-            onKeyDown={handleRadioKeyDown}
-            className={`flex w-full items-center gap-3.5 rounded-xl border p-4 text-left transition-all ${
-              selected === "team"
-                ? "border-[#335CFF] bg-white ring-1 ring-[#335CFF]/15"
-                : "border-gray-200 bg-white hover:border-gray-300"
-            }`}
-          >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600">
-              <Users className="size-4" />
-            </span>
-
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium text-gray-900">
-                My Team
-              </span>
-              <span className="block text-xs text-gray-500">
-                Set up your team on Avtive
-              </span>
-            </span>
-
-            <span
-              aria-hidden="true"
-              className={`flex size-[18px] shrink-0 items-center justify-center rounded-full transition-all ${
-                selected === "team"
-                  ? "border-[5px] border-[#335CFF] bg-white"
-                  : "border-2 border-gray-200 bg-gray-100/80"
-              }`}
-            >
-              {selected !== "team" ? (
-                <span className="size-1.5 rounded-full bg-white" />
-              ) : null}
-            </span>
-          </button>
-
-          <button
             ref={selfRef}
             type="button"
             role="radio"
@@ -202,6 +161,47 @@ export function AccountTypeSelection() {
               }`}
             >
               {selected !== "self" ? (
+                <span className="size-1.5 rounded-full bg-white" />
+              ) : null}
+            </span>
+          </button>
+
+          <button
+            ref={teamRef}
+            type="button"
+            role="radio"
+            aria-checked={selected === "team"}
+            tabIndex={selected === "team" ? 0 : -1}
+            onClick={() => handleSelect("team")}
+            onKeyDown={handleRadioKeyDown}
+            className={`flex w-full items-center gap-3.5 rounded-xl border p-4 text-left transition-all ${
+              selected === "team"
+                ? "border-[#335CFF] bg-white ring-1 ring-[#335CFF]/15"
+                : "border-gray-200 bg-white hover:border-gray-300"
+            }`}
+          >
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600">
+              <Users className="size-4" />
+            </span>
+
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium text-gray-900">
+                My Team
+              </span>
+              <span className="block text-xs text-gray-500">
+                Set up your team on Avtive
+              </span>
+            </span>
+
+            <span
+              aria-hidden="true"
+              className={`flex size-[18px] shrink-0 items-center justify-center rounded-full transition-all ${
+                selected === "team"
+                  ? "border-[5px] border-[#335CFF] bg-white"
+                  : "border-2 border-gray-200 bg-gray-100/80"
+              }`}
+            >
+              {selected !== "team" ? (
                 <span className="size-1.5 rounded-full bg-white" />
               ) : null}
             </span>

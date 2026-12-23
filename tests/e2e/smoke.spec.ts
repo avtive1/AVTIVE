@@ -77,7 +77,7 @@ const PUBLIC_AUTH_ROUTES = [
 ] as const;
 
 test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
-  test("root / serves the unified original AVTIVE landing page with one combined Login / Sign Up button and routes into /welcome -> /login or /signup (with hands artwork)", async ({
+  test("root / serves landing page with #0A3E94 Login / Sign Up, Beta Access, plain-text footer CTA, +923223315222, and routes directly to /signup (My Self above My Team)", async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -91,31 +91,57 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
       })
     ).toBeVisible();
 
-    // Navbar & Hero must display a single combined "Login / Sign Up" button (no separate Login/Create Account)
+    // Navbar displays Beta Access and #0A3E94 Login / Sign Up (no Join Waitlist)
     const banner = page.getByRole("banner");
-    await expect(
-      banner.getByRole("link", { name: /^Login \/ Sign Up$/i })
-    ).toBeVisible();
+    const navLoginBtn = banner.getByRole("link", { name: /^Login \/ Sign Up$/i });
+    await expect(navLoginBtn).toBeVisible();
+    await expect(banner.getByRole("link", { name: /^Beta Access$/i })).toBeVisible();
+    await expect(banner.getByRole("button", { name: /Join Waitlist/i })).toHaveCount(0);
     await expect(banner.getByRole("link", { name: /^Login$/i })).toHaveCount(0);
     await expect(
       banner.getByRole("link", { name: /^Create Account$/i })
     ).toHaveCount(0);
+    const navBg = await navLoginBtn.evaluate(
+      (el) => getComputedStyle(el).backgroundColor
+    );
+    expect(navBg).toBe("rgb(10, 62, 148)");
 
-    // Clicking "Login / Sign Up" opens /welcome auth entry screen with hands artwork
-    await banner.getByRole("link", { name: /^Login \/ Sign Up$/i }).click();
-    await expect(page).toHaveURL(/\/welcome\?source=marketing_navbar$/);
+    // Footer: plain text Login / Sign Up link, Beta Access link, and updated phone number
+    const footer = page.getByRole("contentinfo");
+    const footerLoginLink = footer.getByRole("link", { name: /^Login \/ Sign Up$/i });
+    await expect(footerLoginLink).toBeVisible();
+    const footerBg = await footerLoginLink.evaluate(
+      (el) => getComputedStyle(el).backgroundColor
+    );
+    expect(footerBg).toBe("rgba(0, 0, 0, 0)");
+    await expect(footer.getByRole("link", { name: /^Beta Access$/i })).toBeVisible();
+    await expect(footer.getByText("+923223315222")).toBeVisible();
+    await expect(footer.locator('a[href="tel:+923223315222"]')).toBeVisible();
+    await expect(footer.locator('a[href="https://wa.me/923223315222"]')).toBeVisible();
+
+    // Clicking "Login / Sign Up" opens /signup directly (NOT /welcome) with tab title "avtive"
+    await navLoginBtn.click();
+    await expect(page).toHaveURL(/\/signup\?source=marketing_navbar$/);
+    await expect(page).toHaveTitle("avtive");
     await expect(
       page.getByRole("heading", { name: /Avtive helps you collect and share/i })
     ).toBeVisible();
-    await expect(page.getByRole("radio")).toHaveCount(0);
-    const welcomeHands = page.locator(
+    const selfRadio = page.getByRole("radio", { name: /My Self/i });
+    const teamRadio = page.getByRole("radio", { name: /My Team/i });
+    await expect(selfRadio).toBeVisible();
+    await expect(teamRadio).toBeVisible();
+    // My Self MUST appear above My Team
+    const selfBox = await selfRadio.boundingBox();
+    const teamBox = await teamRadio.boundingBox();
+    expect(selfBox!.y).toBeLessThan(teamBox!.y);
+    const signupHands = page.locator(
       '[data-testid="welcome-hand-artwork"] img'
     );
-    await expect(welcomeHands).toHaveCount(2);
+    await expect(signupHands).toHaveCount(2);
     await expect
       .poll(
         async () =>
-          welcomeHands.evaluateAll((els) =>
+          signupHands.evaluateAll((els) =>
             els.every((el) => {
               const img = el as HTMLImageElement;
               return img.complete && img.naturalWidth > 0;
@@ -125,24 +151,27 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
       )
       .toBe(true);
 
-    // Login option on /welcome opens existing /login page preserving attribution
+    // Login option on /signup opens existing /login page preserving attribution
     await page.getByRole("link", { name: /^Login$/i }).click();
     await expect(page).toHaveURL(/\/login\?source=marketing_navbar$/);
+    await expect(page).toHaveTitle("avtive");
     await expect(
       page.getByRole("heading", { name: /Login to your account/i })
     ).toBeVisible();
     expect(pageErrors).toEqual([]);
   });
 
-  test("Welcome -> Sign Up -> My Team / My Self (with hands artwork) -> Register preserves selection and Back navigation to unified / root", async ({
+  test("legacy /welcome redirects to /signup preserving attribution; My Self / My Team -> Register preserves selection and Back navigation to unified / root", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/welcome", { waitUntil: "networkidle" });
+    await page.goto("/welcome?source=marketing_navbar&utm_source=qa", {
+      waitUntil: "networkidle",
+    });
 
-    // Sign Up routes to Figma PDF Page 18 My Team / My Self screen with matching left-side hands artwork
-    await page.getByRole("link", { name: /^Sign Up$/i }).click();
-    await expect(page).toHaveURL(/\/signup$/);
+    // Legacy /welcome redirects cleanly to /signup preserving attribution params
+    await expect(page).toHaveURL(/\/signup\?source=marketing_navbar&utm_source=qa$/);
+    await expect(page).toHaveTitle("avtive");
     await expect(page.getByText(/Who will be using Avtive\?/i)).toBeVisible();
     const signupHands = page.locator(
       '[data-testid="welcome-hand-artwork"] img'
@@ -176,7 +205,8 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
 
     // Get Started carries accountType=team into /register (redundant Selected pill removed from /register UI)
     await page.getByRole("button", { name: /^Get Started$/i }).click();
-    await expect(page).toHaveURL(/\/register\?accountType=team$/);
+    await expect(page).toHaveURL(/\/register\?accountType=team&source=marketing_navbar&utm_source=qa$/);
+    await expect(page).toHaveTitle("avtive");
     await expect(
       page.getByText(/Set up your digital card and team workspace/i)
     ).toBeVisible();
@@ -461,9 +491,10 @@ test.describe("Integrated Marketing Website & Main App Navigation Suite", () => 
       page.getByText(/create your free avtive account directly from the website/i)
     ).toBeVisible();
 
-    // Verify public waitlist promotion and Beta Access nav are removed from landing page
+    // Verify Join Waitlist is removed while Beta Access nav remains restored
     await expect(page.getByRole("button", { name: /Join Waitlist/i })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: /^Beta Access$/i })).toHaveCount(0);
+    await expect(page.getByRole("banner").getByRole("link", { name: /^Beta Access$/i })).toBeVisible();
+    await expect(page.getByRole("contentinfo").getByRole("link", { name: /^Beta Access$/i })).toBeVisible();
     await expect(
       page.getByRole("button", { name: /Join the Digital Business Card Waitlist/i })
     ).toHaveCount(0);
@@ -495,17 +526,13 @@ test.describe("Integrated Marketing Website & Main App Navigation Suite", () => 
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    // Scroll back to Hero and verify unified Login / Sign Up routes to /welcome preserving attribution -> /signup -> /register
+    // Scroll back to Hero and verify unified Login / Sign Up routes directly to /signup preserving attribution -> /register
     await page.evaluate(() => window.scrollTo(0, 0));
     await page
       .locator("main section")
       .first()
       .getByRole("link", { name: /^Login \/ Sign Up$/i })
       .click();
-    await expect(page).toHaveURL(
-      /\/welcome\?source=marketing_hero&utm_source=launch_qa&utm_campaign=integration_test/
-    );
-    await page.getByRole("link", { name: /^Sign Up$/i }).click();
     await expect(page).toHaveURL(
       /\/signup\?source=marketing_hero&utm_source=launch_qa&utm_campaign=integration_test/
     );
@@ -526,15 +553,12 @@ test.describe("Integrated Marketing Website & Main App Navigation Suite", () => 
     expect(pageErrors).toEqual([]);
   });
 
-  test("legacy /beta-access redirects cleanly to /welcome and /unsubscribe loads cleanly without horizontal overflow", async ({
+  test("restored /beta-access renders real page (no redirect to /welcome, no waitlist) and routes CTA to /signup across viewports", async ({
     page,
   }) => {
     test.setTimeout(60_000);
     const pageErrors: string[] = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
-
-    await page.goto("/beta-access", { waitUntil: "load" });
-    await expect(page).toHaveURL(/\/welcome$/);
 
     for (const vp of [
       { width: 390, height: 844 },
@@ -542,6 +566,23 @@ test.describe("Integrated Marketing Website & Main App Navigation Suite", () => 
       { width: 1440, height: 900 },
     ]) {
       await page.setViewportSize(vp);
+
+      const betaRes = await page.goto("/beta-access", { waitUntil: "load" });
+      expect(betaRes?.status()).toBe(200);
+      await expect(page).toHaveURL(/\/beta-access$/);
+      await expect(page.getByRole("img", { name: /^Welcome$/i })).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: /SOMETHING POWERFUL IS COMING/i })
+      ).toBeVisible();
+      await expect(page.getByRole("button", { name: /Join Waitlist/i })).toHaveCount(0);
+      await expect(
+        page.locator("main").getByRole("link", { name: /^Login \/ Sign Up$/i })
+      ).toHaveAttribute("href", /\/signup\?source=marketing_beta_access/);
+      await waitForVisibleImages(page, `/beta-access at ${vp.width}px`);
+      const betaOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(betaOverflow, `/beta-access overflowed at ${vp.width}px`).toBeLessThanOrEqual(0);
 
       const rootRes = await page.goto("/", {
         waitUntil: "load",
