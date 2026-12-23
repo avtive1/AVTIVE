@@ -149,8 +149,16 @@ export function EffortlessSharingWorkspace({
   const nfcTargetUrl = `${publicProfileUrl}?src=nfc`;
   const shareLinkUrl = `${publicProfileUrl}?src=link`;
   const qrUrl = `${publicProfileUrl}?src=qr`;
+  const canShare = profile.profileCompletionPercent >= 100;
 
   const handleWriteNfcTag = async () => {
+    if (!canShare) {
+      setNfcState({
+        kind: "error",
+        message: "Complete 100% of your profile before writing to an NFC tag.",
+      });
+      return;
+    }
     const NDEFReaderCtor = (window as WindowWithNfc).NDEFReader;
     if (!NDEFReaderCtor) {
       setNfcState({
@@ -178,6 +186,7 @@ export function EffortlessSharingWorkspace({
   };
 
   const handleCopy = async (value: string, key: "nfc" | "link") => {
+    if (!canShare) return;
     try {
       await navigator.clipboard.writeText(value);
       setCopiedKey(key);
@@ -188,7 +197,7 @@ export function EffortlessSharingWorkspace({
   };
 
   const handleNativeShare = async () => {
-    if (!navigator.share) return;
+    if (!canShare || !navigator.share) return;
     try {
       await navigator.share({
         title: `${profile.card.name} — Avtive Digital Card`,
@@ -206,8 +215,29 @@ export function EffortlessSharingWorkspace({
       notifications={notifications}
       title="Effortless Sharing"
       subtitle="Write your Avtive digital card to an NFC tag on supported devices, or share instantly via QR code and link."
-      badge={nfcSupported ? "Web NFC Available" : "QR & Link Fallback Mode"}
+      badge={
+        !canShare
+          ? `Locked (${profile.profileCompletionPercent}% Complete)`
+          : nfcSupported
+            ? "Web NFC Available"
+            : "QR & Link Fallback Mode"
+      }
     >
+      {!canShare ? (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          <span>
+            <strong>Profile sharing is locked ({profile.profileCompletionPercent}% complete).</strong>{" "}
+            Complete 100% of your profile before writing NFC tags or sharing links.
+          </span>
+          <Link
+            href={profile.nextIncompleteProfileHref}
+            className="inline-flex h-8 shrink-0 items-center rounded-lg bg-[#335CFF] px-3 text-xs font-semibold text-white hover:bg-[#294EE0]"
+          >
+            {profile.nextIncompleteProfileLabel}
+          </Link>
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* NFC Tag Programming Panel */}
         <section className="space-y-5 rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs sm:p-6 lg:col-span-7">
@@ -262,8 +292,9 @@ export function EffortlessSharingWorkspace({
               />
               <button
                 type="button"
+                disabled={!canShare}
                 onClick={() => void handleCopy(nfcTargetUrl, "nfc")}
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {copiedKey === "nfc" ? (
                   <>
@@ -283,23 +314,26 @@ export function EffortlessSharingWorkspace({
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              disabled={!nfcSupported || nfcState.kind === "writing"}
+              disabled={!canShare || !nfcSupported || nfcState.kind === "writing"}
               onClick={() => void handleWriteNfcTag()}
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#335CFF] px-4 text-sm font-medium text-white transition-colors hover:bg-[#294EE0] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Smartphone className="size-4" />
               <span>
-                {nfcState.kind === "writing"
-                  ? "Hold NFC Tag Near Device..."
-                  : "Write Profile to NFC Tag"}
+                {!canShare
+                  ? "Complete Profile (100%) to Write NFC"
+                  : nfcState.kind === "writing"
+                    ? "Hold NFC Tag Near Device..."
+                    : "Write Profile to NFC Tag"}
               </span>
             </button>
 
             {webShareSupported ? (
               <button
                 type="button"
+                disabled={!canShare}
                 onClick={() => void handleNativeShare()}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Share2 className="size-4" />
                 <span>System Share Sheet</span>
@@ -337,8 +371,9 @@ export function EffortlessSharingWorkspace({
               />
               <button
                 type="button"
+                disabled={!canShare}
                 onClick={() => void handleCopy(shareLinkUrl, "link")}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {copiedKey === "link" ? (
                   <>
@@ -352,15 +387,24 @@ export function EffortlessSharingWorkspace({
                   </>
                 )}
               </button>
-              <Link
-                href={`/p/${encodeURIComponent(profile.card.usernameSlug)}?src=link`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-medium text-[#335CFF] hover:bg-blue-100"
-              >
-                <ExternalLink className="size-3.5" />
-                <span>Open</span>
-              </Link>
+              {canShare ? (
+                <Link
+                  href={`/p/${encodeURIComponent(profile.card.usernameSlug)}?src=link`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-medium text-[#335CFF] hover:bg-blue-100"
+                >
+                  <ExternalLink className="size-3.5" />
+                  <span>Open</span>
+                </Link>
+              ) : (
+                <Link
+                  href={profile.nextIncompleteProfileHref}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#335CFF] px-3 text-xs font-medium text-white hover:bg-[#294EE0]"
+                >
+                  <span>Complete Profile</span>
+                </Link>
+              )}
             </div>
           </div>
         </section>

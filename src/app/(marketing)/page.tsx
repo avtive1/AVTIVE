@@ -16,28 +16,28 @@ import {
 const marketingOrigin = getCanonicalMarketingOrigin();
 
 export const metadata: Metadata = {
-  title: "Avtive — Digital Business Card for Smarter Networking",
+  title: "avtive — Digital Business Card for Smarter Networking",
   description:
     "The Future of Networking Starts Here. Share your digital business card instantly with NFC, QR, and smart follow-ups.",
   openGraph: {
-    title: "Avtive — Digital Business Card for Smarter Networking",
+    title: "avtive — Digital Business Card for Smarter Networking",
     description:
       "Share your digital business card instantly with NFC, QR, AI smart notes, and automated follow-ups.",
     url: marketingOrigin,
-    siteName: "Avtive",
+    siteName: "avtive",
     type: "website",
     images: [
       {
         url: `${marketingOrigin}/avtive.png`,
         width: 1200,
         height: 630,
-        alt: "Avtive Digital Business Card",
+        alt: "avtive Digital Business Card",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Avtive — Digital Business Card for Smarter Networking",
+    title: "avtive — Digital Business Card for Smarter Networking",
     description:
       "The Future of Networking Starts Here. Share your digital business card instantly with NFC, QR, and smart follow-ups.",
     images: [`${marketingOrigin}/avtive.png`],

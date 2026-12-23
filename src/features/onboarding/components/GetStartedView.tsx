@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { Upload } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LinkedInImportModal } from "./LinkedInImportModal";
 import { OnboardingShell } from "./OnboardingShell";
@@ -20,7 +20,7 @@ type GetStartedViewProps = {
 };
 
 /**
- * Step 1 onboarding import screen matching Avtive.pdf Page 6.
+ * Step 1 onboarding import screen matching Avtive.pdf Page 6 & Document 4 (1) Page 7.
  */
 export function GetStartedView({
   userId,
@@ -32,11 +32,19 @@ export function GetStartedView({
   initialModal = null,
   nextPath = "",
 }: GetStartedViewProps) {
+  const router = useRouter();
   const [resumeOpen, setResumeOpen] = useState(initialModal === "resume");
   const [linkedInOpen, setLinkedInOpen] = useState(initialModal === "linkedin");
+  const [enteringManually, setEnteringManually] = useState(false);
+
   const manualHref = nextPath
     ? `/onboarding/style?source=manual&next=${encodeURIComponent(nextPath)}`
     : "/onboarding/style?source=manual";
+
+  const handleEnterManually = () => {
+    setEnteringManually(true);
+    router.push(manualHref);
+  };
 
   return (
     <OnboardingShell
@@ -52,8 +60,7 @@ export function GetStartedView({
             Welcome <span className="text-[#FB8C24]">{firstName}!</span>
           </h1>
           <p className="mt-2 text-sm text-gray-500 sm:text-base">
-            Import your details for a quick overview, edit anytime before
-            publishing.
+            Import your details or enter them manually to set up your card.
           </p>
         </div>
 
@@ -71,8 +78,9 @@ export function GetStartedView({
             <Button
               type="button"
               variant="outline"
+              disabled={enteringManually}
               onClick={() => setResumeOpen(true)}
-              className="mt-3 h-9 min-w-[84px] rounded-lg border-gray-200 bg-white px-4 text-xs font-medium text-gray-700 hover:bg-gray-50"
+              className="mt-3 h-10 min-w-[110px] rounded-lg border-gray-200 bg-white px-4 text-xs font-semibold text-gray-700 hover:bg-gray-50"
             >
               Upload
             </Button>
@@ -98,19 +106,30 @@ export function GetStartedView({
             <Button
               type="button"
               variant="outline"
+              disabled={enteringManually}
               onClick={() => setLinkedInOpen(true)}
-              className="mt-3 h-9 min-w-[84px] rounded-lg border-gray-200 bg-white px-4 text-xs font-medium text-gray-700 hover:bg-gray-50"
+              className="mt-3 h-10 min-w-[110px] rounded-lg border-gray-200 bg-white px-4 text-xs font-semibold text-gray-700 hover:bg-gray-50"
             >
               Link
             </Button>
           </div>
         </div>
 
-        <Link href={manualHref} className="w-full max-w-[300px]">
-          <Button className="h-11 w-full rounded-lg bg-[#335CFF] text-sm font-medium text-white shadow-2xs hover:bg-[#294EE0]">
-            Enter Manually
-          </Button>
-        </Link>
+        <Button
+          type="button"
+          disabled={enteringManually}
+          onClick={handleEnterManually}
+          className="h-11 w-full max-w-[300px] gap-2 rounded-lg bg-[#335CFF] text-sm font-semibold text-white shadow-xs hover:bg-[#294EE0]"
+        >
+          {enteringManually ? (
+            <>
+              <Loader2 className="size-4 animate-spin" />
+              <span>Opening...</span>
+            </>
+          ) : (
+            <span>Enter Manually</span>
+          )}
+        </Button>
       </div>
 
       <ResumeUploadModal

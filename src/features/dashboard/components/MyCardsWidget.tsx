@@ -3,10 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, CreditCard, Wifi } from "lucide-react";
-import {
-  V1_FREE_BETA_ENABLED,
-  type SubscriptionTier,
-} from "@/features/cards/cards.types";
+import type { SubscriptionTier } from "@/features/cards/cards.types";
 import type { DashboardPeriod } from "../dashboard.types";
 
 type MyCardsWidgetProps = {
@@ -36,20 +33,16 @@ export function MyCardsWidget({
   fullName,
   title,
   organization,
-  entitledTier,
   onboardingCompleted,
   connectionMetrics,
 }: MyCardsWidgetProps) {
   const [period, setPeriod] = useState<DashboardPeriod>("weekly");
   const count = connectionMetrics[period];
-  const tierLabel = V1_FREE_BETA_ENABLED
-    ? "Free Beta"
-    : `${entitledTier.charAt(0).toUpperCase()}${entitledTier.slice(1)} Plan`;
 
   return (
     <section
       aria-labelledby="my-cards-heading"
-      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs xl:min-h-[380px]"
+      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -64,15 +57,15 @@ export function MyCardsWidget({
 
         <Link
           href="/settings"
-          className="inline-flex h-7 items-center rounded-md border border-blue-100 bg-blue-50/70 px-2.5 text-xs font-medium text-[#335CFF] transition-colors hover:bg-blue-100/70"
+          className="inline-flex h-8 items-center rounded-lg bg-[#335CFF] px-3 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-[#294EE0]"
         >
-          {tierLabel}
+          Upgrade
         </Link>
       </div>
 
       <Link
         href="/settings"
-        className="mt-3.5 flex min-h-[172px] flex-col justify-between rounded-xl border border-gray-200 bg-[#F8FAFC] p-4 transition-colors hover:border-blue-200 xl:h-[188px]"
+        className="mt-3 flex min-h-[156px] flex-col justify-between rounded-xl border border-gray-200 bg-[#F8FAFC] p-4 transition-colors hover:border-blue-200"
       >
         <div className="flex items-start justify-between">
           {/* eslint-disable-next-line @next/next/no-img-element */}

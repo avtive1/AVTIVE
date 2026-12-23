@@ -11,7 +11,6 @@ import {
   Lock,
   Mail,
   User,
-  UserPlus,
   X,
 } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
@@ -140,7 +139,8 @@ export function RegisterForm() {
 
   return (
     <AuthSplitLayout
-      variant="light"
+      variant="cloud"
+      showHandArtwork
       backFallbackHref={isWorkspaceInviteFlow ? "/" : signupHref}
       topRight={
         <>
@@ -156,40 +156,18 @@ export function RegisterForm() {
         </>
       }
     >
-      <div className="flex flex-col items-center gap-6">
-        <div className="flex size-16 items-center justify-center rounded-full border border-gray-100 bg-gray-50 shadow-2xs">
-          <UserPlus className="size-6 text-gray-500" />
-        </div>
-
+      <div className="flex flex-col items-center gap-5">
         <div className="space-y-1 text-center">
           <h1 className="text-2xl font-semibold tracking-tight text-gray-900">
             Create a new account
           </h1>
           <p className="text-sm text-gray-500">
             {isWorkspaceInviteFlow
-              ? "Create your Avtive account to accept your workspace invitation."
+              ? "Create your avtive account to accept your workspace invitation."
               : accountType === "team"
-                ? "Create your Avtive account to set up your digital card and team workspace."
-                : "Create your Avtive account to get your free digital business card."}
+                ? "Set up your digital card and team workspace."
+                : "Get started with your free digital business card."}
           </p>
-          {!isWorkspaceInviteFlow ? (
-            <div className="pt-1">
-              <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-xs text-gray-600">
-                <span>
-                  Selected:{" "}
-                  <strong className="font-semibold text-gray-900">
-                    {accountType === "team" ? "My Team" : "My Self"}
-                  </strong>
-                </span>
-                <Link
-                  href={signupHref}
-                  className="font-medium text-[#335CFF] underline underline-offset-2 hover:text-[#294EE0]"
-                >
-                  Change
-                </Link>
-              </span>
-            </div>
-          ) : null}
         </div>
 
         <SocialLoginButtons

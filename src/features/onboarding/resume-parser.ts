@@ -342,14 +342,132 @@ function extractPhone(text: string): { countryCode: string; phone: string } {
   return { countryCode: "", phone: "" };
 }
 
+const NON_NAME_WORDS = new Set([
+  "developer",
+  "engineer",
+  "designer",
+  "manager",
+  "director",
+  "architect",
+  "analyst",
+  "consultant",
+  "specialist",
+  "coordinator",
+  "administrator",
+  "executive",
+  "officer",
+  "intern",
+  "lead",
+  "senior",
+  "junior",
+  "staff",
+  "principal",
+  "software",
+  "web",
+  "mobile",
+  "frontend",
+  "backend",
+  "fullstack",
+  "stack",
+  "mern",
+  "mean",
+  "lamp",
+  "devops",
+  "cloud",
+  "data",
+  "product",
+  "project",
+  "marketing",
+  "sales",
+  "business",
+  "digital",
+  "creative",
+  "technical",
+  "full",
+  "front",
+  "back",
+  "end",
+  "qa",
+  "ui",
+  "ux",
+  "ai",
+  "ml",
+  "react",
+  "node",
+  "python",
+  "java",
+  "resume",
+  "curriculum",
+  "vitae",
+  "profile",
+  "summary",
+  "portfolio",
+  "contact",
+  "experience",
+  "education",
+  "skills",
+  "projects",
+  "islamabad",
+  "karachi",
+  "lahore",
+  "pakistan",
+  "london",
+  "dubai",
+  "remote",
+  "limited",
+  "solutions",
+  "technologies",
+  "services",
+  "systems",
+  "studio",
+  "agency",
+  "labs",
+  "inc",
+  "llc",
+  "ltd",
+]);
+
+const WATERMARK_HOST_PATTERNS = [
+  /camscanner\.com$/i,
+  /smallpdf\.com$/i,
+  /ilovepdf\.com$/i,
+  /pdfescape\.com$/i,
+  /sejda\.com$/i,
+  /w3\.org$/i,
+  /adobe\.com$/i,
+];
+
+function looksLikeUrlOrDomain(value: string): boolean {
+  const s = cleanLine(value);
+  if (!s) return false;
+  if (/https?:\/\//i.test(s) || /\bwww\./i.test(s)) return true;
+  if (
+    /\b(?:linkedin|github|gitlab|bitbucket|twitter|x|instagram|facebook|behance|dribbble|netlify|vercel|herokuapp|wordpress|blogspot|medium|camscanner)\.(?:com|net|org|io|app|dev|co)\b/i.test(
+      s
+    )
+  ) {
+    return true;
+  }
+  if (/\b[a-z0-9-]+\.(?:com|net|org|io|app|dev|me|ai|co|xyz|site|online)\b/i.test(s)) {
+    return true;
+  }
+  return false;
+}
+
+function isWatermarkUrl(host: string): boolean {
+  return WATERMARK_HOST_PATTERNS.some((re) => re.test(host));
+}
+
 function looksLikePersonName(line: string): boolean {
   const cleaned = cleanLine(line);
   if (!cleaned || cleaned.length < 4 || cleaned.length > 60) return false;
-  if (/[0-9@/:|]/.test(cleaned)) return false;
+  if (/[0-9@/:|,.]/.test(cleaned)) return false;
+  if (looksLikeUrlOrDomain(cleaned)) return false;
   if (SECTION_HEADING_STOPWORDS.has(cleaned.toLowerCase())) return false;
 
   const words = cleaned.split(" ").filter(Boolean);
   if (words.length < 2 || words.length > 4) return false;
+  if (words.some((w) => NON_NAME_WORDS.has(w.toLowerCase()))) return false;
 
   return words.every((word) => /^[A-Z][a-zA-Z'’-]{1,24}$/.test(word));
 }
@@ -373,20 +491,26 @@ function splitRoleAndOrganization(line: string): {
   organization: string;
 } {
   const cleaned = cleanLine(line)
-    .replace(/\b(?:present|current|\d{4}\s*[-–—]\s*(?:\d{4}|present|current))\b/gi, "")
+    .replace(/\b(?:present|current|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s*\d{4}\s*[-–—]\s*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s*\d{4}|present|current)|\d{4}\s*[-–—]\s*(?:\d{4}|present|current))\b/gi, "")
     .trim();
 
   if (!cleaned || cleaned.length > 120) {
     return { jobTitle: "", organization: "" };
   }
 
+  // Never parse URL/contact bars (e.g. "portfolio.netlify.app | github.com/user | linkedin.com/in/user")
+  if (looksLikeUrlOrDomain(cleaned) || cleaned.includes("@")) {
+    return { jobTitle: "", organization: "" };
+  }
+
   // Case 1: "<Title> at <Organization>" or "<Title> @ <Organization>"
   const atMatch = cleaned.match(/^(.{2,60}?)\s+(?:at|@)\s+(.{2,80})$/i);
   if (atMatch) {
-    return {
-      jobTitle: cleanLine(atMatch[1]),
-      organization: cleanLine(atMatch[2]),
-    };
+    const left = cleanLine(atMatch[1]);
+    const right = cleanLine(atMatch[2]);
+    if (!looksLikeUrlOrDomain(left) && !looksLikeUrlOrDomain(right)) {
+      return { jobTitle: left, organization: right };
+    }
   }
 
   // Case 2: "<Title> | <Organization>" or "<Title> — <Organization>" or "<Title>, <Organization>"
@@ -394,14 +518,16 @@ function splitRoleAndOrganization(line: string): {
   if (sepMatch) {
     const left = cleanLine(sepMatch[1]);
     const right = cleanLine(sepMatch[2]);
-    // Ignore contact lines or city/state locations with two uppercase letters
     if (
       left &&
       right &&
       !left.includes("@") &&
       !right.includes("@") &&
+      !looksLikeUrlOrDomain(left) &&
+      !looksLikeUrlOrDomain(right) &&
       !/^[A-Z]{2}$/.test(right) &&
-      !/^\+?\d/.test(right)
+      !/^\+?\d/.test(right) &&
+      !/^(?:remote|hybrid|onsite|on-site|paid\s+internship|full[- ]?time|part[- ]?time)$/i.test(right)
     ) {
       return { jobTitle: left, organization: right };
     }
@@ -465,6 +591,39 @@ function groupLinesBySection(lines: string[]): SectionBuckets {
   return sections;
 }
 
+function splitRespectingParens(input: string): string[] {
+  const parts: string[] = [];
+  let current = "";
+  let depth = 0;
+
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+    if (ch === "(") {
+      depth += 1;
+      current += ch;
+    } else if (ch === ")" && depth > 0) {
+      depth -= 1;
+      current += ch;
+    } else if (depth === 0 && (ch === "," || ch === "|" || ch === ";" || ch === "/")) {
+      // Preserve slashes in short pairs like "UI/UX" or "HTML/CSS"
+      if (ch === "/" && /^[a-z0-9]{2,5}$/i.test(current.trim().split(/\s+/).pop() || "")) {
+        const nextWord = input.slice(i + 1).match(/^\s*([a-z0-9]{2,5})\b/i)?.[1] ?? "";
+        if (nextWord) {
+          current += ch;
+          continue;
+        }
+      }
+      if (current.trim()) parts.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+
 function parseListTokens(lines: string[], maxItems: number, maxLength: number): string[] {
   const results: string[] = [];
   const seen = new Set<string>();
@@ -475,15 +634,26 @@ function parseListTokens(lines: string[], maxItems: number, maxLength: number): 
     const withoutCategory = stripped.includes(":")
       ? stripped.slice(stripped.indexOf(":") + 1)
       : stripped;
-    const parts = withoutCategory.split(/[,|;/]+/);
+    const parts = splitRespectingParens(withoutCategory);
 
     for (const part of parts) {
-      const cleaned = cleanLine(part);
+      let cleaned = cleanLine(part);
+      // Trim verbose parenthetical lists down to the core skill name (e.g. "MongoDB (schema design, ...)" -> "MongoDB")
+      const parenMatch = cleaned.match(/^([^(]{2,35}?)\s*\([^)]{10,}\)$/);
+      if (parenMatch) {
+        cleaned = cleanLine(parenMatch[1]);
+      }
+      // Strip stray unmatched parens from OCR line breaks
+      if ((cleaned.includes("(") && !cleaned.includes(")")) || (!cleaned.includes("(") && cleaned.includes(")"))) {
+        cleaned = cleanLine(cleaned.replace(/[()]/g, ""));
+      }
       if (
         cleaned.length >= 2 &&
         cleaned.length <= maxLength &&
         !/^https?:\/\//i.test(cleaned) &&
-        !cleaned.includes("@")
+        !looksLikeUrlOrDomain(cleaned) &&
+        !cleaned.includes("@") &&
+        !/^(?:and|or|including|with|using|etc\.?)$/i.test(cleaned)
       ) {
         const key = cleaned.toLowerCase();
         if (!seen.has(key)) {
@@ -565,6 +735,10 @@ function extractUrls(
         continue;
       }
 
+      if (isWatermarkUrl(host)) {
+        continue;
+      }
+
       if (!websiteUrl && !host.includes("localhost")) {
         websiteUrl = normalized;
       }
@@ -622,25 +796,36 @@ export function parseResumeText(
   let jobTitle = extractLabeledValue(lines, [
     "title",
     "job title",
+    "current position",
+    "professional role",
+    "job role",
     "role",
+    "designation",
     "position",
+    "occupation",
     "headline",
   ]);
+  if (looksLikeUrlOrDomain(jobTitle) || jobTitle.includes("@")) {
+    jobTitle = "";
+  }
   let organization = extractLabeledValue(lines, [
     "organization",
     "company",
     "employer",
   ]);
+  if (looksLikeUrlOrDomain(organization) || organization.includes("@")) {
+    organization = "";
+  }
 
   if (!jobTitle || !organization) {
     const candidateLines = [
-      ...headerLines.slice(0, 8),
+      ...headerLines.slice(0, 10),
       ...(sections.experience ?? []).slice(0, 6),
     ];
 
     for (const line of candidateLines) {
       if (line === fullName) continue;
-      if (line.includes("@") || /^https?:\/\//i.test(line)) continue;
+      if (line.includes("@") || looksLikeUrlOrDomain(line)) continue;
       const split = splitRoleAndOrganization(line);
       if (split.jobTitle && !jobTitle) jobTitle = split.jobTitle;
       if (split.organization && !organization) {
@@ -650,7 +835,34 @@ export function parseResumeText(
     }
   }
 
-  // Fallback conservative headline under fullName (title only, no invented org)
+  // Dedicated role-line fallback from header or top of experience (never puts company or URL in role)
+  if (!jobTitle) {
+    const roleCandidates = [
+      ...headerLines.slice(0, 8),
+      ...(sections.experience ?? []).slice(0, 4),
+    ];
+    for (const line of roleCandidates) {
+      if (line === fullName) continue;
+      if (line.includes("@") || looksLikeUrlOrDomain(line)) continue;
+      const strippedDates = cleanLine(
+        line.replace(
+          /\b(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s*)?\d{4}\s*[-–—]\s*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s*\d{4}|present|current)\b/gi,
+          ""
+        )
+      );
+      if (
+        strippedDates.length >= 3 &&
+        strippedDates.length <= 65 &&
+        ROLE_TITLE_PATTERN.test(strippedDates) &&
+        !SECTION_HEADING_STOPWORDS.has(strippedDates.toLowerCase())
+      ) {
+        jobTitle = strippedDates;
+        break;
+      }
+    }
+  }
+
+  // Fallback conservative headline under fullName (title only, no invented org, no URLs)
   if (!jobTitle && fullName) {
     const nameIdx = headerLines.indexOf(fullName);
     if (nameIdx >= 0 && nameIdx + 1 < headerLines.length) {
@@ -659,7 +871,7 @@ export function parseResumeText(
         nextLine.length >= 3 &&
         nextLine.length <= 70 &&
         !nextLine.includes("@") &&
-        !/^https?:\/\//i.test(nextLine) &&
+        !looksLikeUrlOrDomain(nextLine) &&
         !/\d{3,}/.test(nextLine) &&
         !SECTION_HEADING_STOPWORDS.has(nextLine.toLowerCase())
       ) {
@@ -705,8 +917,10 @@ export function parseResumeText(
       ? labeledWebsite
       : `https://${labeledWebsite}`;
     try {
-      new URL(normalizedSite);
-      websiteUrl = normalizedSite;
+      const parsedSite = new URL(normalizedSite);
+      if (!isWatermarkUrl(parsedSite.hostname.toLowerCase().replace(/^www\./, ""))) {
+        websiteUrl = normalizedSite;
+      }
     } catch {
       // Keep urlFallback if labeled website is malformed
     }

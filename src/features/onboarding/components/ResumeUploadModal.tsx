@@ -10,15 +10,15 @@ import {
   FileCheck2,
   Loader2,
   RotateCcw,
-  ShieldCheck,
-  Sparkles,
   Upload,
   X,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { formatFileSize, validateResumeFile } from "../onboarding.schemas";
 import type {
+  ParsedResumeData,
   ResumeExtractionMethod,
   ResumeUploadApiResponse,
   ValidatedResumeFile,
@@ -56,40 +56,14 @@ const RETRYABLE_ERROR_CODES = new Set<string>([
 function formatExtractionMethod(method?: ResumeExtractionMethod): string {
   switch (method) {
     case "ocr":
-      return "Local OCR (Scanned PDF)";
+      return "OCR";
     case "docx":
-      return "DOCX Text Extraction";
+      return "DOCX";
     case "txt":
-      return "Plain Text Extraction";
+      return "TXT";
     default:
-      return "PDF Text Extraction";
+      return "PDF";
   }
-}
-
-function summarizeFoundFields(
-  result: Extract<ResumeUploadApiResponse, { ok: true }>
-): string[] {
-  const found: string[] = [];
-  if (result.parsed.fullName.trim()) found.push("Full Name");
-  if (result.parsed.jobTitle.trim()) found.push("Job Title");
-  if (result.parsed.organization.trim()) found.push("Organization");
-  if (result.parsed.email.trim()) found.push("Email");
-  if (result.parsed.phone.trim()) found.push("Phone");
-  if (result.parsed.about.trim()) found.push("About");
-  if (result.parsed.websiteUrl.trim()) found.push("Website");
-  if (result.parsed.skills.length > 0) {
-    found.push(`Skills (${result.parsed.skills.length})`);
-  }
-  if (result.parsed.services.length > 0) {
-    found.push(`Services (${result.parsed.services.length})`);
-  }
-  if (result.parsed.socialLinks.length > 0) {
-    found.push(`Social Links (${result.parsed.socialLinks.length})`);
-  }
-  if (result.parsed.portfolioLinks.length > 0) {
-    found.push(`Portfolio (${result.parsed.portfolioLinks.length})`);
-  }
-  return found;
 }
 
 function summarizeMissingFields(
@@ -151,6 +125,8 @@ export function ResumeUploadModal({
   const [result, setResult] = useState<
     Extract<ResumeUploadApiResponse, { ok: true }> | null
   >(null);
+  const [editedPreview, setEditedPreview] = useState<Partial<ParsedResumeData>>({});
+  const [continuing, setContinuing] = useState(false);
 
   const buildNextUrl = (basePath: string, sourceParam: string) => {
     const params = new URLSearchParams();
@@ -160,13 +136,35 @@ export function ResumeUploadModal({
   };
 
   const navigateToStyle = () => {
+    if (continuing) return;
+    setContinuing(true);
+    if (result && selectedFile) {
+      const mergedParsed: ParsedResumeData = {
+        ...result.parsed,
+        fullName: (editedPreview.fullName ?? result.parsed.fullName).trim(),
+        jobTitle: (editedPreview.jobTitle ?? result.parsed.jobTitle).trim(),
+        organization: (editedPreview.organization ?? result.parsed.organization).trim(),
+        email: (editedPreview.email ?? result.parsed.email).trim(),
+        phone: (editedPreview.phone ?? result.parsed.phone).trim(),
+        websiteUrl: (editedPreview.websiteUrl ?? result.parsed.websiteUrl).trim(),
+      };
+      savePendingResumeDraft({
+        userId,
+        source: "resume",
+        fileName: selectedFile.name,
+        fileSize: selectedFile.size,
+        fileType: result.fileType,
+        extractionMethod: result.extractionMethod,
+        storagePath: result.storage.path,
+        warnings: result.warnings,
+        missingFields: summarizeMissingFields(result),
+        parsed: mergedParsed,
+        edited: mergedParsed,
+        createdAt: new Date().toISOString(),
+      });
+    }
     onOpenChange(false);
     router.push(buildNextUrl("/onboarding/style", "resume"));
-  };
-
-  const navigateToReview = () => {
-    onOpenChange(false);
-    router.push(buildNextUrl("/onboarding/details", "resume"));
   };
 
   const cancelInFlight = () => {
@@ -305,6 +303,15 @@ export function ResumeUploadModal({
       });
 
       setResult(response);
+      setEditedPreview({
+        fullName: response.parsed.fullName,
+        jobTitle: response.parsed.jobTitle,
+        organization: response.parsed.organization,
+        email: response.parsed.email,
+        phone: response.parsed.phone,
+        websiteUrl: response.parsed.websiteUrl,
+      });
+      setContinuing(false);
       // Distinct state when core contact/work details are missing vs rich extraction
       const missingCore =
         !response.parsed.jobTitle.trim() ||
@@ -397,9 +404,6 @@ export function ResumeUploadModal({
   const canRetry =
     Boolean(rawFile && selectedFile) && RETRYABLE_ERROR_CODES.has(errorCode);
 
-  const foundFields = result ? summarizeFoundFields(result) : [];
-  const missingFields = result ? summarizeMissingFields(result) : [];
-
   return (
     <OnboardingModalShell
       open={open}
@@ -410,7 +414,7 @@ export function ResumeUploadModal({
         onOpenChange(nextOpen);
       }}
       title="Upload Resume"
-      description="Upload one PDF, DOCX, or TXT resume (up to 10 MB) to extract details for review"
+      description="Upload PDF, DOCX, or TXT (max 10 MB)"
       icon={<Upload className="size-5 text-gray-500" />}
     >
       <input
@@ -425,14 +429,8 @@ export function ResumeUploadModal({
 
       {isSuccess && selectedFile && result ? (
         <div className="space-y-4" data-testid="resume-ocr-result">
-          <div
-            className={`flex items-start gap-3 rounded-xl border p-3.5 ${
-              stage === "missing_info"
-                ? "border-amber-200 bg-amber-50/50"
-                : "border-emerald-200 bg-emerald-50/50"
-            }`}
-          >
-            <span className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center rounded-md bg-[#335CFF] px-1.5 text-[11px] font-bold tracking-wide text-white">
+          <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5">
+            <span className="inline-flex h-9 min-w-9 shrink-0 items-center justify-center rounded-lg bg-[#335CFF] px-1.5 text-[11px] font-bold tracking-wide text-white">
               {result.fileType}
             </span>
 
@@ -440,110 +438,140 @@ export function ResumeUploadModal({
               <p className="truncate text-sm font-semibold text-gray-900">
                 {selectedFile.name}
               </p>
-              <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-gray-600">
+              <p className="flex items-center gap-1.5 text-xs text-gray-500">
                 <span>{formatFileSize(selectedFile.size)}</span>
                 <span aria-hidden="true">·</span>
                 <span>{formatExtractionMethod(result.extractionMethod)}</span>
-              </p>
-              <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-gray-800">
-                {stage === "missing_info" ? (
-                  <>
-                    <AlertTriangle className="size-3.5 shrink-0 text-amber-600" />
-                    <span>
-                      Processed — {result.extractedFieldCount}{" "}
-                      {result.extractedFieldCount === 1 ? "section" : "sections"}{" "}
-                      found; some details need manual completion
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="size-3.5 shrink-0 text-[#1FC16B]" />
-                    <span>
-                      Processing complete — {result.extractedFieldCount}{" "}
-                      {result.extractedFieldCount === 1 ? "section" : "sections"}{" "}
-                      ready for your review
-                    </span>
-                  </>
-                )}
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1 text-emerald-700">
+                  <CheckCircle2 className="size-3.5" />
+                  Ready
+                </span>
               </p>
             </div>
           </div>
 
-          {foundFields.length > 0 ? (
-            <div className="space-y-1.5">
-              <p className="flex items-center gap-1 text-[11px] font-semibold tracking-wide text-gray-500 uppercase">
-                <Sparkles className="size-3 text-[#335CFF]" />
-                <span>Extracted from your CV</span>
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {foundFields.map((label) => (
-                  <Badge key={label} variant="success" size="sm">
-                    {label}
-                  </Badge>
-                ))}
-              </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label htmlFor="ocr-preview-name" className="text-[11px] font-medium text-gray-700">
+                Full Name
+              </Label>
+              <Input
+                id="ocr-preview-name"
+                value={editedPreview.fullName ?? ""}
+                onChange={(e) =>
+                  setEditedPreview((prev) => ({ ...prev, fullName: e.target.value }))
+                }
+                placeholder="Enter full name"
+                className="h-9 rounded-lg border-gray-200 bg-white text-xs"
+              />
             </div>
-          ) : null}
 
-          {missingFields.length > 0 ? (
-            <div className="space-y-1.5">
-              <p className="text-[11px] font-semibold tracking-wide text-amber-700 uppercase">
-                Not found — you can fill these in during review
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {missingFields.map((label) => (
-                  <Badge key={label} variant="warning" size="sm">
-                    {label}
-                  </Badge>
-                ))}
-              </div>
+            <div className="space-y-1">
+              <Label htmlFor="ocr-preview-role" className="text-[11px] font-medium text-gray-700">
+                Role / Title
+              </Label>
+              <Input
+                id="ocr-preview-role"
+                value={editedPreview.jobTitle ?? ""}
+                onChange={(e) =>
+                  setEditedPreview((prev) => ({ ...prev, jobTitle: e.target.value }))
+                }
+                placeholder="Enter job title"
+                className="h-9 rounded-lg border-gray-200 bg-white text-xs"
+              />
             </div>
-          ) : null}
 
-          {result.storage.uploaded ? (
-            <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-              <ShieldCheck className="size-4 shrink-0 text-emerald-600" />
-              <span>
-                Stored privately under your account and saved as a recoverable
-                draft.
-              </span>
+            <div className="space-y-1">
+              <Label htmlFor="ocr-preview-org" className="text-[11px] font-medium text-gray-700">
+                Organization
+              </Label>
+              <Input
+                id="ocr-preview-org"
+                value={editedPreview.organization ?? ""}
+                onChange={(e) =>
+                  setEditedPreview((prev) => ({ ...prev, organization: e.target.value }))
+                }
+                placeholder="Enter company name"
+                className="h-9 rounded-lg border-gray-200 bg-white text-xs"
+              />
             </div>
-          ) : null}
 
-          {result.warnings.length > 0 ? (
-            <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-800">
-              {result.warnings.map((w, idx) => (
-                <p key={idx} className="leading-relaxed">
-                  {w}
-                </p>
-              ))}
+            <div className="space-y-1">
+              <Label htmlFor="ocr-preview-email" className="text-[11px] font-medium text-gray-700">
+                Email
+              </Label>
+              <Input
+                id="ocr-preview-email"
+                type="email"
+                value={editedPreview.email ?? ""}
+                onChange={(e) =>
+                  setEditedPreview((prev) => ({ ...prev, email: e.target.value }))
+                }
+                placeholder="Enter email"
+                className="h-9 rounded-lg border-gray-200 bg-white text-xs"
+              />
             </div>
-          ) : null}
+
+            <div className="space-y-1">
+              <Label htmlFor="ocr-preview-phone" className="text-[11px] font-medium text-gray-700">
+                Phone
+              </Label>
+              <Input
+                id="ocr-preview-phone"
+                value={editedPreview.phone ?? ""}
+                onChange={(e) =>
+                  setEditedPreview((prev) => ({ ...prev, phone: e.target.value }))
+                }
+                placeholder="Enter phone number"
+                className="h-9 rounded-lg border-gray-200 bg-white text-xs"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label htmlFor="ocr-preview-site" className="text-[11px] font-medium text-gray-700">
+                Website
+              </Label>
+              <Input
+                id="ocr-preview-site"
+                value={editedPreview.websiteUrl ?? ""}
+                onChange={(e) =>
+                  setEditedPreview((prev) => ({ ...prev, websiteUrl: e.target.value }))
+                }
+                placeholder="https://example.com"
+                className="h-9 rounded-lg border-gray-200 bg-white text-xs"
+              />
+            </div>
+          </div>
 
           <div className="flex flex-col gap-2 pt-1">
             <Button
               type="button"
+              disabled={continuing}
               onClick={navigateToStyle}
-              className="h-11 w-full rounded-lg bg-[#335CFF] text-sm font-semibold text-white hover:bg-[#294EE0]"
+              className="h-10 w-full gap-2 rounded-lg bg-[#335CFF] text-sm font-semibold text-white hover:bg-[#294EE0]"
             >
-              <span>Continue to Pick Your Style</span>
-              <ArrowRight className="size-4" />
+              {continuing ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>Continuing...</span>
+                </>
+              ) : (
+                <>
+                  <span>Continue to Pick Your Style</span>
+                  <ArrowRight className="size-4" />
+                </>
+              )}
             </Button>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center justify-center">
               <button
                 type="button"
-                onClick={navigateToReview}
-                className="font-medium text-[#335CFF] underline underline-offset-2"
-              >
-                Skip to Review Details
-              </button>
-              <button
-                type="button"
+                disabled={continuing}
                 onClick={() => fileInputRef.current?.click()}
-                className="font-medium text-gray-600 underline underline-offset-2 hover:text-gray-900"
+                className="text-xs font-medium text-gray-600 underline underline-offset-2 hover:text-gray-900"
               >
-                Choose another file
+                Replace Resume
               </button>
             </div>
           </div>

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getPublicCardBySlug } from "@/features/cards/cards.queries";
+import { getCardShareEligibilityBySlug } from "@/features/cards/share-eligibility";
 import { generateVCardString } from "@/features/cards/cards.types";
 import { getSiteUrl } from "@/lib/env";
 
@@ -7,6 +8,7 @@ export const runtime = "nodejs";
 
 /**
  * Generates and downloads an RFC vCard (.vcf) contact file for a published public card slug.
+ * Blocks download with HTTP 403 until profile completion reaches 100%.
  */
 export async function GET(
   request: NextRequest,
@@ -19,6 +21,18 @@ export async function GET(
     return NextResponse.json(
       { ok: false, error: "Public profile not found." },
       { status: 404 }
+    );
+  }
+
+  const eligibility = await getCardShareEligibilityBySlug(slug, card);
+  if (!eligibility.isShareable) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Profile must be 100% complete before sharing or downloading a vCard.",
+        completionPercent: eligibility.completionPercent,
+      },
+      { status: 403 }
     );
   }
 

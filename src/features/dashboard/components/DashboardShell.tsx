@@ -103,10 +103,10 @@ export function DashboardShell({ overview }: DashboardShellProps) {
 
         {/* Matched to Avtive Figma Sign_in Dashboard (936:32785 — 1440x900):
             272px sidebar + 29px pad + 731px left column (352+27+352; 229x158 tiles) + 28px gap + 351px Connection History + 29px pad */}
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-10 sm:p-6 xl:px-[29px] xl:pt-[18px] xl:pb-12">
-          <div className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-[minmax(0,1fr)_351px] xl:gap-[28px]">
-            <div className="flex min-w-0 flex-col gap-5 xl:gap-[25px]">
-              <div className="grid grid-cols-1 items-stretch gap-5 md:grid-cols-2 xl:gap-[27px]">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-8 sm:p-5 xl:px-6 xl:pt-4 xl:pb-6">
+          <div className="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-5">
+            <div className="flex min-w-0 flex-col gap-4 xl:gap-4">
+              <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:gap-4">
                 <MyCardsWidget
                   fullName={overview.fullName}
                   title={overview.title}
@@ -124,13 +124,16 @@ export function DashboardShell({ overview }: DashboardShellProps) {
                   organization={overview.organization}
                   avatarUrl={overview.avatarUrl}
                   publicSlug={overview.publicSlug}
+                  profileCompletionPercent={overview.profileCompletionPercent}
+                  nextIncompleteProfileHref={overview.nextIncompleteProfileHref}
+                  nextIncompleteProfileLabel={overview.nextIncompleteProfileLabel}
                 />
               </div>
 
               <FeatureGrid />
             </div>
 
-            <div className="flex min-w-0 flex-col xl:min-h-[746px]">
+            <div className="flex min-w-0 flex-col">
               <ConnectionHistoryWidget
                 initialConnections={connections}
                 tablesReady={tablesReady}

@@ -5,7 +5,6 @@ const STEPS: { number: OnboardingStep; label: string }[] = [
   { number: 1, label: "Get Started" },
   { number: 2, label: "Pick Your Style" },
   { number: 3, label: "Add Details" },
-  { number: 4, label: "Get Your Digital Card" },
 ];
 
 type OnboardingStepperProps = {
@@ -13,7 +12,8 @@ type OnboardingStepperProps = {
 };
 
 /**
- * Four-step onboarding progress bar matching Avtive.pdf Pages 6 and 7.
+ * Three-step active onboarding progress bar:
+ * Get Started -> Pick Your Style -> Add Details (-> Dashboard).
  */
 export function OnboardingStepper({ currentStep }: OnboardingStepperProps) {
   return (

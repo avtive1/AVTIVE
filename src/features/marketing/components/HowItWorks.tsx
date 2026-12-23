@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { buildMarketingToAppHref } from "../marketing-links";
-import { AccessPopup } from "./AccessPopup";
 import { GradientHeading } from "./GradientHeading";
 import { HowIndividualWorks } from "./HowIndividualWorks";
 import { HowTeamWorks } from "./HowTeamWorks";
@@ -17,7 +16,6 @@ interface HowItWorksProps {
 export function HowItWorks({ currentHost = "" }: HowItWorksProps) {
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState<"individual" | "team">("individual");
-  const [isModalOpen, setIsModalOpen] = useState(false);
 
   const registerHref = buildMarketingToAppHref("/register", {
     accountType: activeTab === "team" ? "team" : "self",
@@ -67,28 +65,13 @@ export function HowItWorks({ currentHost = "" }: HowItWorksProps) {
       <div className="mt-10 flex flex-wrap items-center justify-center gap-3 px-4 lg:mt-8">
         <Link
           href={registerHref}
-          className="inline-flex h-12 items-center justify-center rounded-md bg-[#335CFF] px-6 text-base font-medium text-white transition-colors hover:bg-[#294EE0]"
+          className="inline-flex h-12 items-center justify-center rounded-xl bg-[#335CFF] px-7 text-base font-semibold text-white shadow-xs transition-colors hover:bg-[#294EE0]"
         >
           {activeTab === "team"
             ? "Create Team Account"
             : "Create Your Free Digital Card"}
         </Link>
-
-        <button
-          type="button"
-          onClick={() => setIsModalOpen(true)}
-          className="inline-flex h-12 cursor-pointer items-center justify-center rounded-md bg-[#EB5757] px-6 py-2 text-base font-medium text-white transition-colors hover:bg-[#d86862]"
-        >
-          Join the Digital Business Card Waitlist
-        </button>
       </div>
-
-      <AccessPopup
-        isOpen={isModalOpen}
-        handleModalClose={() => setIsModalOpen(false)}
-        registerHref={registerHref}
-        consentSource="marketing_howitworks_waitlist"
-      />
     </section>
   );
 }

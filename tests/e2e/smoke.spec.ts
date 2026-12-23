@@ -174,14 +174,18 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
     await expect(teamRadio).toHaveAttribute("aria-checked", "true");
     await expect(selfRadio).toHaveAttribute("aria-checked", "false");
 
-    // Get Started carries accountType=team into /register
+    // Get Started carries accountType=team into /register (redundant Selected pill removed from /register UI)
     await page.getByRole("button", { name: /^Get Started$/i }).click();
     await expect(page).toHaveURL(/\/register\?accountType=team$/);
-    await expect(page.getByText(/Selected:\s*My Team/i)).toBeVisible();
+    await expect(
+      page.getByText(/Set up your digital card and team workspace/i)
+    ).toBeVisible();
 
     // Direct /register revisit preserves prior Team selection without silently losing it
     await page.goto("/register", { waitUntil: "networkidle" });
-    await expect(page.getByText(/Selected:\s*My Team/i)).toBeVisible();
+    await expect(
+      page.getByText(/Set up your digital card and team workspace/i)
+    ).toBeVisible();
 
     // Back navigation from /signup -> /register -> Back -> /signup -> Back -> /
     await page.goto("/", { waitUntil: "networkidle" });
@@ -454,15 +458,15 @@ test.describe("Integrated Marketing Website & Main App Navigation Suite", () => 
     });
     await faqBtn.click();
     await expect(
-      page.getByText(/Early users get priority access to our digital business card app/i)
+      page.getByText(/create your free avtive account directly from the website/i)
     ).toBeVisible();
 
-    // Verify Join Waitlist modal opens and keeps waitlist clearly separate from user accounts
-    await page.getByRole("button", { name: /Join Waitlist/i }).first().click();
+    // Verify public waitlist promotion and Beta Access nav are removed from landing page
+    await expect(page.getByRole("button", { name: /Join Waitlist/i })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /^Beta Access$/i })).toHaveCount(0);
     await expect(
-      page.getByText(/Joining the waitlist does not create a login account/i)
-    ).toBeVisible();
-    await page.keyboard.press("Escape");
+      page.getByRole("button", { name: /Join the Digital Business Card Waitlist/i })
+    ).toHaveCount(0);
 
     // Scroll through marketing sections so lazy-loaded ScrollAnimation hands & footer images load
     await page.getByAltText(/Right hand sharing digital business card/i).first().scrollIntoViewIfNeeded();
@@ -522,12 +526,15 @@ test.describe("Integrated Marketing Website & Main App Navigation Suite", () => 
     expect(pageErrors).toEqual([]);
   });
 
-  test("beta-access and unsubscribe routes load cleanly across mobile & desktop without horizontal overflow", async ({
+  test("legacy /beta-access redirects cleanly to /welcome and /unsubscribe loads cleanly without horizontal overflow", async ({
     page,
   }) => {
     test.setTimeout(60_000);
     const pageErrors: string[] = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.goto("/beta-access", { waitUntil: "load" });
+    await expect(page).toHaveURL(/\/welcome$/);
 
     for (const vp of [
       { width: 390, height: 844 },
@@ -535,38 +542,6 @@ test.describe("Integrated Marketing Website & Main App Navigation Suite", () => 
       { width: 1440, height: 900 },
     ]) {
       await page.setViewportSize(vp);
-
-      const betaRes = await page.goto("/beta-access", {
-        waitUntil: "load",
-      });
-      expect(betaRes?.status()).toBe(200);
-      await expect(
-        page.getByRole("img", { name: /^Welcome$/i })
-      ).toBeVisible();
-      await expect(
-        page.getByRole("heading", { name: /SOMETHING POWERFUL IS COMING/i })
-      ).toBeVisible();
-      await expect(
-        page.getByRole("img", { name: /Launching Soon/i })
-      ).toHaveCount(0);
-      await expect(
-        page.getByRole("button", {
-          name: /Join the Digital Business Card Waitlist/i,
-        })
-      ).toHaveCount(0);
-      await expect(
-        page
-          .locator("main")
-          .getByRole("link", { name: /^Login \/ Sign Up$/i })
-      ).toBeVisible();
-      await waitForVisibleImages(
-        page,
-        `/beta-access at ${vp.width}px`
-      );
-      const betaOverflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth
-      );
-      expect(betaOverflow, `/beta-access overflowed at ${vp.width}px`).toBeLessThanOrEqual(0);
 
       const rootRes = await page.goto("/", {
         waitUntil: "load",

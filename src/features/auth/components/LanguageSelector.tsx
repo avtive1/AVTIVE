@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Check, ChevronDown, Globe, Search } from "lucide-react";
 import {
   findLanguageOption,
@@ -9,13 +9,42 @@ import {
 } from "@/lib/validation/languages";
 
 const LANGUAGE_STORAGE_KEY = "avtive_ui_language";
+const LANGUAGE_CHANGE_EVENT = "avtive-language-change";
+
+function subscribeLanguage(callback: () => void) {
+  if (typeof window === "undefined") return () => {};
+  const handler = () => callback();
+  window.addEventListener("storage", handler);
+  window.addEventListener(LANGUAGE_CHANGE_EVENT, handler);
+  return () => {
+    window.removeEventListener("storage", handler);
+    window.removeEventListener(LANGUAGE_CHANGE_EVENT, handler);
+  };
+}
+
+function readStoredLanguage(): string {
+  try {
+    const raw = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    return raw ? normalizeIsoLanguageCode(raw) : "en-US";
+  } catch {
+    return "en-US";
+  }
+}
+
+function getServerLanguage(): string {
+  return "en-US";
+}
 
 /**
  * Standardized searchable ISO 639-1 / BCP-47 language selector for auth/entry views.
- * Uses the exact same registry as General Settings (zero duplicate hardcoded lists).
+ * Uses the exact same registry as General Settings and persists selection in localStorage.
  */
 export function LanguageSelector() {
-  const [selectedCode, setSelectedCode] = useState("en-US");
+  const selectedCode = useSyncExternalStore(
+    subscribeLanguage,
+    readStoredLanguage,
+    getServerLanguage
+  );
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -64,13 +93,17 @@ export function LanguageSelector() {
     };
   }, [open]);
 
+  useEffect(() => {
+    document.documentElement.lang = selectedCode.split("-")[0] || "en";
+  }, [selectedCode]);
+
   const handleSelect = (code: string) => {
     const normalized = normalizeIsoLanguageCode(code);
-    setSelectedCode(normalized);
     setOpen(false);
     setQuery("");
     try {
       window.localStorage.setItem(LANGUAGE_STORAGE_KEY, normalized);
+      window.dispatchEvent(new Event(LANGUAGE_CHANGE_EVENT));
     } catch {
       // Ignore storage errors
     }
@@ -92,7 +125,7 @@ export function LanguageSelector() {
       </button>
 
       {open ? (
-        <div className="absolute right-0 bottom-full z-30 mb-1 w-64 rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg">
+        <div className="absolute right-0 bottom-full z-40 mb-1.5 w-[min(16rem,calc(100vw-2rem))] rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg">
           <div className="relative mb-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-gray-400" />
             <input

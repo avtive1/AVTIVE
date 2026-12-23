@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Loader2 } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -160,32 +160,27 @@ export function PickStyleStep({
       avatarUrl={state.avatarUrl}
       backFallbackHref="/onboarding"
     >
-      <div className="w-full max-w-[960px]">
-        <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <div className="w-full max-w-[1040px]">
+        <div className="mb-4 flex flex-col gap-1.5 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50/70 px-3 py-1 text-xs font-medium text-[#335CFF]">
-              <Sparkles className="size-3.5" />
-              <span>All V1 Card Themes Unlocked in Free Beta</span>
-            </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-gray-900 sm:text-[28px]">
-              Pick Your Digital Card Style
+            <h1 className="text-2xl font-semibold tracking-tight text-gray-900 sm:text-[26px]">
+              Pick Your Card Style
             </h1>
-            <p className="mt-1 text-sm text-gray-500">
-              Choose the layout you like best — you can switch themes anytime
-              without losing your profile information.
+            <p className="mt-0.5 text-sm text-gray-500">
+              Select a theme — switch anytime from Settings.
             </p>
           </div>
           {activeDraft?.fileName ? (
             <Badge variant="success" size="sm" className="self-start sm:self-auto">
-              Draft ready: {activeDraft.fileName}
+              {activeDraft.fileName}
             </Badge>
           ) : null}
         </div>
 
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          {/* 2×2 Theme Chooser matching Figma General settings_Vcard (936:33774) */}
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+          {/* 2×2 Theme Chooser */}
           <div className="lg:col-span-7">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               {VCARD_THEME_OPTIONS.map((option) => {
                 const selected = selectedTheme === option.id;
                 return (
@@ -194,7 +189,7 @@ export function PickStyleStep({
                     type="button"
                     aria-pressed={selected}
                     onClick={() => setSelectedTheme(option.id)}
-                    className={`group rounded-2xl border p-3 text-left transition-all ${
+                    className={`group rounded-2xl border p-2.5 text-left transition-all ${
                       selected
                         ? "border-[#335CFF] bg-blue-50/20 ring-2 ring-[#335CFF]/25"
                         : "border-gray-200 bg-white hover:border-gray-300"
@@ -207,17 +202,12 @@ export function PickStyleStep({
                       locked={false}
                       selected={selected}
                     />
-                    <div className="mt-2.5 flex items-start justify-between gap-2 px-0.5">
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-gray-900">
-                          {option.label}
-                        </p>
-                        <p className="mt-0.5 text-xs leading-snug text-gray-500">
-                          {option.description}
-                        </p>
-                      </div>
+                    <div className="mt-2 flex items-center justify-between gap-2 px-0.5">
+                      <p className="text-sm font-semibold text-gray-900">
+                        {option.label}
+                      </p>
                       {selected ? (
-                        <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[#335CFF] text-white">
+                        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#335CFF] text-white">
                           <Check className="size-3.5" />
                         </span>
                       ) : null}
@@ -230,16 +220,16 @@ export function PickStyleStep({
 
           {/* Live Card Preview */}
           <div className="lg:col-span-5">
-            <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs">
-              <div className="mb-3 flex items-center justify-between">
-                <p className="text-xs font-semibold tracking-wide text-gray-500 uppercase">
-                  Live Card Preview
+            <div className="rounded-2xl border border-gray-200 bg-white p-3.5 shadow-2xs">
+              <div className="mb-2.5 flex items-center justify-between">
+                <p className="text-[11px] font-semibold tracking-wide text-gray-500 uppercase">
+                  Live Preview
                 </p>
                 <Badge variant="primary" size="sm">
                   {VCARD_THEME_OPTIONS.find((t) => t.id === selectedTheme)?.label}
                 </Badge>
               </div>
-              <div className="mx-auto max-w-[320px]">
+              <div className="mx-auto max-w-[310px]">
                 <CardLivePreview card={previewCard} />
               </div>
             </div>
@@ -247,27 +237,36 @@ export function PickStyleStep({
         </div>
 
         {errorMessage ? (
-          <Alert variant="error" className="mt-5 text-xs">
+          <Alert variant="error" className="mt-4 text-xs">
             {errorMessage}
           </Alert>
         ) : null}
 
-        <div className="mt-6 flex flex-col-reverse gap-3 border-t border-gray-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-5 flex flex-col-reverse gap-3 border-t border-gray-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
           <Link
             href="/onboarding"
             className="inline-flex h-11 items-center justify-center rounded-lg border border-gray-200 bg-white px-5 text-sm font-medium text-gray-700 hover:bg-gray-50"
           >
-            Back to Import Options
+            Back
           </Link>
 
           <Button
             type="button"
             disabled={saving}
             onClick={() => void handleContinue()}
-            className="h-11 rounded-lg bg-[#335CFF] px-6 text-sm font-semibold text-white hover:bg-[#294EE0]"
+            className="h-11 gap-2 rounded-lg bg-[#335CFF] px-6 text-sm font-semibold text-white hover:bg-[#294EE0]"
           >
-            <span>{saving ? "Saving Style..." : "Continue to Add Details"}</span>
-            <ArrowRight className="size-4" />
+            {saving ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                <span>Saving...</span>
+              </>
+            ) : (
+              <>
+                <span>Continue to Add Details</span>
+                <ArrowRight className="size-4" />
+              </>
+            )}
           </Button>
         </div>
       </div>

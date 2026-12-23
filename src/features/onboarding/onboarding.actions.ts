@@ -425,6 +425,7 @@ export async function saveReviewedOnboardingDetails(
         full_name: resolvedFullName,
         title: data.title,
         organization: data.organization,
+        onboarding_completed: true,
       },
     });
 
@@ -464,7 +465,7 @@ export async function saveReviewedOnboardingDetails(
 
     return {
       ok: true,
-      redirectTo: "/onboarding/card",
+      redirectTo: "/dashboard",
     };
   } catch {
     return {
