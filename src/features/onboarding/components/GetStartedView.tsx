@@ -44,8 +44,10 @@ export function GetStartedView({
     : "/onboarding/style?source=manual";
 
   const handleEnterManually = () => {
+    if (enteringManually) return;
     setEnteringManually(true);
     router.push(manualHref);
+    window.setTimeout(() => setEnteringManually(false), 3000);
   };
 
   return (
@@ -55,6 +57,7 @@ export function GetStartedView({
       fullName={fullName}
       avatarUrl={avatarUrl}
       backFallbackHref="/onboarding/welcome"
+      navigating={enteringManually}
     >
       <div className="flex w-full max-w-[540px] flex-col items-center">
         <div className="w-full text-left">

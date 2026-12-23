@@ -1038,60 +1038,234 @@ export function CardLivePreview({
 }
 
 /**
- * Compact preview thumbnail for the 2x2 V-Card template picker (PDF Page 24).
+ * Distinct miniature card preview for each V-Card theme (Classic Split, Teal Modern,
+ * Skyline Minimal, Executive Gold), mirroring the real CardLivePreview layout and
+ * rendering the user's real name, title, organization, and avatar photo/initials.
  */
 export function CardThemeMiniThumbnail({
   themeId,
   name,
   title,
+  organization,
+  avatarUrl,
   locked,
   selected,
 }: {
   themeId: VCardThemeId;
   name: string;
   title: string;
+  organization?: string;
+  avatarUrl?: string | null;
   locked: boolean;
   selected: boolean;
 }) {
-  const headerClass =
-    themeId === "basic-classic"
-      ? "bg-slate-900"
-      : themeId === "basic-teal"
-        ? "bg-[#72C8B3]"
-        : themeId === "standard-skyline"
-          ? "bg-linear-to-b from-slate-300 to-sky-100"
-          : "bg-[#C99A4E]";
+  const displayName = name || "Your Name";
+  const displayTitle = title || "Your Role / Title";
+  const displayOrg = organization || "Organization";
+  const initials = getInitials(displayName);
+
+  const lockedBadge = locked ? (
+    <span className="absolute top-2 right-2 z-20 inline-flex items-center gap-1 rounded-full bg-gray-900/85 px-2 py-0.5 text-[9px] font-semibold text-white shadow-xs">
+      <Lock className="size-2.5" />
+      <span>Locked</span>
+    </span>
+  ) : null;
+
+  const wrapperClass = `relative overflow-hidden rounded-xl border bg-white text-left transition-all ${
+    selected
+      ? "border-[#335CFF] ring-2 ring-[#335CFF]/20"
+      : "border-gray-200 group-hover:border-gray-300"
+  } ${locked ? "opacity-75" : ""}`;
+
+  // 1. Teal Modern — teal banner, overlapping circular portrait, centered text, inline QR block
+  if (themeId === "basic-teal") {
+    return (
+      <div className={wrapperClass} data-theme-preview="basic-teal">
+        {lockedBadge}
+        <div className="bg-[#72C8B3] px-2.5 pt-5 pb-2.5">
+          <div className="relative rounded-lg bg-white px-2 pt-5 pb-2 text-center shadow-2xs">
+            <div className="absolute -top-4 left-1/2 -translate-x-1/2">
+              {avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={avatarUrl}
+                  alt={displayName}
+                  className="size-8 rounded-full border-2 border-white object-cover shadow-2xs"
+                />
+              ) : (
+                <div className="flex size-8 items-center justify-center rounded-full border-2 border-white bg-[#EEF2FF] text-[10px] font-bold text-[#335CFF] shadow-2xs">
+                  {initials}
+                </div>
+              )}
+            </div>
+            <p className="truncate text-[10px] font-bold text-gray-900">
+              {displayName}
+            </p>
+            <p className="truncate text-[8.5px] text-gray-500">{displayTitle}</p>
+          </div>
+          <div className="mt-1.5 grid grid-cols-2 gap-1">
+            <span className="inline-flex h-4 items-center justify-center rounded bg-white text-[8px] font-semibold text-[#1B7B65]">
+              Save
+            </span>
+            <span className="inline-flex h-4 items-center justify-center rounded bg-white/90 text-[8px] font-semibold text-gray-800">
+              Exchange
+            </span>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-2 bg-white px-2.5 py-2">
+          <div className="space-y-1">
+            <span className="block h-1.5 w-14 rounded-full bg-emerald-100" />
+            <div className="flex gap-1">
+              <span className="size-3 rounded bg-gray-100" />
+              <span className="size-3 rounded bg-gray-100" />
+              <span className="size-3 rounded bg-gray-100" />
+            </div>
+          </div>
+          <div
+            aria-hidden="true"
+            className="grid size-7 shrink-0 grid-cols-3 gap-0.5 rounded border border-gray-200 bg-white p-0.5"
+          >
+            <span className="rounded-[1px] bg-gray-900" />
+            <span className="rounded-[1px] bg-gray-200" />
+            <span className="rounded-[1px] bg-gray-900" />
+            <span className="rounded-[1px] bg-gray-200" />
+            <span className="rounded-[1px] bg-gray-900" />
+            <span className="rounded-[1px] bg-gray-200" />
+            <span className="rounded-[1px] bg-gray-900" />
+            <span className="rounded-[1px] bg-gray-200" />
+            <span className="rounded-[1px] bg-gray-900" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 2. Classic Split, Skyline Minimal, and Executive Gold — distinct cover + split identity card + theme body
+  const isSkyline = themeId === "standard-skyline";
+  const isGold = themeId === "premium-gold";
+
+  const frameBg = isSkyline
+    ? "bg-linear-to-b from-slate-200 via-sky-100 to-sky-50"
+    : isGold
+      ? "bg-[#9E7630]"
+      : "bg-[#0E121B]";
+
+  const coverBg = isSkyline
+    ? "bg-linear-to-br from-slate-300 via-sky-200 to-indigo-100"
+    : isGold
+      ? "bg-linear-to-br from-[#C99A4E] via-[#A67930] to-[#5E4114]"
+      : "bg-linear-to-br from-slate-800 via-slate-900 to-black";
 
   return (
-    <div
-      className={`relative overflow-hidden rounded-xl border bg-white transition-all ${selected
-        ? "border-[#335CFF] ring-2 ring-[#335CFF]/20"
-        : "border-gray-200"
-        } ${locked ? "opacity-75" : ""}`}
-    >
-      <div className={`h-14 w-full ${headerClass}`} />
-      <div className="p-3">
-        <div className="-mt-7 mb-2 flex items-center justify-between">
-          <div className="flex size-10 items-center justify-center rounded-full border-2 border-white bg-blue-50 text-xs font-bold text-[#335CFF] shadow-xs">
-            {getInitials(name)}
+    <div className={wrapperClass} data-theme-preview={themeId}>
+      {lockedBadge}
+      <div className={frameBg}>
+        <div className={`relative h-8 w-full overflow-hidden ${coverBg}`}>
+          {isSkyline ? (
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 bottom-0 flex h-5 items-end gap-1 px-2 opacity-40"
+            >
+              <span className="h-3 w-3 rounded-t-[1px] bg-slate-600" />
+              <span className="h-5 w-4 rounded-t-[1px] bg-slate-700" />
+              <span className="h-2.5 w-3 rounded-t-[1px] bg-slate-500" />
+              <span className="h-4 w-5 rounded-t-[1px] bg-slate-700" />
+              <span className="h-3.5 w-3 rounded-t-[1px] bg-slate-600" />
+            </div>
+          ) : isGold ? (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,#FDE68A55,transparent_60%)]"
+            />
+          ) : (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,#335CFF55,transparent_60%)]"
+            />
+          )}
+        </div>
+
+        <div className="relative -mt-3.5 px-2 pb-2">
+          <div
+            className={`grid grid-cols-12 items-center gap-1.5 rounded-lg bg-white p-1.5 shadow-xs ${
+              isGold ? "ring-1 ring-[#D4AF6A]/45" : ""
+            }`}
+          >
+            <div className="col-span-8 min-w-0">
+              <p className="truncate text-[9.5px] font-bold leading-tight text-gray-900">
+                {displayName}
+              </p>
+              <p className="truncate text-[8px] text-gray-500">{displayTitle}</p>
+              <p
+                className={`mt-0.5 truncate text-[7.5px] font-medium ${
+                  isGold ? "text-[#8F6523]" : isSkyline ? "text-sky-700" : "text-gray-600"
+                }`}
+              >
+                {displayOrg}
+              </p>
+            </div>
+            <div className="col-span-4">
+              {avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={avatarUrl}
+                  alt={displayName}
+                  className="aspect-square w-full rounded-md object-cover"
+                />
+              ) : (
+                <div
+                  className={`flex aspect-square w-full items-center justify-center rounded-md text-[9.5px] font-bold ${
+                    isGold
+                      ? "bg-amber-50 text-[#8F6523]"
+                      : isSkyline
+                        ? "bg-sky-50 text-sky-700"
+                        : "bg-slate-100 text-slate-800"
+                  }`}
+                >
+                  {initials}
+                </div>
+              )}
+            </div>
           </div>
-          {locked ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-gray-900/85 px-2 py-0.5 text-[10px] font-semibold text-white">
-              <Lock className="size-2.5" />
-              <span>Locked</span>
+
+          <div className="mt-1.5 grid grid-cols-2 gap-1">
+            <span className="inline-flex h-4 items-center justify-center rounded bg-white text-[8px] font-semibold text-gray-900">
+              Save
             </span>
-          ) : null}
+            <span
+              className={`inline-flex h-4 items-center justify-center rounded text-[8px] font-semibold ${
+                isGold
+                  ? "bg-[#FDF6E7] text-[#7D571D]"
+                  : "bg-white/90 text-gray-900"
+              }`}
+            >
+              Exchange
+            </span>
+          </div>
         </div>
-        <p className="truncate text-xs font-semibold text-gray-900">
-          {name || "Your Name"}
-        </p>
-        <p className="truncate text-[10px] text-gray-500">
-          {title || "Digital Business Card"}
-        </p>
-        <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-          <div className="h-5 rounded bg-gray-100" />
-          <div className="h-5 rounded bg-gray-100" />
-        </div>
+      </div>
+
+      {/* Distinct lower preview footer per theme */}
+      <div className="flex items-center justify-between gap-1.5 bg-white px-2.5 py-2">
+        {isSkyline ? (
+          <div className="flex w-full items-center gap-1.5 text-[7.5px] font-semibold text-sky-800">
+            <span className="rounded bg-sky-50 px-1 py-0.5">01</span>
+            <span className="h-1.5 flex-1 rounded-full bg-slate-100" />
+            <span className="rounded bg-sky-50 px-1 py-0.5">02</span>
+            <span className="h-1.5 flex-1 rounded-full bg-slate-100" />
+          </div>
+        ) : isGold ? (
+          <div className="grid w-full grid-cols-3 gap-1">
+            <span className="h-4 rounded border border-[#E7CFA0] bg-[#FDF8EE]" />
+            <span className="h-4 rounded border border-[#E7CFA0] bg-[#FDF8EE]" />
+            <span className="h-4 rounded border border-[#E7CFA0] bg-[#FDF8EE]" />
+          </div>
+        ) : (
+          <div className="flex w-full items-center gap-1.5">
+            <span className="h-1.5 w-10 rounded-full bg-slate-900/80" />
+            <span className="h-1.5 flex-1 rounded-full bg-gray-100" />
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { ArrowRight, Check, Loader2, Palette } from "lucide-react";
@@ -52,6 +51,7 @@ export function PickStyleStep({
     normalizeVCardTheme(activeDraft?.selectedTheme || state.selectedTheme)
   );
   const [saving, setSaving] = useState(false);
+  const [goingBack, setGoingBack] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
   const previewCard = useMemo<CardPreviewData>(() => {
@@ -129,7 +129,15 @@ export function PickStyleStep({
     return qs ? `/onboarding/details?${qs}` : "/onboarding/details";
   };
 
+  const handleBack = () => {
+    if (saving || goingBack) return;
+    setGoingBack(true);
+    router.push("/onboarding");
+    window.setTimeout(() => setGoingBack(false), 3000);
+  };
+
   const handleContinue = async () => {
+    if (saving || goingBack) return;
     setSaving(true);
     setErrorMessage("");
     try {
@@ -144,14 +152,15 @@ export function PickStyleStep({
       const res = await saveOnboardingStyle(selectedTheme);
       if (!res.ok) {
         setErrorMessage(res.formError);
+        setSaving(false);
         return;
       }
 
       router.push(buildDetailsHref());
       router.refresh();
+      window.setTimeout(() => setSaving(false), 4000);
     } catch {
       setErrorMessage("Unable to save your selected card style. Please try again.");
-    } finally {
       setSaving(false);
     }
   };
@@ -163,6 +172,7 @@ export function PickStyleStep({
       fullName={state.fullName}
       avatarUrl={state.avatarUrl}
       backFallbackHref="/onboarding"
+      navigating={saving || goingBack}
     >
       <div className="w-full max-w-[1040px]">
         <div className="mb-4 flex flex-col gap-1.5 sm:flex-row sm:items-end sm:justify-between">
@@ -203,6 +213,8 @@ export function PickStyleStep({
                       themeId={option.id}
                       name={previewCard.name}
                       title={previewCard.title}
+                      organization={previewCard.organization}
+                      avatarUrl={previewCard.avatarUrl}
                       locked={false}
                       selected={selected}
                     />
@@ -265,16 +277,26 @@ export function PickStyleStep({
         ) : null}
 
         <div className="mt-5 flex flex-col-reverse gap-3 border-t border-gray-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <Link
-            href="/onboarding"
-            className="inline-flex h-11 items-center justify-center rounded-lg border border-gray-200 bg-white px-5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          <Button
+            type="button"
+            variant="outline"
+            disabled={saving || goingBack}
+            onClick={handleBack}
+            className="h-11 gap-2 rounded-lg border-gray-200 bg-white px-5 text-sm font-medium text-gray-700 hover:bg-gray-50"
           >
-            {tCommon("back")}
-          </Link>
+            {goingBack ? (
+              <>
+                <Loader2 className="size-4 animate-spin text-[#335CFF]" />
+                <span>{tCommon("loading")}</span>
+              </>
+            ) : (
+              <span>{tCommon("back")}</span>
+            )}
+          </Button>
 
           <Button
             type="button"
-            disabled={saving}
+            disabled={saving || goingBack}
             onClick={() => void handleContinue()}
             className="h-11 gap-2 rounded-lg bg-[#335CFF] px-6 text-sm font-semibold text-white hover:bg-[#294EE0]"
           >
