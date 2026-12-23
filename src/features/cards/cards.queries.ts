@@ -246,10 +246,7 @@ export async function lookupPublicCardBySlug(
   }
 
   if (!isPublicSupabaseConfigured()) {
-    return {
-      status: "error",
-      message: "Digital card service is temporarily unavailable.",
-    };
+    return { status: "not_found" };
   }
 
   try {
