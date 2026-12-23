@@ -911,6 +911,13 @@ export function parseResumeText(
     options?.annotationLinks
   );
   const labeledWebsite = extractLabeledValue(lines, ["website", "web", "site"]);
+  const location = extractLabeledValue(lines, [
+    "location",
+    "address",
+    "city",
+    "based in",
+    "residence",
+  ]);
   let websiteUrl = urlFallback;
   if (labeledWebsite) {
     const normalizedSite = /^https?:\/\//i.test(labeledWebsite)
@@ -945,6 +952,7 @@ export function parseResumeText(
     organization,
     about,
     websiteUrl,
+    ...(location ? { location } : {}),
     skills,
     services,
     socialLinks,
@@ -961,6 +969,7 @@ export function parseResumeText(
     organization,
     about,
     websiteUrl,
+    location,
   ].filter(Boolean).length +
     (skills.length > 0 ? 1 : 0) +
     (services.length > 0 ? 1 : 0) +

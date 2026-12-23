@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, Loader2 } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { ArrowRight, Check, Loader2, Palette } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,9 @@ export function PickStyleStep({
   nextPath = "",
 }: PickStyleStepProps) {
   const router = useRouter();
+  const t = useTranslations("onboarding");
+  const tCommon = useTranslations("common");
+  const themeGridRef = useRef<HTMLDivElement | null>(null);
   const clientDraft =
     typeof window !== "undefined" ? loadPendingResumeDraft(state.userId) : null;
   const activeDraft = clientDraft ?? state.serverDraft;
@@ -164,10 +168,10 @@ export function PickStyleStep({
         <div className="mb-4 flex flex-col gap-1.5 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-gray-900 sm:text-[26px]">
-              Pick Your Card Style
+              {t("pickStyleTitle")}
             </h1>
             <p className="mt-0.5 text-sm text-gray-500">
-              Select a theme — switch anytime from Settings.
+              {t("pickStyleSubtitle")}
             </p>
           </div>
           {activeDraft?.fileName ? (
@@ -179,7 +183,7 @@ export function PickStyleStep({
 
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
           {/* 2×2 Theme Chooser */}
-          <div className="lg:col-span-7">
+          <div ref={themeGridRef} id="style-theme-chooser" className="lg:col-span-7">
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               {VCARD_THEME_OPTIONS.map((option) => {
                 const selected = selectedTheme === option.id;
@@ -219,15 +223,33 @@ export function PickStyleStep({
           </div>
 
           {/* Live Card Preview */}
-          <div className="lg:col-span-5">
+          <div className="lg:col-span-5 lg:sticky lg:top-6">
             <div className="rounded-2xl border border-gray-200 bg-white p-3.5 shadow-2xs">
-              <div className="mb-2.5 flex items-center justify-between">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
                 <p className="text-[11px] font-semibold tracking-wide text-gray-500 uppercase">
-                  Live Preview
+                  {t("liveCardPreview")}
                 </p>
-                <Badge variant="primary" size="sm">
-                  {VCARD_THEME_OPTIONS.find((t) => t.id === selectedTheme)?.label}
-                </Badge>
+                <div className="flex items-center gap-1.5">
+                  <Badge variant="primary" size="sm">
+                    {VCARD_THEME_OPTIONS.find((t) => t.id === selectedTheme)?.label}
+                  </Badge>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      themeGridRef.current?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "center",
+                      });
+                      const firstBtn =
+                        themeGridRef.current?.querySelector<HTMLButtonElement>("button");
+                      firstBtn?.focus();
+                    }}
+                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 text-[11px] font-medium text-gray-700 transition-colors hover:bg-gray-50 hover:text-gray-900"
+                  >
+                    <Palette className="size-3 text-[#335CFF]" />
+                    <span>{t("changeStyle")}</span>
+                  </button>
+                </div>
               </div>
               <div className="mx-auto max-w-[310px]">
                 <CardLivePreview card={previewCard} />
@@ -247,7 +269,7 @@ export function PickStyleStep({
             href="/onboarding"
             className="inline-flex h-11 items-center justify-center rounded-lg border border-gray-200 bg-white px-5 text-sm font-medium text-gray-700 hover:bg-gray-50"
           >
-            Back
+            {tCommon("back")}
           </Link>
 
           <Button
@@ -259,11 +281,11 @@ export function PickStyleStep({
             {saving ? (
               <>
                 <Loader2 className="size-4 animate-spin" />
-                <span>Saving...</span>
+                <span>{tCommon("saving")}</span>
               </>
             ) : (
               <>
-                <span>Continue to Add Details</span>
+                <span>{t("continueToDetails")}</span>
                 <ArrowRight className="size-4" />
               </>
             )}

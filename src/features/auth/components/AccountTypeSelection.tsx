@@ -9,6 +9,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { User, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,6 +36,7 @@ import { AuthSplitLayout } from "./AuthSplitLayout";
  */
 export function AccountTypeSelection() {
   const router = useRouter();
+  const t = useTranslations("auth");
   const searchParams = useSearchParams();
   const queryAccountType = parseAccountTypeParam(
     searchParams.get("accountType")
@@ -113,59 +115,18 @@ export function AccountTypeSelection() {
       <div className="flex flex-col items-center gap-6">
         <div className="space-y-2 text-center">
           <h1 className="text-[22px] leading-snug font-semibold tracking-tight text-gray-900 sm:text-2xl">
-            Avtive helps you collect and share your business info at every event.
+            {t("accountSelectionTitle")}
           </h1>
-          <p className="text-sm text-gray-500">Who will be using Avtive?</p>
+          <p className="text-sm text-gray-500">{t("accountSelectionPrompt")}</p>
         </div>
 
         <div className="h-px w-full bg-gray-100" />
 
         <div
           role="radiogroup"
-          aria-label="Who will be using Avtive?"
+          aria-label={t("accountSelectionPrompt")}
           className="flex w-full flex-col gap-3"
         >
-          <button
-            ref={teamRef}
-            type="button"
-            role="radio"
-            aria-checked={selected === "team"}
-            tabIndex={selected === "team" ? 0 : -1}
-            onClick={() => handleSelect("team")}
-            onKeyDown={handleRadioKeyDown}
-            className={`flex w-full items-center gap-3.5 rounded-xl border p-4 text-left transition-all ${
-              selected === "team"
-                ? "border-[#335CFF] bg-white ring-1 ring-[#335CFF]/15"
-                : "border-gray-200 bg-white hover:border-gray-300"
-            }`}
-          >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600">
-              <Users className="size-4" />
-            </span>
-
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium text-gray-900">
-                My Team
-              </span>
-              <span className="block text-xs text-gray-500">
-                Set up your team on Avtive
-              </span>
-            </span>
-
-            <span
-              aria-hidden="true"
-              className={`flex size-[18px] shrink-0 items-center justify-center rounded-full transition-all ${
-                selected === "team"
-                  ? "border-[5px] border-[#335CFF] bg-white"
-                  : "border-2 border-gray-200 bg-gray-100/80"
-              }`}
-            >
-              {selected !== "team" ? (
-                <span className="size-1.5 rounded-full bg-white" />
-              ) : null}
-            </span>
-          </button>
-
           <button
             ref={selfRef}
             type="button"
@@ -186,10 +147,10 @@ export function AccountTypeSelection() {
 
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium text-gray-900">
-                My Self
+                {t("mySelfTitle")}
               </span>
               <span className="block text-xs text-gray-500">
-                Create your free digital card
+                {t("mySelfDesc")}
               </span>
             </span>
 
@@ -206,6 +167,47 @@ export function AccountTypeSelection() {
               ) : null}
             </span>
           </button>
+
+          <button
+            ref={teamRef}
+            type="button"
+            role="radio"
+            aria-checked={selected === "team"}
+            tabIndex={selected === "team" ? 0 : -1}
+            onClick={() => handleSelect("team")}
+            onKeyDown={handleRadioKeyDown}
+            className={`flex w-full items-center gap-3.5 rounded-xl border p-4 text-left transition-all ${
+              selected === "team"
+                ? "border-[#335CFF] bg-white ring-1 ring-[#335CFF]/15"
+                : "border-gray-200 bg-white hover:border-gray-300"
+            }`}
+          >
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600">
+              <Users className="size-4" />
+            </span>
+
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium text-gray-900">
+                {t("myTeamTitle")}
+              </span>
+              <span className="block text-xs text-gray-500">
+                {t("myTeamDesc")}
+              </span>
+            </span>
+
+            <span
+              aria-hidden="true"
+              className={`flex size-[18px] shrink-0 items-center justify-center rounded-full transition-all ${
+                selected === "team"
+                  ? "border-[5px] border-[#335CFF] bg-white"
+                  : "border-2 border-gray-200 bg-gray-100/80"
+              }`}
+            >
+              {selected !== "team" ? (
+                <span className="size-1.5 rounded-full bg-white" />
+              ) : null}
+            </span>
+          </button>
         </div>
 
         <Button
@@ -213,16 +215,16 @@ export function AccountTypeSelection() {
           onClick={handleGetStarted}
           className="h-11 w-full rounded-lg bg-[#335CFF] text-sm font-medium text-white hover:bg-[#294EE0]"
         >
-          Get Started
+          {t("getStarted")}
         </Button>
 
         <p className="text-sm text-gray-500">
-          Already have an account?{" "}
+          {t("alreadyHaveAccount")}{" "}
           <Link
             href={loginHref}
             className="font-medium text-gray-900 underline underline-offset-4 hover:text-[#335CFF]"
           >
-            Login
+            {t("login")}
           </Link>
         </p>
       </div>

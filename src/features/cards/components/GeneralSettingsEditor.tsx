@@ -1,6 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { LOCALE_COOKIE_NAME, resolveUiLocale } from "@/i18n/config";
 import {
   Crown,
   Diamond,
@@ -50,6 +53,9 @@ type GeneralSettingsEditorProps = {
 export function GeneralSettingsEditor({
   initialProfile,
 }: GeneralSettingsEditorProps) {
+  const router = useRouter();
+  const t = useTranslations("settings");
+  const tCommon = useTranslations("common");
   const [section, setSection] = useState<GeneralMenuSection>("subscription");
 
   const normalizedInitialLang = normalizeLanguageCode(
@@ -111,7 +117,7 @@ export function GeneralSettingsEditor({
     setSubscriptionTheme(savedState.subscriptionTheme);
     setVCardTheme(savedState.vcardTheme);
     setErrorMessage("");
-    setStatusMessage("Reverted unsaved changes to last saved settings.");
+    setStatusMessage(t("discardedNotice"));
   };
 
   const handleSave = async () => {
@@ -130,8 +136,16 @@ export function GeneralSettingsEditor({
         return;
       }
 
+      const uiLocale = resolveUiLocale(result.saved.language);
+      try {
+        document.cookie = `${LOCALE_COOKIE_NAME}=${encodeURIComponent(uiLocale)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+        window.localStorage.setItem("avtive_ui_language", result.saved.language);
+      } catch {
+        // Ignore storage errors
+      }
       setSavedState(result.saved);
-      setStatusMessage("General settings saved successfully.");
+      setStatusMessage(t("savedSuccess"));
+      router.refresh();
     } catch {
       setErrorMessage("Network error while saving settings. Please try again.");
     } finally {
@@ -167,7 +181,7 @@ export function GeneralSettingsEditor({
         <div className="min-w-0 md:col-span-4">
           <div className="rounded-2xl border border-gray-200 bg-white p-3 shadow-2xs sm:p-3.5">
             <p className="mb-2 px-1.5 text-[11px] font-semibold tracking-wider text-gray-400 uppercase md:px-2">
-              Select Menu
+              {t("selectMenu")}
             </p>
             <div className="grid grid-cols-2 gap-1.5 md:grid-cols-1 md:gap-1">
               <button
@@ -186,7 +200,7 @@ export function GeneralSettingsEditor({
                       : "text-gray-400"
                   }`}
                 />
-                <span className="truncate">Subscription Theme</span>
+                <span className="truncate">{t("subscriptionTheme")}</span>
               </button>
 
               <button
@@ -203,7 +217,7 @@ export function GeneralSettingsEditor({
                     section === "vcard" ? "text-[#335CFF]" : "text-gray-400"
                   }`}
                 />
-                <span className="truncate">V-Card</span>
+                <span className="truncate">{t("vCard")}</span>
               </button>
             </div>
           </div>
@@ -220,7 +234,7 @@ export function GeneralSettingsEditor({
                     htmlFor="language-selector-trigger"
                     className="block text-sm font-medium text-gray-900"
                   >
-                    Language <span className="text-[#335CFF]">*</span>
+                    {t("languageLabel")} <span className="text-[#335CFF]">*</span>
                   </label>
 
                   <LanguageCombobox
@@ -228,15 +242,12 @@ export function GeneralSettingsEditor({
                     value={language}
                     onChange={(nextCode) => setLanguage(nextCode)}
                     disabled={saving}
+                    onlyTranslated
                   />
 
                   <p className="flex items-center gap-1.5 text-[11px] text-gray-500">
                     <Globe className="size-3 shrink-0 text-gray-400" />
-                    <span>
-                      Your preferred locale is saved to your account. Full
-                      interface translations are currently available in English
-                      only.
-                    </span>
+                    <span>{t("languageHint")}</span>
                   </p>
                 </div>
 
@@ -451,7 +462,7 @@ export function GeneralSettingsEditor({
                 disabled={saving || !hasUnsavedChanges}
                 onClick={handleDiscard}
               >
-                Discard
+                {tCommon("discard")}
               </Button>
               <Button
                 type="button"
@@ -459,7 +470,7 @@ export function GeneralSettingsEditor({
                 loading={saving}
                 onClick={() => void handleSave()}
               >
-                {saving ? "Saving..." : "Apply Changes"}
+                {saving ? tCommon("saving") : tCommon("applyChanges")}
               </Button>
             </div>
           </div>

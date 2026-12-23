@@ -32,20 +32,26 @@ describe("Figma PDF Page 18 — My Team / My Self account selection & onboarding
     expect(entrySrc).toContain('buildAuthFlowHref("/login"');
     expect(entrySrc).toContain("href={loginHref}");
 
-    // Exact Figma PDF Page 18 copy & structure
+    const enMessages = fs.readFileSync(
+      path.join(ROOT, "messages/en.json"),
+      "utf8"
+    );
+
+    // Exact Figma PDF Page 18 copy & structure (externalized via next-intl)
     expect(selectionSrc).toContain('variant="cloud"');
     expect(selectionSrc).toContain('backFallbackHref="/"');
     expect(selectionSrc).toContain("showHandArtwork");
-    expect(selectionSrc).toContain(
+    expect(selectionSrc).toContain('useTranslations("auth")');
+    expect(enMessages).toContain(
       "Avtive helps you collect and share your business info at every event."
     );
-    expect(selectionSrc).toContain("Who will be using Avtive?");
-    expect(selectionSrc).toContain("My Team");
-    expect(selectionSrc).toContain("Set up your team on Avtive");
-    expect(selectionSrc).toContain("My Self");
-    expect(selectionSrc).toContain("Create your free digital card");
-    expect(selectionSrc).toContain("Get Started");
-    expect(selectionSrc).toContain("Already have an account?");
+    expect(enMessages).toContain("Who will be using Avtive?");
+    expect(enMessages).toContain("My Team");
+    expect(enMessages).toContain("Set up your team on Avtive");
+    expect(enMessages).toContain("My Self");
+    expect(enMessages).toContain("Create your free digital card");
+    expect(enMessages).toContain("Get Started");
+    expect(enMessages).toContain("Already have an account?");
     expect(selectionSrc).toContain('role="radiogroup"');
     expect(selectionSrc).toContain('role="radio"');
     expect(selectionSrc).toContain('?? "self"');

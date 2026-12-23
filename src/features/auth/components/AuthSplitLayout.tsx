@@ -58,6 +58,7 @@ export function AuthSplitLayout({
             <div className="relative z-10 flex flex-1 flex-col items-center justify-center">
               {showHandArtwork ? (
                 <div
+                  dir="ltr"
                   className="relative flex w-full max-w-[640px] flex-col items-center justify-center py-6"
                   data-testid="welcome-hand-artwork"
                 >
@@ -115,6 +116,7 @@ export function AuthSplitLayout({
           </div>
           {showHandArtwork ? (
             <div
+              dir="ltr"
               className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#dae4ed] via-[#eef2f6] to-[#e9ddd6] px-3 py-3"
               aria-hidden="true"
             >

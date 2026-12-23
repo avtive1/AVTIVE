@@ -155,10 +155,13 @@ export function ExpertiseSkillsFormSection({
           <Button
             type="button"
             variant="outline"
+            disabled={!serviceDraft.trim() || values.services.length >= 12}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={addService}
-            className="h-11 shrink-0 rounded-xl border-gray-200 px-3.5 text-xs font-medium"
+            className="h-10 min-w-[84px] shrink-0 gap-1.5 rounded-lg border-gray-200 px-4 text-xs font-semibold text-gray-800 hover:bg-gray-50"
           >
-            Add
+            <Plus className="size-3.5" />
+            <span>Add</span>
           </Button>
         </div>
 
