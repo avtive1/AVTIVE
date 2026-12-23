@@ -165,7 +165,7 @@ export function ScrollAnimation() {
                 src="/launching/righthand.png"
                 alt="Right hand sharing digital business card"
                 fill
-                loading="eager"
+                loading="lazy"
                 sizes="(max-width: 768px) 460px, (max-width: 1280px) 770px, 900px"
               />
             </div>
@@ -184,7 +184,7 @@ export function ScrollAnimation() {
                   src="/launching/lefthand.png"
                   alt="Left hand sharing digital business card"
                   fill
-                  loading="eager"
+                  loading="lazy"
                   sizes="(max-width: 768px) 460px, (max-width: 1280px) 770px, 950px"
                   className="scale-110 object-contain object-left-bottom"
                 />
@@ -212,7 +212,7 @@ export function ScrollAnimation() {
                   src="/launching/lefthand.png"
                   alt="Left hand sharing digital business card"
                   fill
-                  loading="eager"
+                  loading="lazy"
                   sizes="320px"
                   className="scale-120 object-contain object-left-bottom"
                 />
@@ -230,7 +230,7 @@ export function ScrollAnimation() {
                 src="/launching/smallrighthand.png"
                 alt="Right hand sharing digital business card"
                 fill
-                loading="eager"
+                loading="lazy"
                 sizes="250px"
                 className="object-contain"
               />

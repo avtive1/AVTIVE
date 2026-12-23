@@ -561,36 +561,66 @@ test.describe("Multi-Viewport Responsive Smoke Suite (320px–1920px)", () => {
 
       for (const route of PUBLIC_AUTH_ROUTES) {
         const pageErrors: string[] = [];
-        page.on("pageerror", (err) => pageErrors.push(err.message));
+        const onPageError = (err: Error) => pageErrors.push(err.message);
+        page.on("pageerror", onPageError);
 
-        const res = await page.goto(route.path, { waitUntil: "networkidle" });
-        expect(res?.status()).toBe(200);
-        await expect(
-          page.getByRole("heading", { name: route.heading })
-        ).toBeVisible();
+        try {
+          const res = await page.goto(route.path, { waitUntil: "load" });
+          expect(res?.status()).toBe(200);
+          await expect(
+            page.getByRole("heading", { name: route.heading })
+          ).toBeVisible();
 
-        const metrics = await page.evaluate(() => {
-          const doc = document.documentElement;
-          const imgs = Array.from(document.querySelectorAll("img"));
-          const brokenImgs = imgs
-            .filter((img) => !img.complete || img.naturalWidth === 0)
-            .map((img) => img.getAttribute("src") || "unknown");
-          return {
-            scrollWidth: doc.scrollWidth,
+          // Step-scroll through the document so native lazy-loading triggers for below-the-fold images without stalling on transformed/offscreen elements
+          await page.evaluate(async () => {
+            const maxScroll = Math.max(
+              0,
+              document.documentElement.scrollHeight - window.innerHeight
+            );
+            if (maxScroll > 0) {
+              for (let step = 1; step <= 4; step += 1) {
+                window.scrollTo(0, Math.round((maxScroll * step) / 4));
+                await new Promise((resolve) => setTimeout(resolve, 60));
+              }
+            }
+            window.scrollTo(0, 0);
+          });
+
+          await expect
+            .poll(
+              async () =>
+                page.evaluate(() => {
+                  const imgs = Array.from(document.querySelectorAll("img"));
+                  return imgs
+                    .filter((img) => {
+                      const rect = img.getBoundingClientRect();
+                      const isVisible = rect.width > 0 && rect.height > 0;
+                      return (
+                        isVisible && (!img.complete || img.naturalWidth === 0)
+                      );
+                    })
+                    .map((img) => img.getAttribute("src") || "unknown");
+                }),
+              {
+                timeout: 15_000,
+                message: `${route.path} has broken or incomplete images at ${vp.name}`,
+              }
+            )
+            .toEqual([]);
+
+          const metrics = await page.evaluate(() => ({
+            scrollWidth: document.documentElement.scrollWidth,
             innerWidth: window.innerWidth,
-            brokenImgs,
-          };
-        });
+          }));
 
-        expect(
-          metrics.scrollWidth,
-          `${route.path} overflowed horizontally at ${vp.name}`
-        ).toBeLessThanOrEqual(metrics.innerWidth);
-        expect(
-          metrics.brokenImgs,
-          `${route.path} has broken images at ${vp.name}`
-        ).toEqual([]);
-        expect(pageErrors).toEqual([]);
+          expect(
+            metrics.scrollWidth,
+            `${route.path} overflowed horizontally at ${vp.name}`
+          ).toBeLessThanOrEqual(metrics.innerWidth);
+          expect(pageErrors).toEqual([]);
+        } finally {
+          page.off("pageerror", onPageError);
+        }
       }
     });
   }
@@ -618,7 +648,8 @@ test.describe("Browser Zoom Verification Suite (80%–200% real browser zoom on 
 
       try {
         for (const route of PUBLIC_AUTH_ROUTES) {
-          await page.goto(route.path, { waitUntil: "networkidle" });
+          const res = await page.goto(route.path, { waitUntil: "load" });
+          expect(res?.status()).toBe(200);
           await expect(
             page.getByRole("heading", { name: route.heading })
           ).toBeVisible();
