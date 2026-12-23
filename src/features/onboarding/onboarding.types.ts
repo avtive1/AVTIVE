@@ -68,6 +68,7 @@ export type ParsedResumeData = {
   organization: string;
   about: string;
   websiteUrl: string;
+  location?: string;
   skills: ExtractedSkillItem[];
   services: string[];
   socialLinks: ExtractedSocialLink[];

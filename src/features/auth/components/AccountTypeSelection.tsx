@@ -9,6 +9,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { User, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,6 +36,7 @@ import { AuthSplitLayout } from "./AuthSplitLayout";
  */
 export function AccountTypeSelection() {
   const router = useRouter();
+  const t = useTranslations("auth");
   const searchParams = useSearchParams();
   const queryAccountType = parseAccountTypeParam(
     searchParams.get("accountType")
@@ -113,16 +115,16 @@ export function AccountTypeSelection() {
       <div className="flex flex-col items-center gap-6">
         <div className="space-y-2 text-center">
           <h1 className="text-[22px] leading-snug font-semibold tracking-tight text-gray-900 sm:text-2xl">
-            Avtive helps you collect and share your business info at every event.
+            {t("accountSelectionTitle")}
           </h1>
-          <p className="text-sm text-gray-500">Who will be using Avtive?</p>
+          <p className="text-sm text-gray-500">{t("accountSelectionPrompt")}</p>
         </div>
 
         <div className="h-px w-full bg-gray-100" />
 
         <div
           role="radiogroup"
-          aria-label="Who will be using Avtive?"
+          aria-label={t("accountSelectionPrompt")}
           className="flex w-full flex-col gap-3"
         >
           <button
@@ -145,10 +147,10 @@ export function AccountTypeSelection() {
 
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium text-gray-900">
-                My Self
+                {t("mySelfTitle")}
               </span>
               <span className="block text-xs text-gray-500">
-                Create your free digital card
+                {t("mySelfDesc")}
               </span>
             </span>
 
@@ -186,10 +188,10 @@ export function AccountTypeSelection() {
 
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium text-gray-900">
-                My Team
+                {t("myTeamTitle")}
               </span>
               <span className="block text-xs text-gray-500">
-                Set up your team on Avtive
+                {t("myTeamDesc")}
               </span>
             </span>
 
@@ -213,16 +215,16 @@ export function AccountTypeSelection() {
           onClick={handleGetStarted}
           className="h-11 w-full rounded-lg bg-[#335CFF] text-sm font-medium text-white hover:bg-[#294EE0]"
         >
-          Get Started
+          {t("getStarted")}
         </Button>
 
         <p className="text-sm text-gray-500">
-          Already have an account?{" "}
+          {t("alreadyHaveAccount")}{" "}
           <Link
             href={loginHref}
             className="font-medium text-gray-900 underline underline-offset-4 hover:text-[#335CFF]"
           >
-            Login
+            {t("login")}
           </Link>
         </p>
       </div>

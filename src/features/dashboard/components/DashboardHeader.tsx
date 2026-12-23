@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import {
   ArrowRight,
   BadgeCheck,
@@ -75,6 +76,8 @@ export function DashboardHeader({
   onOpenMobileMenu,
 }: DashboardHeaderProps) {
   const router = useRouter();
+  const t = useTranslations("dashboard");
+  const tCommon = useTranslations("common");
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] =
@@ -245,7 +248,7 @@ export function DashboardHeader({
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-2.5 sm:gap-3">
               <span className="text-xs text-gray-500 sm:text-sm">
-                Welcome to Avtive
+                {t("welcomeBanner")}
               </span>
 
               <div className="flex items-center gap-2">
@@ -274,8 +277,8 @@ export function DashboardHeader({
                     <CheckCircle2 className="size-3 text-emerald-600" />
                     <span>
                       {isPersonalWorkspace
-                        ? "Profile Completed"
-                        : "Card Completed"}
+                        ? t("profileCompleted")
+                        : t("cardCompleted")}
                     </span>
                   </Badge>
                   {isPersonalWorkspace && !isVerified ? (
@@ -284,7 +287,7 @@ export function DashboardHeader({
                       className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-[#335CFF] transition-colors hover:bg-blue-100"
                     >
                       <ShieldCheck className="size-3" />
-                      <span>Verify Identity</span>
+                      <span>{t("verifyIdentity")}</span>
                     </Link>
                   ) : null}
                 </div>
@@ -330,7 +333,7 @@ export function DashboardHeader({
               >
                 <div className="flex items-center justify-between border-b border-gray-100 pb-2">
                   <p className="text-xs font-semibold text-gray-900">
-                    Notifications
+                    {t("notifications")}
                   </p>
                   {unreadCount > 0 ? (
                     <button
@@ -340,15 +343,14 @@ export function DashboardHeader({
                       className="inline-flex items-center gap-1 text-[11px] font-medium text-[#335CFF] hover:underline"
                     >
                       <CheckCheck className="size-3" />
-                      <span>Mark all read</span>
+                      <span>{t("markAllRead")}</span>
                     </button>
                   ) : null}
                 </div>
 
                 {notifications.length === 0 ? (
                   <p className="py-6 text-center text-xs text-gray-500">
-                    No notifications yet. Reminders and new connections appear
-                    here.
+                    {t("noNotifications")}
                   </p>
                 ) : (
                   <div className="mt-2 max-h-72 space-y-1.5 overflow-y-auto">
@@ -450,7 +452,7 @@ export function DashboardHeader({
                 rel="noopener noreferrer"
               >
                 <Eye className="size-4" />
-                <span>Preview</span>
+                <span>{tCommon("preview")}</span>
               </Link>
             </Button>
           ) : (
@@ -461,7 +463,7 @@ export function DashboardHeader({
             >
               <Link href="/profile">
                 <Eye className="size-4" />
-                <span>Preview</span>
+                <span>{tCommon("preview")}</span>
               </Link>
             </Button>
           )}
@@ -475,7 +477,7 @@ export function DashboardHeader({
               className="h-9 gap-1.5 rounded-lg bg-[#335CFF] px-3.5 text-xs font-medium text-white hover:bg-[#294EE0] sm:text-sm"
             >
               <Plus className="size-4" />
-              <span>New</span>
+              <span>{tCommon("new")}</span>
             </Button>
 
             {menuOpen ? (

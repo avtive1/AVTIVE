@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import {
   findLanguageOption,
   getAllLanguageOptions,
+  getUiTranslatedLanguageOptions,
   type LanguageOption,
 } from "@/lib/validation/languages";
 
@@ -15,6 +16,7 @@ type LanguageComboboxProps = {
   onChange: (code: string) => void;
   disabled?: boolean;
   className?: string;
+  onlyTranslated?: boolean;
 };
 
 /**
@@ -27,13 +29,17 @@ export function LanguageCombobox({
   onChange,
   disabled = false,
   className = "",
+  onlyTranslated = false,
 }: LanguageComboboxProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
 
-  const allLanguages = useMemo(() => getAllLanguageOptions(), []);
+  const allLanguages = useMemo(
+    () => (onlyTranslated ? getUiTranslatedLanguageOptions() : getAllLanguageOptions()),
+    [onlyTranslated]
+  );
   const selectedLanguage = useMemo(() => findLanguageOption(value), [value]);
 
   const filteredLanguages = useMemo(() => {

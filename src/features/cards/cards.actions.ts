@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { LOCALE_COOKIE_NAME, resolveUiLocale } from "@/i18n/config";
 import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
 import { canEditWorkspace } from "@/features/workspaces/workspaces.schemas";
 import { isPublicSupabaseConfigured } from "@/lib/env";
@@ -190,6 +192,18 @@ export async function saveGeneralSettingsAction(
     publicSlugToRevalidate = personalProfile?.username_slug ?? null;
   }
 
+  try {
+    const cookieStore = await cookies();
+    cookieStore.set(LOCALE_COOKIE_NAME, resolveUiLocale(parsed.data.language), {
+      path: "/",
+      maxAge: 60 * 60 * 24 * 365,
+      sameSite: "lax",
+    });
+  } catch {
+    // Non-fatal in unit tests where cookies() is unavailable
+  }
+
+  revalidatePath("/", "layout");
   revalidatePath("/settings");
   revalidatePath("/profile");
   revalidatePath("/dashboard");
