@@ -1,4 +1,43 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function waitForVisibleImages(page: Page, label: string, scroll = true) {
+  if (scroll) {
+    // Step-scroll through the document so native lazy-loading triggers for below-the-fold images without stalling on transformed/offscreen elements
+    await page.evaluate(async () => {
+      const maxScroll = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+      if (maxScroll > 0) {
+        for (let step = 1; step <= 4; step += 1) {
+          window.scrollTo(0, Math.round((maxScroll * step) / 4));
+          await new Promise((resolve) => setTimeout(resolve, 60));
+        }
+      }
+      window.scrollTo(0, 0);
+    });
+  }
+
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(() => {
+          const imgs = Array.from(document.querySelectorAll("img"));
+          return imgs
+            .filter((img) => {
+              const rect = img.getBoundingClientRect();
+              const isVisible = rect.width > 0 && rect.height > 0;
+              return isVisible && (!img.complete || img.naturalWidth === 0);
+            })
+            .map((img) => img.getAttribute("src") || "unknown");
+        }),
+      {
+        timeout: 15_000,
+        message: `${label} has broken or incomplete images`,
+      }
+    )
+    .toEqual([]);
+}
 
 const RESPONSIVE_VIEWPORTS = [
   { name: "320px", width: 320, height: 640 },
@@ -512,6 +551,10 @@ test.describe("Integrated Marketing Website & Main App Navigation Suite", () => 
           .locator("main")
           .getByRole("link", { name: /^Login \/ Sign Up$/i })
       ).toBeVisible();
+      await waitForVisibleImages(
+        page,
+        `/beta-access at ${vp.width}px`
+      );
       const betaOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth
       );
@@ -526,6 +569,7 @@ test.describe("Integrated Marketing Website & Main App Navigation Suite", () => 
           name: /Digital Business Card for Smarter Networking/i,
         })
       ).toBeVisible();
+      await waitForVisibleImages(page, `/ at ${vp.width}px`);
       const rootOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth
       );
@@ -571,42 +615,7 @@ test.describe("Multi-Viewport Responsive Smoke Suite (320px–1920px)", () => {
             page.getByRole("heading", { name: route.heading })
           ).toBeVisible();
 
-          // Step-scroll through the document so native lazy-loading triggers for below-the-fold images without stalling on transformed/offscreen elements
-          await page.evaluate(async () => {
-            const maxScroll = Math.max(
-              0,
-              document.documentElement.scrollHeight - window.innerHeight
-            );
-            if (maxScroll > 0) {
-              for (let step = 1; step <= 4; step += 1) {
-                window.scrollTo(0, Math.round((maxScroll * step) / 4));
-                await new Promise((resolve) => setTimeout(resolve, 60));
-              }
-            }
-            window.scrollTo(0, 0);
-          });
-
-          await expect
-            .poll(
-              async () =>
-                page.evaluate(() => {
-                  const imgs = Array.from(document.querySelectorAll("img"));
-                  return imgs
-                    .filter((img) => {
-                      const rect = img.getBoundingClientRect();
-                      const isVisible = rect.width > 0 && rect.height > 0;
-                      return (
-                        isVisible && (!img.complete || img.naturalWidth === 0)
-                      );
-                    })
-                    .map((img) => img.getAttribute("src") || "unknown");
-                }),
-              {
-                timeout: 15_000,
-                message: `${route.path} has broken or incomplete images at ${vp.name}`,
-              }
-            )
-            .toEqual([]);
+          await waitForVisibleImages(page, `${route.path} at ${vp.name}`);
 
           const metrics = await page.evaluate(() => ({
             scrollWidth: document.documentElement.scrollWidth,
@@ -653,6 +662,11 @@ test.describe("Browser Zoom Verification Suite (80%–200% real browser zoom on 
           await expect(
             page.getByRole("heading", { name: route.heading })
           ).toBeVisible();
+          await waitForVisibleImages(
+            page,
+            `${route.path} at ${zoomPct}% browser zoom`,
+            false
+          );
           const metrics = await page.evaluate(() => ({
             innerWidth: window.innerWidth,
             dpr: window.devicePixelRatio,
