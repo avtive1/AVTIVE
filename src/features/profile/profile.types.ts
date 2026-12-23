@@ -43,6 +43,7 @@ export type UserProfileBundle = {
   personalUserName?: string;
   personalAvatarUrl?: string | null;
   activeCardReady?: boolean;
+  hasPersistedSlug?: boolean;
   onboardingCompleted: boolean;
   isPlatformAdmin?: boolean;
   notifications?: NotificationRecord[];

@@ -4,9 +4,13 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { CardPreviewData } from "./cards.types";
 
 export type CardShareEligibility = {
+  exists: boolean;
+  isPublic: boolean;
+  isWorkspaceCard: boolean;
   ownerUserId: string | null;
   completionPercent: number;
   isShareable: boolean;
+  reason: "eligible" | "incomplete" | "private" | "not_found" | "error";
 };
 
 function countNonEmptyStrings(raw: unknown): number {
@@ -41,9 +45,10 @@ function countSocialLinks(raw: unknown): number {
 }
 
 /**
- * Evaluates whether a digital card meets the mandatory 100% profile completion rule
- * using the canonical `calculateProfileCompletion` helper on unmasked persisted rows.
- * Returns ONLY non-PII eligibility metadata (`ownerUserId`, `completionPercent`, `isShareable`).
+ * Evaluates whether a digital card exists, is public, and meets the mandatory 100%
+ * profile completion rule using the canonical `calculateProfileCompletion` helper
+ * on unmasked persisted rows (including empty-string-safe `company_profiles.company_name`
+ * fallback for personal cards). Returns ONLY non-PII eligibility metadata.
  */
 export async function getCardShareEligibilityBySlug(
   rawSlug: string,
@@ -54,14 +59,26 @@ export async function getCardShareEligibilityBySlug(
   if (slug && isServerSupabaseAdminConfigured()) {
     try {
       const admin = createAdminClient();
-      const { data: profileRow } = await admin
+      const { data: profileRow, error: profileErr } = await admin
         .from("profiles")
-        .select("id, name, title, organization, about, avatar_url")
+        .select("id, name, title, organization, about, avatar_url, is_public")
         .eq("username_slug", slug)
         .maybeSingle();
 
+      if (profileErr) {
+        return {
+          exists: false,
+          isPublic: false,
+          isWorkspaceCard: false,
+          ownerUserId: null,
+          completionPercent: 0,
+          isShareable: false,
+          reason: "error",
+        };
+      }
+
       if (profileRow?.id) {
-        const [contactRes, linksRes, expertiseRes] = await Promise.all([
+        const [contactRes, linksRes, expertiseRes, companyRes] = await Promise.all([
           admin
             .from("contact_information")
             .select("email, phone, address")
@@ -76,7 +93,17 @@ export async function getCardShareEligibilityBySlug(
             .select("skills, services")
             .eq("user_id", profileRow.id)
             .maybeSingle(),
+          admin
+            .from("company_profiles")
+            .select("company_name")
+            .eq("user_id", profileRow.id)
+            .maybeSingle(),
         ]);
+
+        const effectiveOrganization =
+          profileRow.organization?.trim() ||
+          companyRes.data?.company_name?.trim() ||
+          "";
 
         const contactConfigured = Boolean(
           contactRes.data?.email?.trim() &&
@@ -86,7 +113,7 @@ export async function getCardShareEligibilityBySlug(
         const completionPercent = calculateProfileCompletion({
           fullName: profileRow.name?.trim() || "",
           title: profileRow.title?.trim() || "",
-          organization: profileRow.organization?.trim() || "",
+          organization: effectiveOrganization,
           about: profileRow.about?.trim() || "",
           avatarUrl: profileRow.avatar_url?.trim() || null,
           linksCount: linksRes.count ?? 0,
@@ -96,20 +123,43 @@ export async function getCardShareEligibilityBySlug(
             countNonEmptyStrings(expertiseRes.data?.services),
         });
 
+        const isPublic = profileRow.is_public !== false;
+        const isShareable = isPublic && completionPercent >= 100;
+
         return {
+          exists: true,
+          isPublic,
+          isWorkspaceCard: false,
           ownerUserId: profileRow.id,
           completionPercent,
-          isShareable: completionPercent >= 100,
+          isShareable,
+          reason: !isPublic
+            ? "private"
+            : completionPercent < 100
+              ? "incomplete"
+              : "eligible",
         };
       }
 
-      const { data: wsCardRow } = await admin
+      const { data: wsCardRow, error: wsErr } = await admin
         .from("workspace_cards")
         .select(
-          "workspace_id, name, title, organization, about, avatar_url, contact_email, contact_phone, contact_address, social_links, skills, services"
+          "workspace_id, name, title, organization, about, avatar_url, is_public, contact_email, contact_phone, contact_address, social_links, skills, services"
         )
         .eq("username_slug", slug)
         .maybeSingle();
+
+      if (wsErr) {
+        return {
+          exists: false,
+          isPublic: false,
+          isWorkspaceCard: true,
+          ownerUserId: null,
+          completionPercent: 0,
+          isShareable: false,
+          reason: "error",
+        };
+      }
 
       if (wsCardRow) {
         const contactConfigured = Boolean(
@@ -140,14 +190,43 @@ export async function getCardShareEligibilityBySlug(
           ownerUserId = wsRow?.owner_user_id ?? null;
         }
 
+        const isPublic = wsCardRow.is_public !== false;
+        const isShareable = isPublic && completionPercent >= 100;
+
         return {
+          exists: true,
+          isPublic,
+          isWorkspaceCard: true,
           ownerUserId,
           completionPercent,
-          isShareable: completionPercent >= 100,
+          isShareable,
+          reason: !isPublic
+            ? "private"
+            : completionPercent < 100
+              ? "incomplete"
+              : "eligible",
         };
       }
+
+      return {
+        exists: false,
+        isPublic: false,
+        isWorkspaceCard: false,
+        ownerUserId: null,
+        completionPercent: 0,
+        isShareable: false,
+        reason: "not_found",
+      };
     } catch {
-      // Fall through to conservative fallback check
+      return {
+        exists: false,
+        isPublic: false,
+        isWorkspaceCard: false,
+        ownerUserId: null,
+        completionPercent: 0,
+        isShareable: false,
+        reason: "error",
+      };
     }
   }
 
@@ -168,16 +247,29 @@ export async function getCardShareEligibilityBySlug(
         fallbackCard.expertise.skills.length +
         fallbackCard.expertise.services.length,
     });
+    const isShareable = fallbackCard.isPublic && completionPercent >= 100;
     return {
+      exists: true,
+      isPublic: fallbackCard.isPublic,
+      isWorkspaceCard: false,
       ownerUserId: null,
       completionPercent,
-      isShareable: completionPercent >= 100,
+      isShareable,
+      reason: !fallbackCard.isPublic
+        ? "private"
+        : completionPercent < 100
+          ? "incomplete"
+          : "eligible",
     };
   }
 
   return {
+    exists: false,
+    isPublic: false,
+    isWorkspaceCard: false,
     ownerUserId: null,
     completionPercent: 0,
     isShareable: false,
+    reason: "not_found",
   };
 }
