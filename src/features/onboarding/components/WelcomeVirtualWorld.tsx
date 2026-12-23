@@ -57,6 +57,7 @@ export function WelcomeVirtualWorld({ fullName }: WelcomeVirtualWorldProps) {
     if (navigating) return;
     setNavigating(true);
     router.push("/onboarding");
+    window.setTimeout(() => setNavigating(false), 4000);
   };
 
   return (
@@ -77,7 +78,15 @@ export function WelcomeVirtualWorld({ fullName }: WelcomeVirtualWorldProps) {
           aria-hidden="true"
           className="relative flex size-16 items-center justify-center rounded-full bg-[#EBF0FF] ring-8 ring-[#EBF0FF]/55"
         >
-          <span className="flex size-11 items-center justify-center rounded-full bg-[#335CFF] text-white shadow-sm">
+          {!prefersReducedMotion ? (
+            <motion.span
+              initial={{ scale: 1, opacity: 0.45 }}
+              animate={{ scale: 1.45, opacity: 0 }}
+              transition={{ duration: 0.9, delay: 0.15, ease: "easeOut" }}
+              className="pointer-events-none absolute inset-0 rounded-full bg-[#335CFF]/30"
+            />
+          ) : null}
+          <span className="relative z-10 flex size-11 items-center justify-center rounded-full bg-[#335CFF] text-white shadow-sm">
             <Check className="size-6 stroke-[2.75]" />
           </span>
         </motion.div>

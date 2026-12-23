@@ -410,6 +410,8 @@ export function GeneralSettingsEditor({
                           themeId={option.id}
                           name={initialProfile.card.name}
                           title={initialProfile.card.title}
+                          organization={initialProfile.card.organization}
+                          avatarUrl={initialProfile.card.avatarUrl}
                           locked={!allowed}
                           selected={selected}
                         />
