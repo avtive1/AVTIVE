@@ -77,21 +77,31 @@ export function LanguageSelector() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const translatedLanguages = useMemo(() => getUiTranslatedLanguageOptions(), []);
+  const translatedLanguages = useMemo(() => {
+    const seen = new Set<string>();
+    const unique: ReturnType<typeof getUiTranslatedLanguageOptions> = [];
+    for (const lang of getUiTranslatedLanguageOptions()) {
+      const uiLocale = resolveUiLocale(lang.code);
+      if (seen.has(uiLocale)) continue;
+      seen.add(uiLocale);
+      unique.push(lang);
+    }
+    return unique;
+  }, []);
   const selectedOption = useMemo(
     () => findLanguageOption(selectedCode),
     [selectedCode]
   );
+  const selectedUiLocale = resolveUiLocale(selectedOption.code);
 
   const filteredLanguages = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return translatedLanguages;
     return translatedLanguages.filter(
       (lang) =>
-        lang.label.toLowerCase().includes(q) ||
         lang.nativeName.toLowerCase().includes(q) ||
-        lang.code.toLowerCase().includes(q) ||
-        lang.regionTag.toLowerCase().includes(q)
+        lang.label.toLowerCase().includes(q) ||
+        lang.code.toLowerCase().includes(q)
     );
   }, [translatedLanguages, query]);
 
@@ -121,7 +131,12 @@ export function LanguageSelector() {
   useEffect(() => {
     const resolved = resolveUiLocale(selectedCode);
     document.documentElement.lang = resolved;
-    document.documentElement.dir = isRtlLocale(resolved) ? "rtl" : "ltr";
+    // Keep structural layout strictly LTR so Urdu never reverses sidebars, grids, or headers;
+    // RTL text direction is applied selectively via `data-text-dir="rtl"` styles.
+    document.documentElement.dir = "ltr";
+    document.documentElement.dataset.textDir = isRtlLocale(resolved)
+      ? "rtl"
+      : "ltr";
   }, [selectedCode]);
 
   const handleSelect = (code: string) => {
@@ -146,16 +161,16 @@ export function LanguageSelector() {
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="listbox"
-        aria-label={`Select language (current: ${selectedOption.label})`}
-        className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700"
+        aria-label={`Select language (current: ${selectedOption.nativeName})`}
+        className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-800"
       >
         <Globe className="size-3.5 text-gray-400" />
-        <span>{selectedOption.regionTag}</span>
+        <span>{selectedOption.nativeName}</span>
         <ChevronDown className="size-3.5 text-gray-400" />
       </button>
 
       {open ? (
-        <div className="absolute right-0 bottom-full z-40 mb-1.5 w-[min(16rem,calc(100vw-2rem))] rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg">
+        <div className="absolute right-0 bottom-full z-40 mb-1.5 w-[min(12.5rem,calc(100vw-2rem))] rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg">
           <div className="relative mb-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-gray-400" />
             <input
@@ -179,7 +194,7 @@ export function LanguageSelector() {
               </li>
             ) : (
               filteredLanguages.map((lang) => {
-                const isSelected = lang.code === selectedOption.code;
+                const isSelected = resolveUiLocale(lang.code) === selectedUiLocale;
                 return (
                   <li key={lang.code} role="presentation">
                     <button
@@ -193,20 +208,15 @@ export function LanguageSelector() {
                           : "text-gray-700"
                       }`}
                     >
-                      <span className="min-w-0 truncate">
-                        {lang.label}
-                        {lang.nativeName !== lang.label ? (
-                          <span className="ml-1 text-[10px] text-gray-400">
-                            ({lang.nativeName})
-                          </span>
-                        ) : null}
+                      <span
+                        className="min-w-0 truncate"
+                        dir={isRtlLocale(resolveUiLocale(lang.code)) ? "rtl" : "ltr"}
+                      >
+                        {lang.nativeName}
                       </span>
-                      <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-gray-400">
-                        <span>{lang.code}</span>
-                        {isSelected ? (
-                          <Check className="size-3 text-[#335CFF]" />
-                        ) : null}
-                      </span>
+                      {isSelected ? (
+                        <Check className="size-3.5 shrink-0 text-[#335CFF]" />
+                      ) : null}
                     </button>
                   </li>
                 );
