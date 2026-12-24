@@ -1,13 +1,22 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { LinkedInImportModal } from "./LinkedInImportModal";
 import { OnboardingShell } from "./OnboardingShell";
-import { ResumeUploadModal } from "./ResumeUploadModal";
+
+// Lazy-load heavy upload/import modals only when opened to speed up initial /onboarding load
+const ResumeUploadModal = dynamic(
+  () => import("./ResumeUploadModal").then((m) => m.ResumeUploadModal),
+  { ssr: false }
+);
+const LinkedInImportModal = dynamic(
+  () => import("./LinkedInImportModal").then((m) => m.LinkedInImportModal),
+  { ssr: false }
+);
 
 type GetStartedViewProps = {
   userId: string;
@@ -142,19 +151,23 @@ export function GetStartedView({
         </Button>
       </div>
 
-      <ResumeUploadModal
-        open={resumeOpen}
-        onOpenChange={setResumeOpen}
-        userId={userId}
-        nextPath={nextPath}
-      />
-      <LinkedInImportModal
-        open={linkedInOpen}
-        onOpenChange={setLinkedInOpen}
-        userId={userId}
-        initialUrl={linkedinUrl}
-        nextPath={nextPath}
-      />
+      {resumeOpen ? (
+        <ResumeUploadModal
+          open={resumeOpen}
+          onOpenChange={setResumeOpen}
+          userId={userId}
+          nextPath={nextPath}
+        />
+      ) : null}
+      {linkedInOpen ? (
+        <LinkedInImportModal
+          open={linkedInOpen}
+          onOpenChange={setLinkedInOpen}
+          userId={userId}
+          initialUrl={linkedinUrl}
+          nextPath={nextPath}
+        />
+      ) : null}
     </OnboardingShell>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,10 @@ import type {
   AdditionalPhoneEntry,
 } from "@/features/cards/cards.types";
 import { saveContactInfoAction } from "../profile.actions";
+import {
+  MISSING_FIELD_INPUT_CLASS,
+  MissingFieldBadge,
+} from "./MissingFieldBadge";
 
 export type ContactFormValues = {
   email: string;
@@ -27,6 +31,8 @@ export type ContactFormValues = {
 type ContactInfoFormSectionProps = {
   values: ContactFormValues;
   savedValues: ContactFormValues;
+  missingContact?: boolean;
+  focusMissing?: boolean;
   onChange: (next: ContactFormValues) => void;
   onSaved: (saved: ContactFormValues) => void;
 };
@@ -38,6 +44,8 @@ type ContactInfoFormSectionProps = {
 export function ContactInfoFormSection({
   values,
   savedValues,
+  missingContact = false,
+  focusMissing = false,
   onChange,
   onSaved,
 }: ContactInfoFormSectionProps) {
@@ -45,6 +53,27 @@ export function ContactInfoFormSection({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
+
+  const showMissingEmail = !values.email.trim();
+  const showMissingPhoneOrAddress =
+    !values.phone.trim() && !values.address.trim();
+
+  useEffect(() => {
+    if (!focusMissing) return;
+    const targetId = !values.email.trim()
+      ? "contact-email"
+      : !values.phone.trim() && !values.address.trim()
+        ? "contact-phone"
+        : null;
+    if (!targetId) return;
+    const el = document.getElementById(targetId);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.focus({ preventScroll: true });
+    }
+    // Only focus on initial deep-link arrival
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusMissing]);
 
   const addExtraEmail = () => {
     if (values.additionalEmails.length >= 5) return;
@@ -127,31 +156,47 @@ export function ContactInfoFormSection({
   return (
     <form onSubmit={handleSubmit} className="space-y-5" noValidate>
       <div className="border-b border-gray-100 pb-3">
-        <h2 className="text-base font-semibold text-gray-900">
-          Contact Information
-        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-semibold text-gray-900">
+            Contact Information
+          </h2>
+          {missingContact ? <MissingFieldBadge /> : null}
+        </div>
         <p className="text-xs text-gray-500">
-          Enter your contact details for communication.
+          {missingContact
+            ? "Add an email address and either a phone number or address to complete this section."
+            : "Enter your contact details for communication."}
         </p>
       </div>
 
       {/* Primary Email */}
       <div className="space-y-1.5">
-        <Label
-          htmlFor="contact-email"
-          className="text-xs font-medium text-gray-800"
-        >
-          Email Address <span className="text-[#335CFF]">*</span>
-        </Label>
+        <div className="flex items-center gap-2">
+          <Label
+            htmlFor="contact-email"
+            className="text-xs font-medium text-gray-800"
+          >
+            Email Address <span className="text-[#335CFF]">*</span>
+          </Label>
+          {showMissingEmail ? <MissingFieldBadge label="Required" /> : null}
+        </div>
         <Input
           id="contact-email"
           type="email"
           value={values.email}
           onChange={(e) => onChange({ ...values, email: e.target.value })}
           placeholder="you@example.com"
-          aria-invalid={Boolean(fieldErrors.email)}
-          className="h-11 rounded-xl border-gray-200 bg-white text-sm"
+          aria-invalid={Boolean(fieldErrors.email) || showMissingEmail}
+          aria-required="true"
+          className={`h-11 rounded-xl text-sm ${
+            showMissingEmail ? MISSING_FIELD_INPUT_CLASS : "border-gray-200 bg-white"
+          }`}
         />
+        {showMissingEmail && !fieldErrors.email ? (
+          <p className="text-[11px] text-amber-800">
+            Add a contact email address so visitors can reach you.
+          </p>
+        ) : null}
         {fieldErrors.email ? (
           <p role="alert" className="text-xs text-red-600">
             {fieldErrors.email}
@@ -233,12 +278,17 @@ export function ContactInfoFormSection({
 
       {/* Primary Phone */}
       <div className="space-y-1.5">
-        <Label
-          htmlFor="contact-phone"
-          className="text-xs font-medium text-gray-800"
-        >
-          Phone Number <span className="text-gray-400">(Optional)</span>
-        </Label>
+        <div className="flex flex-wrap items-center gap-2">
+          <Label
+            htmlFor="contact-phone"
+            className="text-xs font-medium text-gray-800"
+          >
+            Phone Number
+          </Label>
+          {showMissingPhoneOrAddress ? (
+            <MissingFieldBadge label="Phone or address required" />
+          ) : null}
+        </div>
         <PhoneInput
           id="contact-phone"
           countryCode={values.countryCode || "+1"}
@@ -350,8 +400,17 @@ export function ContactInfoFormSection({
           value={values.address}
           onChange={(e) => onChange({ ...values, address: e.target.value })}
           placeholder="Enter your full address here..."
-          className="rounded-xl border-gray-200 bg-white text-sm"
+          className={`rounded-xl text-sm ${
+            showMissingPhoneOrAddress
+              ? MISSING_FIELD_INPUT_CLASS
+              : "border-gray-200 bg-white"
+          }`}
         />
+        {showMissingPhoneOrAddress ? (
+          <p className="text-[11px] text-amber-800">
+            Provide either a phone number above or a business address here.
+          </p>
+        ) : null}
       </div>
 
       {formError ? (

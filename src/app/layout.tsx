@@ -1,8 +1,10 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import localFont from "next/font/local";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
+import { NavigationProgressBar } from "@/components/layout/NavigationProgressBar";
 import { isRtlLocale, resolveUiLocale } from "@/i18n/config";
 import Providers from "./providers";
 import "./globals.css";
@@ -74,6 +76,9 @@ export default async function RootLayout({
         suppressHydrationWarning
       >
         <NextIntlClientProvider locale={locale} messages={messages}>
+          <Suspense fallback={null}>
+            <NavigationProgressBar />
+          </Suspense>
           <Providers>{children}</Providers>
         </NextIntlClientProvider>
       </body>
