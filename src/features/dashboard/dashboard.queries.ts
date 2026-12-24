@@ -125,6 +125,7 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
       profile.profileCompletionPercent,
     isPlatformAdmin: profile.isPlatformAdmin,
     profileCompletionPercent: profile.profileCompletionPercent,
+    profileSetupSteps: profile.profileSetupSteps,
     nextIncompleteProfileHref: profile.nextIncompleteProfileHref,
     nextIncompleteProfileLabel: profile.nextIncompleteProfileLabel,
     connectionMetrics: metrics,

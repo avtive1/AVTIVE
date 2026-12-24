@@ -6,6 +6,7 @@ import Link from "next/link";
 import confetti from "canvas-confetti";
 import { motion } from "framer-motion";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { AvtiveLogo } from "@/components/layout/AvtiveLogo";
 import { GradientHeading } from "./GradientHeading";
 
 interface SuccessModalProps {
@@ -65,8 +66,8 @@ export function SuccessModal({
           Early Access Waitlist Confirmed
         </DialogTitle>
         <div className="flex flex-col items-center text-center">
-          <div className="relative h-[60px] w-[160px] md:h-[60px] md:w-[180px]">
-            <Image src="/full_logo.svg" alt="Avtive logo" fill priority />
+          <div className="mb-1 flex justify-center">
+            <AvtiveLogo />
           </div>
 
           <motion.div

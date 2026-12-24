@@ -75,7 +75,10 @@ export function PickStyleStep({
         p?.organization ||
         state.organization ||
         "Your Organization",
-      location: "",
+      location:
+        (typeof e?.location === "string" && e.location.trim()) ||
+        p?.location ||
+        "",
       about:
         (typeof e?.about === "string" && e.about.trim()) ||
         p?.about ||
@@ -173,6 +176,13 @@ export function PickStyleStep({
       avatarUrl={state.avatarUrl}
       backFallbackHref="/onboarding"
       navigating={saving || goingBack}
+      completedSteps={{
+        1: Boolean(activeDraft?.fileName || state.linkedinUrl.trim()),
+        2: Boolean(activeDraft?.selectedTheme || state.selectedTheme),
+        3: Boolean(state.title.trim() && state.organization.trim()),
+      }}
+      source={source}
+      nextPath={nextPath}
     >
       <div className="w-full max-w-[1040px]">
         <div className="mb-4 flex flex-col gap-1.5 sm:flex-row sm:items-end sm:justify-between">

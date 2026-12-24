@@ -58,6 +58,11 @@ export function GetStartedView({
       avatarUrl={avatarUrl}
       backFallbackHref="/onboarding/welcome"
       navigating={enteringManually}
+      completedSteps={{ 1: Boolean(linkedinUrl.trim()) }}
+      onStepClick={(step) => {
+        if (step === 1) setResumeOpen(true);
+      }}
+      nextPath={nextPath}
     >
       <div className="flex w-full max-w-[540px] flex-col items-center">
         <div className="w-full text-left">

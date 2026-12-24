@@ -86,7 +86,7 @@ export function DashboardSidebar({
       } catch {
         // Ignore storage cleanup errors
       }
-      await signOutUser();
+      await signOutUser({ reason: "manual", notify: true });
       router.replace("/login");
       router.refresh();
     } finally {
