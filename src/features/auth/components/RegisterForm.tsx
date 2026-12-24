@@ -142,7 +142,7 @@ export function RegisterForm() {
       variant="cloud"
       showHandArtwork
       leftArtwork={{
-        src: "/images/marketing/signup-hero.jpg",
+        src: "/images/marketing/signup-girl.webp",
         alt: "Professional checking her smartphone while holding coffee outside a modern building",
         width: 2000,
         height: 750,
