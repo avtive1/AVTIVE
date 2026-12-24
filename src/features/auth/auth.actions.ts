@@ -2,6 +2,7 @@
 
 import {
   getConfiguredOAuthProviders,
+  getGoogleClientId,
   getPublicSupabaseEnv,
   isPublicSupabaseConfigured,
 } from "@/lib/env";
@@ -15,6 +16,7 @@ import {
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  resolvePostAuthDestination,
   sanitizeRedirectPath,
   updatePasswordSchema,
   verifyOtpSchema,
@@ -624,6 +626,111 @@ export async function updateUserPassword(input: {
     return {
       ok: false,
       formError: "Something went wrong. Please try again.",
+    };
+  }
+}
+
+/**
+ * Exchanges a Google Identity Services ID token with Supabase Auth using the
+ * matching raw nonce (Supabase verifies SHA-256(rawNonce) === id_token.nonce),
+ * preserves onboarding account-type intent for incomplete accounts without
+ * overwriting completed accounts, and resolves the sanitized post-auth route.
+ */
+export async function signInWithGoogleIdToken(input: {
+  credential: string;
+  nonce: string;
+  next?: string;
+  accountType?: AccountType;
+}): Promise<AuthActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, formError: UNCONFIGURED_AUTH_MESSAGE };
+  }
+
+  const configured = getConfiguredOAuthProviders();
+  if (!configured.google || !getGoogleClientId()) {
+    return {
+      ok: false,
+      formError: "Google sign-in is not configured for this environment.",
+    };
+  }
+
+  const credential = typeof input.credential === "string" ? input.credential.trim() : "";
+  const rawNonce = typeof input.nonce === "string" ? input.nonce : "";
+  if (!credential) {
+    return {
+      ok: false,
+      formError: "Google sign-in was cancelled or did not return a valid credential.",
+    };
+  }
+  if (!rawNonce) {
+    return {
+      ok: false,
+      formError: "Security nonce is missing. Please try signing in with Google again.",
+    };
+  }
+
+  try {
+    setBrowserSessionMode(true);
+    const supabase = createClient();
+
+    const { data, error } = await supabase.auth.signInWithIdToken({
+      provider: "google",
+      token: credential,
+      nonce: rawNonce,
+    });
+
+    if (error || !data.user) {
+      const lowered = (error?.message ?? "").toLowerCase();
+      if (lowered.includes("nonce")) {
+        return {
+          ok: false,
+          formError:
+            "Google sign-in security check failed. Please click the Google button to try again.",
+        };
+      }
+      if (lowered.includes("not enabled") || lowered.includes("provider is not enabled")) {
+        return {
+          ok: false,
+          formError:
+            "Google sign-in is not enabled in Supabase Auth yet. Enable the Google provider in your Supabase Dashboard under Authentication -> Providers.",
+        };
+      }
+      return {
+        ok: false,
+        formError: formatSafeAuthError(
+          error as { message?: string; status?: number; code?: string } | null,
+          "Unable to sign in with Google right now. Please try again."
+        ),
+      };
+    }
+
+    const meta = (data.user.user_metadata ?? {}) as Record<string, unknown>;
+    const requestedAccountType =
+      input.accountType === "team" || input.accountType === "self"
+        ? input.accountType
+        : null;
+
+    // Persist onboarding intent ("self" | "team") only for accounts that have
+    // not completed onboarding yet; never overwrite completed accounts.
+    if (requestedAccountType && !meta.onboarding_completed) {
+      await supabase.auth
+        .updateUser({ data: { account_type: requestedAccountType } })
+        .catch(() => {});
+    }
+
+    clearPendingAccountType();
+
+    const redirectTo = resolvePostAuthDestination(
+      input.next,
+      meta,
+      "/onboarding/photo"
+    );
+
+    return { ok: true, redirectTo };
+  } catch {
+    return {
+      ok: false,
+      formError: "Unable to complete Google sign-in right now. Please try again.",
     };
   }
 }

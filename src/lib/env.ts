@@ -42,6 +42,18 @@ const appEnvSchema = z
   .enum(["development", "staging", "production"])
   .default("development");
 
+const googleClientIdSchema = z
+  .string()
+  .trim()
+  .min(
+    1,
+    "NEXT_PUBLIC_GOOGLE_CLIENT_ID is required for Google Identity Services."
+  )
+  .regex(
+    /\.apps\.googleusercontent\.com$/,
+    "NEXT_PUBLIC_GOOGLE_CLIENT_ID must be a valid Google OAuth Web Client ID ending in .apps.googleusercontent.com."
+  );
+
 export type PublicSupabaseEnv = z.infer<typeof publicSupabaseEnvSchema>;
 export type ServerSupabaseAdminEnv = z.infer<typeof serverAdminEnvSchema>;
 export type AppEnvironment = z.infer<typeof appEnvSchema>;
@@ -51,6 +63,30 @@ export type ConfiguredOAuthProviders = {
   apple: boolean;
   linkedin: boolean;
 };
+
+/**
+ * Returns the validated public Google Web OAuth Client ID used by Google
+ * Identity Services (`signInWithIdToken`), or null when not configured.
+ * Uses a literal `process.env.NEXT_PUBLIC_*` lookup for Next.js browser inlining.
+ */
+export function getGoogleClientId(): string | null {
+  const parsed = googleClientIdSchema.safeParse(
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? ""
+  );
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Returns whether Google Identity Services ID token sign-in is fully configured
+ * (Supabase public config + Google provider flag + valid Web Client ID).
+ */
+export function isGoogleIdentityServicesConfigured(): boolean {
+  return (
+    isPublicSupabaseConfigured() &&
+    process.env.NEXT_PUBLIC_AUTH_GOOGLE_ENABLED === "true" &&
+    getGoogleClientId() !== null
+  );
+}
 
 /**
  * Returns whether public Supabase URL and publishable/anon key are configured
