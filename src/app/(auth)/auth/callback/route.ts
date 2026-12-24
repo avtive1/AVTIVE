@@ -1,7 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { parseAccountTypeParam } from "@/features/auth/account-type-intent";
-import { sanitizeRedirectPath } from "@/features/auth/auth.schemas";
+import {
+  resolvePostAuthDestination,
+  sanitizeRedirectPath,
+} from "@/features/auth/auth.schemas";
 import { getSiteUrl, isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -92,24 +95,6 @@ export async function GET(request: NextRequest) {
     typeParam === "recovery" ? "/update-password" : "/onboarding/photo";
   const nextPath = sanitizeRedirectPath(rawNext, defaultNext);
 
-  function resolvePostAuthDestination(userMetadata?: Record<string, unknown>) {
-    const onboardingCompleted = Boolean(userMetadata?.onboarding_completed);
-    const hasAvatar = Boolean(
-      typeof userMetadata?.avatar_url === "string" &&
-        userMetadata.avatar_url.trim()
-    );
-    const isOnboardingEntry =
-      nextPath === "/onboarding/photo" || nextPath === "/onboarding/welcome";
-
-    if (isOnboardingEntry && onboardingCompleted) {
-      return "/dashboard";
-    }
-    if (nextPath === "/onboarding/photo" && hasAvatar) {
-      return "/onboarding/welcome";
-    }
-    return nextPath;
-  }
-
   if (!isPublicSupabaseConfigured()) {
     return NextResponse.redirect(`${origin}/login?error=auth_not_configured`);
   }
@@ -128,7 +113,7 @@ export async function GET(request: NextRequest) {
             .updateUser({ data: { account_type: requestedAccountType } })
             .catch(() => {});
         }
-        const resolvedNext = resolvePostAuthDestination(meta);
+        const resolvedNext = resolvePostAuthDestination(nextPath, meta, defaultNext);
         return NextResponse.redirect(`${origin}${resolvedNext}`);
       }
     }
@@ -145,7 +130,7 @@ export async function GET(request: NextRequest) {
             .updateUser({ data: { account_type: requestedAccountType } })
             .catch(() => {});
         }
-        const resolvedNext = resolvePostAuthDestination(meta);
+        const resolvedNext = resolvePostAuthDestination(nextPath, meta, defaultNext);
         return NextResponse.redirect(`${origin}${resolvedNext}`);
       }
     }
