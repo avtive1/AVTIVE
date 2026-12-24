@@ -111,6 +111,12 @@ export function AccountTypeSelection() {
       variant="cloud"
       backFallbackHref="/"
       showHandArtwork
+      leftArtwork={{
+        src: "/images/marketing/signup-hero.jpg",
+        alt: "Professional checking her smartphone while holding coffee outside a modern building",
+        width: 2000,
+        height: 750,
+      }}
     >
       <div className="flex flex-col items-center gap-6">
         <div className="space-y-2 text-center">

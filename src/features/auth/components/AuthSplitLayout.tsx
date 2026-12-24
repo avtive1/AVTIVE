@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Image from "next/image";
 import { AvtiveLogo } from "@/components/layout/AvtiveLogo";
 import { BackButton } from "./BackButton";
 import { LanguageSelector } from "./LanguageSelector";
@@ -10,6 +11,12 @@ type AuthSplitLayoutProps = {
   backFallbackHref?: string;
   showBackButton?: boolean;
   showHandArtwork?: boolean;
+  leftArtwork?: {
+    src: string;
+    alt: string;
+    width: number;
+    height: number;
+  };
 };
 
 /**
@@ -23,6 +30,7 @@ export function AuthSplitLayout({
   backFallbackHref = "/",
   showBackButton = true,
   showHandArtwork = false,
+  leftArtwork,
 }: AuthSplitLayoutProps) {
   return (
     <div className="flex min-h-screen w-full overflow-x-hidden bg-white">
@@ -56,7 +64,24 @@ export function AuthSplitLayout({
             )}
 
             <div className="relative z-10 flex flex-1 flex-col items-center justify-center">
-              {showHandArtwork ? (
+              {showHandArtwork && leftArtwork ? (
+                <div
+                  className="flex w-full max-w-[640px] flex-col items-center justify-center py-6"
+                  data-testid="signup-hero-artwork"
+                >
+                  <div className="w-full overflow-hidden rounded-2xl border border-white/70 bg-white/40 shadow-[0_18px_45px_-18px_rgba(15,23,42,0.28)]">
+                    <Image
+                      src={leftArtwork.src}
+                      alt={leftArtwork.alt}
+                      width={leftArtwork.width}
+                      height={leftArtwork.height}
+                      priority
+                      sizes="(min-width: 1024px) 46vw, 100vw"
+                      className="block h-auto w-full object-contain"
+                    />
+                  </div>
+                </div>
+              ) : showHandArtwork ? (
                 <div
                   dir="ltr"
                   className="relative flex w-full max-w-[640px] flex-col items-center justify-center py-6"
@@ -114,7 +139,19 @@ export function AuthSplitLayout({
           <div className="flex items-center justify-between">
             <AvtiveLogo href="/" compact />
           </div>
-          {showHandArtwork ? (
+          {showHandArtwork && leftArtwork ? (
+            <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+              <Image
+                src={leftArtwork.src}
+                alt={leftArtwork.alt}
+                width={leftArtwork.width}
+                height={leftArtwork.height}
+                priority
+                sizes="(max-width: 1023px) 100vw, 46vw"
+                className="block h-auto w-full object-contain"
+              />
+            </div>
+          ) : showHandArtwork ? (
             <div
               dir="ltr"
               className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#dae4ed] via-[#eef2f6] to-[#e9ddd6] px-3 py-3"
