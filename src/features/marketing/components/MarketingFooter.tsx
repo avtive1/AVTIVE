@@ -77,6 +77,12 @@ export function MarketingFooter({
             >
               Privacy Policy
             </Link>
+            <Link
+              href="/terms-of-service"
+              className="text-sm font-medium text-gray-700 transition-colors hover:text-[#335CFF]"
+            >
+              Terms of Service
+            </Link>
           </div>
 
           {/* Contact Section */}
