@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { ProfileMissingFields } from "@/features/dashboard/dashboard.utils";
 import { saveUserInfoAction } from "../profile.actions";
 import {
   MAX_PROFILE_MEDIA_BYTES,
@@ -16,6 +17,10 @@ import {
   sanitizeSlugWhileTyping,
   type UserInfoInput,
 } from "../profile.schemas";
+import {
+  MISSING_FIELD_INPUT_CLASS,
+  MissingFieldBadge,
+} from "./MissingFieldBadge";
 
 export type UserInfoFormValues = {
   name: string;
@@ -32,6 +37,8 @@ export type UserInfoFormValues = {
 type UserInfoFormSectionProps = {
   values: UserInfoFormValues;
   savedValues: UserInfoFormValues;
+  missingFields?: ProfileMissingFields;
+  focusMissing?: boolean;
   onChange: (next: UserInfoFormValues) => void;
   onSaved: (saved: UserInfoFormValues) => void;
 };
@@ -43,6 +50,8 @@ type UserInfoFormSectionProps = {
 export function UserInfoFormSection({
   values,
   savedValues,
+  missingFields,
+  focusMissing = false,
   onChange,
   onSaved,
 }: UserInfoFormSectionProps) {
@@ -53,6 +62,33 @@ export function UserInfoFormSection({
   useEffect(() => {
     latestValuesRef.current = values;
   }, [values]);
+
+  useEffect(() => {
+    if (!focusMissing) return;
+    const firstMissingId = !values.name.trim()
+      ? "profile-name"
+      : !values.title.trim()
+        ? "profile-title"
+        : !values.organization.trim()
+          ? "profile-organization"
+          : !values.about.trim()
+            ? "profile-about"
+            : null;
+    if (!firstMissingId) return;
+    const el = document.getElementById(firstMissingId);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.focus({ preventScroll: true });
+    }
+    // Only focus on initial deep-link arrival
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusMissing]);
+
+  const showMissingAvatar = Boolean(missingFields?.avatarUrl || !values.avatarUrl?.trim());
+  const showMissingName = !values.name.trim();
+  const showMissingTitle = !values.title.trim();
+  const showMissingOrg = !values.organization.trim();
+  const showMissingAbout = !values.about.trim();
 
   const [uploadingKind, setUploadingKind] = useState<"avatar" | "cover" | null>(
     null
@@ -256,11 +292,16 @@ export function UserInfoFormSection({
 
         <div className="min-w-0 flex-1 space-y-2">
           <div>
-            <p className="text-sm font-semibold text-gray-900">
-              Profile Picture
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-semibold text-gray-900">
+                Profile Picture
+              </p>
+              {showMissingAvatar ? <MissingFieldBadge label="Required" /> : null}
+            </div>
             <p className="text-xs text-gray-500">
-              JPEG, PNG, or WebP up to 5 MB.
+              {showMissingAvatar
+                ? "Add a profile picture to complete your digital card (JPEG, PNG, or WebP up to 5 MB)."
+                : "JPEG, PNG, or WebP up to 5 MB."}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -365,10 +406,13 @@ export function UserInfoFormSection({
       {/* Text Fields */}
       <div className="space-y-4">
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="profile-name" className="text-xs font-medium text-gray-800">
-              Your Name <span className="text-[#335CFF]">*</span>
-            </Label>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Label htmlFor="profile-name" className="text-xs font-medium text-gray-800">
+                Your Name <span className="text-[#335CFF]">*</span>
+              </Label>
+              {showMissingName ? <MissingFieldBadge label="Required" /> : null}
+            </div>
             <span className="text-[11px] text-gray-400">
               {values.name.length}/120
             </span>
@@ -378,10 +422,18 @@ export function UserInfoFormSection({
             maxLength={120}
             value={values.name}
             onChange={(e) => onChange({ ...values, name: e.target.value })}
-            placeholder="Enter your name"
-            aria-invalid={Boolean(fieldErrors.name)}
-            className="h-11 rounded-xl border-gray-200 bg-white text-sm"
+            placeholder="Enter your full name"
+            aria-invalid={Boolean(fieldErrors.name) || showMissingName}
+            aria-required="true"
+            className={`h-11 rounded-xl text-sm ${
+              showMissingName ? MISSING_FIELD_INPUT_CLASS : "border-gray-200 bg-white"
+            }`}
           />
+          {showMissingName && !fieldErrors.name ? (
+            <p className="text-[11px] text-amber-800">
+              Add your full name so contacts recognize you.
+            </p>
+          ) : null}
           {fieldErrors.name ? (
             <p role="alert" className="text-xs text-red-600">
               {fieldErrors.name}
@@ -390,10 +442,13 @@ export function UserInfoFormSection({
         </div>
 
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="profile-title" className="text-xs font-medium text-gray-800">
-              Title <span className="text-[#335CFF]">*</span>
-            </Label>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Label htmlFor="profile-title" className="text-xs font-medium text-gray-800">
+                Title <span className="text-[#335CFF]">*</span>
+              </Label>
+              {showMissingTitle ? <MissingFieldBadge label="Required" /> : null}
+            </div>
             <span className="text-[11px] text-gray-400">
               {values.title.length}/120
             </span>
@@ -403,10 +458,18 @@ export function UserInfoFormSection({
             maxLength={120}
             value={values.title}
             onChange={(e) => onChange({ ...values, title: e.target.value })}
-            placeholder="Enter your designation"
-            aria-invalid={Boolean(fieldErrors.title)}
-            className="h-11 rounded-xl border-gray-200 bg-white text-sm"
+            placeholder="Add your job title"
+            aria-invalid={Boolean(fieldErrors.title) || showMissingTitle}
+            aria-required="true"
+            className={`h-11 rounded-xl text-sm ${
+              showMissingTitle ? MISSING_FIELD_INPUT_CLASS : "border-gray-200 bg-white"
+            }`}
           />
+          {showMissingTitle && !fieldErrors.title ? (
+            <p className="text-[11px] text-amber-800">
+              Add your role or designation to complete your profile.
+            </p>
+          ) : null}
           {fieldErrors.title ? (
             <p role="alert" className="text-xs text-red-600">
               {fieldErrors.title}
@@ -416,13 +479,16 @@ export function UserInfoFormSection({
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <Label
-                htmlFor="profile-organization"
-                className="text-xs font-medium text-gray-800"
-              >
-                Organization <span className="text-gray-400">(Optional)</span>
-              </Label>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Label
+                  htmlFor="profile-organization"
+                  className="text-xs font-medium text-gray-800"
+                >
+                  Organization
+                </Label>
+                {showMissingOrg ? <MissingFieldBadge /> : null}
+              </div>
               <span className="text-[11px] text-gray-400">
                 {values.organization.length}/120
               </span>
@@ -434,9 +500,16 @@ export function UserInfoFormSection({
               onChange={(e) =>
                 onChange({ ...values, organization: e.target.value })
               }
-              placeholder="Where you work"
-              className="h-11 rounded-xl border-gray-200 bg-white text-sm"
+              placeholder="Add your organization"
+              className={`h-11 rounded-xl text-sm ${
+                showMissingOrg ? MISSING_FIELD_INPUT_CLASS : "border-gray-200 bg-white"
+              }`}
             />
+            {showMissingOrg ? (
+              <p className="text-[11px] text-amber-800">
+                Add your company or organization for 100% completion.
+              </p>
+            ) : null}
           </div>
 
           <div className="space-y-1.5">
@@ -465,13 +538,16 @@ export function UserInfoFormSection({
         </div>
 
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <Label
-              htmlFor="profile-about"
-              className="text-xs font-medium text-gray-800"
-            >
-              About <span className="text-gray-400">(Optional)</span>
-            </Label>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Label
+                htmlFor="profile-about"
+                className="text-xs font-medium text-gray-800"
+              >
+                About
+              </Label>
+              {showMissingAbout ? <MissingFieldBadge /> : null}
+            </div>
             <span className="text-[11px] text-gray-400">
               {values.about.length}/200
             </span>
@@ -484,11 +560,15 @@ export function UserInfoFormSection({
             onChange={(e) =>
               onChange({ ...values, about: e.target.value.slice(0, 200) })
             }
-            placeholder="Describe your background..."
-            className="rounded-xl border-gray-200 bg-white text-sm"
+            placeholder="Add your professional summary..."
+            className={`rounded-xl text-sm ${
+              showMissingAbout ? MISSING_FIELD_INPUT_CLASS : "border-gray-200 bg-white"
+            }`}
           />
-          <p className="text-[11px] text-gray-500">
-            Please briefly explain your background here.
+          <p className={`text-[11px] ${showMissingAbout ? "text-amber-800" : "text-gray-500"}`}>
+            {showMissingAbout
+              ? "Add a short professional summary to complete your profile."
+              : "Please briefly explain your background here."}
           </p>
           {fieldErrors.about ? (
             <p role="alert" className="text-xs text-red-600">

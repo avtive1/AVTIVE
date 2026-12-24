@@ -512,7 +512,7 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     organization: persistedPersonalOrg,
     about: persistedPersonalAbout,
     avatarUrl: persistedPersonalAvatar,
-    linksCount: socialLinks.length,
+    linksCount: socialLinks.filter((l) => l.username.trim()).length,
     contactConfigured: Boolean(
       persistedPersonalContactEmail &&
         (persistedPersonalPhone || persistedPersonalAddress)
@@ -548,17 +548,45 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
   let activeCardPersistedPhone = persistedPersonalPhone;
   let activeCardPersistedAddress = persistedPersonalAddress;
 
-  if (
+  // Run workspace card lookup & recommendations concurrently to remove sequential waterfall
+  const shouldLoadTeamCard =
     isPublicSupabaseConfigured() &&
     workspacesState.tablesReady &&
-    !activeWorkspace.isPersonal
-  ) {
-    const supabase = await createClient();
-    const { data: wsCard } = await supabase
-      .from("workspace_cards")
-      .select("*")
-      .eq("workspace_id", activeWorkspace.id)
-      .maybeSingle();
+    !activeWorkspace.isPersonal;
+
+  const supabaseForScope = isPublicSupabaseConfigured()
+    ? await createClient()
+    : null;
+
+  const wsCardPromise =
+    shouldLoadTeamCard && supabaseForScope
+      ? supabaseForScope
+          .from("workspace_cards")
+          .select("*")
+          .eq("workspace_id", activeWorkspace.id)
+          .maybeSingle()
+      : Promise.resolve(null);
+
+  const recPromise = supabaseForScope
+    ? (() => {
+        const recQuery = supabaseForScope
+          .from("recommendations")
+          .select(
+            "id, recommender_name, recommender_position, relationship, rating, content, published_at"
+          )
+          .eq("status", "published_on_profile")
+          .order("published_at", { ascending: false })
+          .limit(12);
+        return !activeWorkspace.isPersonal
+          ? recQuery.eq("workspace_id", activeWorkspace.id)
+          : recQuery.eq("owner_user_id", user.id).is("workspace_id", null);
+      })()
+    : Promise.resolve(null);
+
+  const [wsCardRes, recRes] = await Promise.all([wsCardPromise, recPromise]);
+
+  if (shouldLoadTeamCard) {
+    const wsCard = wsCardRes?.data;
 
     // Never leak caller's personal identity verification onto a Team workspace card
     isVerified = false;
@@ -615,34 +643,17 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     hasPersistedSlug = Boolean(wsCard?.username_slug?.trim());
   }
 
-  // Load published recommendations scoped strictly to the active workspace
-  if (isPublicSupabaseConfigured()) {
-    const supabase = await createClient();
-    const recQuery = supabase
-      .from("recommendations")
-      .select(
-        "id, recommender_name, recommender_position, relationship, rating, content, published_at"
-      )
-      .eq("status", "published_on_profile")
-      .order("published_at", { ascending: false })
-      .limit(12);
-
-    const recRes = !activeWorkspace.isPersonal
-      ? await recQuery.eq("workspace_id", activeWorkspace.id)
-      : await recQuery.eq("owner_user_id", user.id).is("workspace_id", null);
-
-    if (!recRes.error && recRes.data) {
-      recommendations = recRes.data.map((row) => ({
-        id: row.id,
-        recommenderName: row.recommender_name,
-        recommenderPosition: row.recommender_position ?? "",
-        recommenderCompany: "",
-        relationship: row.relationship ?? "",
-        rating: row.rating,
-        content: row.content,
-        publishedAt: row.published_at,
-      }));
-    }
+  if (recRes && !recRes.error && recRes.data) {
+    recommendations = recRes.data.map((row) => ({
+      id: row.id,
+      recommenderName: row.recommender_name,
+      recommenderPosition: row.recommender_position ?? "",
+      recommenderCompany: "",
+      relationship: row.relationship ?? "",
+      rating: row.rating,
+      content: row.content,
+      publishedAt: row.published_at,
+    }));
   }
 
   const completionInput = activeWorkspace.isPersonal
@@ -653,7 +664,7 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
         organization: activeCardPersistedOrg,
         about: activeCardPersistedAbout,
         avatarUrl: activeCardPersistedAvatar,
-        linksCount: socialLinks.length,
+        linksCount: socialLinks.filter((l) => l.username.trim()).length,
         contactConfigured: Boolean(
           activeCardPersistedContactEmail &&
             (activeCardPersistedPhone || activeCardPersistedAddress)
@@ -714,6 +725,7 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     },
     entitledTier,
     profileCompletionPercent,
+    completionInput,
     profileSetupSteps,
     nextIncompleteProfileHref: nextIncompleteTarget.href,
     nextIncompleteProfileLabel: nextIncompleteTarget.label,

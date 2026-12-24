@@ -80,10 +80,13 @@ export function CompactProfileCompletionBar({
             : "border-gray-200 bg-gray-50 text-gray-700 hover:border-[#335CFF]/40 hover:bg-blue-50/50 hover:text-[#335CFF]";
 
           if (!step.completed && canEdit) {
+            const targetHref = step.href.includes("?")
+              ? `${step.href}&focus=missing`
+              : `${step.href}?focus=missing`;
             return (
               <Link
                 key={step.id}
-                href={step.href}
+                href={targetHref}
                 className={`inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors ${baseClasses}`}
               >
                 <span>{step.label}</span>

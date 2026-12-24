@@ -293,7 +293,11 @@ export function DashboardHeader({
                 </div>
               ) : canEditCard ? (
                 <Link
-                  href={nextIncompleteProfileHref}
+                  href={
+                    nextIncompleteProfileHref.includes("?")
+                      ? `${nextIncompleteProfileHref}&focus=missing`
+                      : `${nextIncompleteProfileHref}?focus=missing`
+                  }
                   className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${completionTheme.ctaClass}`}
                 >
                   <span>{nextIncompleteProfileLabel}</span>
