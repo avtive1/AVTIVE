@@ -65,7 +65,7 @@ export function AuthSplitLayout({
                   {/* Original Avtive website/Figma hand artwork flanking the Avtive brand mark */}
                   <div className="relative flex w-full items-center justify-center">
                     <div className="relative z-20 flex flex-col items-center gap-3 rounded-2xl border border-white/80 bg-white/80 px-6 py-4 shadow-sm backdrop-blur-sm">
-                      <AvtiveLogo className="scale-110" />
+                      <AvtiveLogo />
                       <p className="text-xs font-medium text-gray-600">
                         Tap, scan, or share your digital card anywhere
                       </p>
@@ -92,7 +92,7 @@ export function AuthSplitLayout({
                   </div>
                 </div>
               ) : (
-                <AvtiveLogo className="scale-125" />
+                <AvtiveLogo />
               )}
             </div>
           </>

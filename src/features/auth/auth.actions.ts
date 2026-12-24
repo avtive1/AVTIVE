@@ -338,6 +338,11 @@ export async function loginWithPassword(input: {
     }
 
     const safeNext = input.next ? sanitizeRedirectPath(input.next, "") : "";
+    notifySessionEventInBrowser({
+      event: "login",
+      provider: "password",
+      dedupeKey: `${data.user.last_sign_in_at ?? ""}:password`,
+    });
     if (safeNext && safeNext !== "/" && safeNext !== "/dashboard") {
       return {
         ok: true,
@@ -720,6 +725,12 @@ export async function signInWithGoogleIdToken(input: {
 
     clearPendingAccountType();
 
+    notifySessionEventInBrowser({
+      event: "login",
+      provider: "google",
+      dedupeKey: `${data.user.last_sign_in_at ?? ""}:google`,
+    });
+
     const redirectTo = resolvePostAuthDestination(
       input.next,
       meta,
@@ -814,10 +825,64 @@ export async function signInWithOAuthProvider(
   }
 }
 
-export async function signOutUser(): Promise<void> {
+function notifySessionEventInBrowser(
+  payload:
+    | { event: "login"; provider: "password" | "google" | "oauth"; dedupeKey?: string }
+    | { event: "logout"; reason: "manual" | "inactivity_timeout"; dedupeKey?: string }
+): void {
+  if (typeof window === "undefined" || typeof fetch !== "function") return;
+  try {
+    void fetch("/api/auth/session-event", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      keepalive: true,
+      body: JSON.stringify(payload),
+    }).catch(() => {});
+  } catch {
+    // Non-blocking: never fail login/logout on notification errors
+  }
+}
+
+export async function signOutUser(options?: {
+  reason?: "manual" | "inactivity_timeout";
+  notify?: boolean;
+}): Promise<void> {
   setBrowserSessionMode(true);
   if (!isPublicSupabaseConfigured()) {
     return;
+  }
+
+  // Send logout email BEFORE clearing Supabase auth cookies so the server can
+  // still identify the authenticated user. Internal cleanup calls pass notify: false.
+  if (
+    options?.notify !== false &&
+    typeof window !== "undefined" &&
+    typeof fetch === "function"
+  ) {
+    try {
+      const controller =
+        typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = controller
+        ? window.setTimeout(() => controller.abort(), 3000)
+        : null;
+      await fetch("/api/auth/session-event", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        keepalive: true,
+        signal: controller?.signal,
+        body: JSON.stringify({
+          event: "logout",
+          reason: options?.reason ?? "manual",
+        }),
+      }).catch(() => {});
+      if (timer !== null) {
+        window.clearTimeout(timer);
+      }
+    } catch {
+      // Never block sign-out if email notification fails
+    }
   }
 
   const supabase = createClient();

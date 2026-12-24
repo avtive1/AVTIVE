@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { DashboardOverview } from "../dashboard.types";
 import { useIncomingConnectionsSync } from "../useIncomingConnectionsSync";
+import { CompactProfileCompletionBar } from "./CompactProfileCompletionBar";
 import { ConnectionHistoryWidget } from "./ConnectionHistoryWidget";
 import { DashboardHeader } from "./DashboardHeader";
 import { DashboardSidebar } from "./DashboardSidebar";
@@ -104,6 +105,16 @@ export function DashboardShell({ overview }: DashboardShellProps) {
         {/* Matched to Avtive Figma Sign_in Dashboard (936:32785 — 1440x900):
             272px sidebar + 29px pad + 731px left column (352+27+352; 229x158 tiles) + 28px gap + 351px Connection History + 29px pad */}
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-8 sm:p-5 xl:px-6 xl:pt-4 xl:pb-6">
+          {overview.profileSetupSteps && overview.profileSetupSteps.length > 0 ? (
+            <CompactProfileCompletionBar
+              profileCompletionPercent={overview.profileCompletionPercent}
+              steps={overview.profileSetupSteps}
+              canEdit={
+                overview.activeWorkspace.isPersonal ||
+                overview.activeWorkspace.role !== "viewer"
+              }
+            />
+          ) : null}
           <div className="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-5">
             <div className="flex min-w-0 flex-col gap-4 xl:gap-4">
               <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:gap-4">
