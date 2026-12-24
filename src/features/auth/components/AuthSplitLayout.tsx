@@ -32,17 +32,67 @@ export function AuthSplitLayout({
   showHandArtwork = false,
   leftArtwork,
 }: AuthSplitLayoutProps) {
+  const isFullBleedArtwork = Boolean(showHandArtwork && leftArtwork);
+
   return (
     <div className="flex min-h-screen w-full overflow-x-hidden bg-white">
       {/* Desktop Left Branding Panel */}
       <aside
-        className={`relative hidden lg:flex lg:w-1/2 flex-col justify-between p-10 overflow-hidden ${
-          variant === "cloud"
-            ? "bg-gradient-to-br from-[#dae4ed] via-[#eef2f6] to-[#e9ddd6]"
-            : "bg-[#F9FAFB]"
+        className={`relative hidden lg:flex lg:w-1/2 flex-col justify-between overflow-hidden ${
+          isFullBleedArtwork
+            ? "bg-slate-950"
+            : variant === "cloud"
+              ? "p-10 bg-gradient-to-br from-[#dae4ed] via-[#eef2f6] to-[#e9ddd6]"
+              : "p-10 bg-[#F9FAFB]"
         }`}
       >
-        {variant === "cloud" ? (
+        {isFullBleedArtwork && leftArtwork ? (
+          <>
+            {/* Full-bleed blurred background layer spanning top-to-bottom, left-to-right */}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+              <Image
+                src={leftArtwork.src}
+                alt=""
+                fill
+                priority
+                sizes="50vw"
+                className="scale-110 object-cover blur-2xl"
+              />
+              <div className="absolute inset-0 bg-gradient-to-b from-slate-950/35 via-slate-950/20 to-slate-950/60" />
+            </div>
+
+            {/* Top branding bar */}
+            <div className="relative z-20 flex items-center justify-between px-8 pt-8">
+              <div className="inline-flex items-center rounded-xl bg-white/90 px-3 py-1.5 shadow-sm backdrop-blur-sm">
+                <AvtiveLogo href="/" />
+              </div>
+              <span className="rounded-full border border-white/50 bg-white/85 px-3 py-1 text-[11px] font-medium text-gray-700 shadow-xs backdrop-blur-sm">
+                Smart Digital Networking
+              </span>
+            </div>
+
+            {/* Complete original foreground photograph (100% uncropped, object-contain, edge-to-edge width) */}
+            <div
+              className="relative z-10 flex w-full flex-1 items-center justify-center"
+              data-testid="signup-hero-artwork"
+            >
+              <Image
+                src={leftArtwork.src}
+                alt={leftArtwork.alt}
+                width={leftArtwork.width}
+                height={leftArtwork.height}
+                priority
+                sizes="50vw"
+                className="block h-auto w-full object-contain shadow-[0_24px_60px_-20px_rgba(0,0,0,0.55)]"
+              />
+            </div>
+
+            {/* Bottom copyright */}
+            <p className="relative z-20 px-8 pb-8 text-xs font-medium text-white/90 drop-shadow-xs">
+              &copy; 2026 Avtive (Private) Limited
+            </p>
+          </>
+        ) : variant === "cloud" ? (
           <>
             <div
               aria-hidden="true"
@@ -64,22 +114,7 @@ export function AuthSplitLayout({
             )}
 
             <div className="relative z-10 flex flex-1 flex-col items-center justify-center py-6">
-              {showHandArtwork && leftArtwork ? (
-                <div
-                  className="flex w-full items-center justify-center"
-                  data-testid="signup-hero-artwork"
-                >
-                  <Image
-                    src={leftArtwork.src}
-                    alt={leftArtwork.alt}
-                    width={leftArtwork.width}
-                    height={leftArtwork.height}
-                    priority
-                    sizes="(min-width: 1024px) 50vw, 100vw"
-                    className="block h-auto w-full rounded-xl object-contain shadow-[0_18px_45px_-18px_rgba(15,23,42,0.28)]"
-                  />
-                </div>
-              ) : showHandArtwork ? (
+              {showHandArtwork ? (
                 <div
                   dir="ltr"
                   className="relative flex w-full max-w-[640px] flex-col items-center justify-center py-6"
@@ -125,9 +160,11 @@ export function AuthSplitLayout({
           </div>
         )}
 
-        <p className="relative z-10 text-xs text-gray-600">
-          &copy; 2026 Avtive (Private) Limited
-        </p>
+        {!isFullBleedArtwork ? (
+          <p className="relative z-10 text-xs text-gray-600">
+            &copy; 2026 Avtive (Private) Limited
+          </p>
+        ) : null}
       </aside>
 
       {/* Right Content Panel */}
@@ -138,15 +175,26 @@ export function AuthSplitLayout({
             <AvtiveLogo href="/" compact />
           </div>
           {showHandArtwork && leftArtwork ? (
-            <div className="w-full py-1">
+            <div className="relative w-full overflow-hidden rounded-2xl bg-slate-950 shadow-sm">
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+                <Image
+                  src={leftArtwork.src}
+                  alt=""
+                  fill
+                  priority
+                  sizes="100vw"
+                  className="scale-110 object-cover blur-xl"
+                />
+                <div className="absolute inset-0 bg-slate-950/25" />
+              </div>
               <Image
                 src={leftArtwork.src}
                 alt={leftArtwork.alt}
                 width={leftArtwork.width}
                 height={leftArtwork.height}
                 priority
-                sizes="(max-width: 1023px) 100vw, 50vw"
-                className="block h-auto w-full rounded-xl object-contain shadow-sm"
+                sizes="100vw"
+                className="relative z-10 block h-auto w-full object-contain"
               />
             </div>
           ) : showHandArtwork ? (
