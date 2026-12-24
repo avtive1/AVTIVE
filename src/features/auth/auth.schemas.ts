@@ -154,3 +154,31 @@ export function sanitizeRedirectPath(
     return fallback;
   }
 }
+
+/**
+ * Resolves the post-authentication destination using the exact same rules
+ * across OAuth callbacks, email verification, password login, and Google GIS
+ * ID token sign-in.
+ */
+export function resolvePostAuthDestination(
+  rawNext: string | null | undefined,
+  userMetadata?: Record<string, unknown> | null,
+  defaultNext = "/onboarding/photo"
+): string {
+  const nextPath = sanitizeRedirectPath(rawNext, defaultNext);
+  const onboardingCompleted = Boolean(userMetadata?.onboarding_completed);
+  const hasAvatar = Boolean(
+    typeof userMetadata?.avatar_url === "string" &&
+      userMetadata.avatar_url.trim()
+  );
+  const isOnboardingEntry =
+    nextPath === "/onboarding/photo" || nextPath === "/onboarding/welcome";
+
+  if (isOnboardingEntry && onboardingCompleted) {
+    return "/dashboard";
+  }
+  if (nextPath === "/onboarding/photo" && hasAvatar) {
+    return "/onboarding/welcome";
+  }
+  return nextPath;
+}

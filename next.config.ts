@@ -44,13 +44,14 @@ const nextConfig: NextConfig = {
       "frame-ancestors 'none'",
       "object-src 'none'",
       "form-action 'self' https://*.supabase.co https://accounts.google.com",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-      "style-src 'self' 'unsafe-inline'",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com/gsi/client",
+      "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+      "frame-src 'self' https://accounts.google.com/gsi/",
       "img-src 'self' data: blob: https:",
       "font-src 'self' data: https://fonts.gstatic.com",
       "media-src 'self' blob: https://*.supabase.co",
       "worker-src 'self' blob:",
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://dns.google https://cloudflare-dns.com",
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://dns.google https://cloudflare-dns.com https://accounts.google.com/gsi/",
       ...(isHttpsSite ? ["upgrade-insecure-requests"] : []),
     ].join("; ");
 
@@ -59,6 +60,10 @@ const nextConfig: NextConfig = {
         source: "/(.*)",
         headers: [
           { key: "Content-Security-Policy", value: contentSecurityPolicy },
+          {
+            key: "Cross-Origin-Opener-Policy",
+            value: "same-origin-allow-popups",
+          },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
