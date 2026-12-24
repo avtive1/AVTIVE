@@ -14,18 +14,25 @@ type OnboardingShellProps = {
   avatarUrl?: string | null;
   backFallbackHref?: string;
   navigating?: boolean;
+  completedSteps?: Partial<Record<OnboardingStep, boolean>>;
+  onStepClick?: (step: OnboardingStep) => void;
+  source?: string;
+  nextPath?: string;
   children: ReactNode;
 };
 
 /**
- * Shared header, stepper, back navigation, and language footer for onboarding steps.
- * Displays the official avtive logo (no avatar/pfp) and omits any Skip action so
- * users complete onboarding cleanly into the Dashboard.
+ * Shared header, clickable stepper, back navigation, and language footer for onboarding steps.
+ * Displays the canonical official avtive logo (consistent top-left positioning & sizing).
  */
 export function OnboardingShell({
   currentStep,
   backFallbackHref = "/onboarding/welcome",
   navigating = false,
+  completedSteps,
+  onStepClick,
+  source = "",
+  nextPath = "",
   children,
 }: OnboardingShellProps) {
   return (
@@ -42,11 +49,17 @@ export function OnboardingShell({
       <header className="border-b border-gray-100 bg-white">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:flex-nowrap sm:px-8 sm:py-4">
           <div className="flex shrink-0 items-center">
-            <AvtiveLogo compact href="/onboarding" />
+            <AvtiveLogo href="/onboarding" />
           </div>
 
           <div className="order-last w-full border-t border-gray-100 pt-2.5 sm:order-none sm:w-auto sm:flex-1 sm:border-0 sm:pt-0">
-            <OnboardingStepper currentStep={currentStep} />
+            <OnboardingStepper
+              currentStep={currentStep}
+              completedSteps={completedSteps}
+              onStepClick={onStepClick}
+              source={source}
+              nextPath={nextPath}
+            />
           </div>
 
           <div className="hidden w-[96px] shrink-0 sm:block" aria-hidden="true" />

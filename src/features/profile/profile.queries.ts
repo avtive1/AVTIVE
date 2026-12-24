@@ -18,6 +18,7 @@ import {
 import {
   calculateProfileCompletion,
   getNextIncompleteProfileTarget,
+  getProfileSetupChecklist,
 } from "@/features/dashboard/dashboard.utils";
 import type { NotificationRecord } from "@/features/dashboard/integrations.types";
 import type {
@@ -660,6 +661,7 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
         skillsCount: skills.length + services.length,
       };
   const profileCompletionPercent = calculateProfileCompletion(completionInput);
+  const profileSetupSteps = getProfileSetupChecklist(completionInput);
   const nextIncompleteTarget = getNextIncompleteProfileTarget(completionInput);
 
   return {
@@ -712,6 +714,7 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     },
     entitledTier,
     profileCompletionPercent,
+    profileSetupSteps,
     nextIncompleteProfileHref: nextIncompleteTarget.href,
     nextIncompleteProfileLabel: nextIncompleteTarget.label,
     personalProfileCompletionPercent,

@@ -5,6 +5,7 @@ import type {
 } from "@/features/cards/cards.types";
 import type { ConnectionRecord } from "@/features/leads/leads.types";
 import type { WorkspaceSummary } from "@/features/workspaces/workspaces.types";
+import type { ProfileSetupStep } from "./dashboard.utils";
 import type { NotificationRecord } from "./integrations.types";
 
 export type DashboardLinkedNoteSummary = {
@@ -50,6 +51,7 @@ export type DashboardOverview = {
   personalProfileCompletionPercent?: number;
   isPlatformAdmin?: boolean;
   profileCompletionPercent: number;
+  profileSetupSteps?: ProfileSetupStep[];
   nextIncompleteProfileHref: string;
   nextIncompleteProfileLabel: string;
   connectionMetrics: {

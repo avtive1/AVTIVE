@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
+import { AvtiveLogo } from "@/components/layout/AvtiveLogo";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -62,8 +62,8 @@ export function UnsubscribeView({ homeHref = "/" }: UnsubscribeViewProps) {
     return (
       <div className="flex min-h-screen w-full items-center justify-center bg-[#e8f3e9] px-4 py-10">
         <Card className="w-full max-w-lg gap-4 rounded-xl bg-white px-6 py-10 text-center shadow-md">
-          <div className="relative mx-auto h-[40px] w-[150px]">
-            <Image src="/logo.svg" alt="Avtive" fill priority />
+          <div className="mx-auto flex justify-center">
+            <AvtiveLogo href={homeHref} />
           </div>
           <div className="space-y-1">
             <h1 className="m-auto max-w-md bg-gradient-to-r from-mintgreen to-deepblue bg-clip-text text-2xl font-extrabold text-transparent">
@@ -91,8 +91,8 @@ export function UnsubscribeView({ homeHref = "/" }: UnsubscribeViewProps) {
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-[#e8f3e9] px-4 py-10">
       <Card className="w-full max-w-lg gap-4 rounded-xl bg-white px-6 py-10 text-center shadow-md">
-        <div className="relative mx-auto h-[40px] w-[150px]">
-          <Image src="/logo.svg" alt="Avtive" fill priority />
+        <div className="mx-auto flex justify-center">
+          <AvtiveLogo href={homeHref} />
         </div>
 
         <div className="space-y-1">

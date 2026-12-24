@@ -26,6 +26,67 @@ export type IncompleteProfileTarget = {
   label: string;
 };
 
+export type ProfileSetupStep = {
+  id: "photo" | "details" | "social" | "contact" | "skills";
+  label: string;
+  href: string;
+  completed: boolean;
+};
+
+/**
+ * Derives the compact dashboard Profile Setup checklist directly from the
+ * exact same persisted fields used by `calculateProfileCompletion()`.
+ */
+export function getProfileSetupChecklist(
+  input: ProfileCompletionInput
+): ProfileSetupStep[] {
+  const steps: ProfileSetupStep[] = [
+    {
+      id: "photo",
+      label: "Profile Photo",
+      href: "/profile",
+      completed: Boolean(input.avatarUrl?.trim()),
+    },
+    {
+      id: "details",
+      label: "Basic Details",
+      href: "/profile",
+      completed: Boolean(
+        input.fullName.trim() &&
+          input.title.trim() &&
+          input.organization.trim() &&
+          input.about.trim()
+      ),
+    },
+    {
+      id: "social",
+      label: "Social Links",
+      href: "/profile/social-links",
+      completed: input.linksCount > 0,
+    },
+  ];
+
+  if (typeof input.contactConfigured === "boolean") {
+    steps.push({
+      id: "contact",
+      label: "Contact Info",
+      href: "/profile/contact",
+      completed: input.contactConfigured,
+    });
+  }
+
+  if (typeof input.skillsCount === "number") {
+    steps.push({
+      id: "skills",
+      label: "Skills",
+      href: "/profile/expertise",
+      completed: input.skillsCount > 0,
+    });
+  }
+
+  return steps;
+}
+
 /**
  * Calculates genuine percentage of persisted profile fields without inventing completion.
  * Guarantees 100% is NEVER returned when required fields (fullName, title, contact, etc.)

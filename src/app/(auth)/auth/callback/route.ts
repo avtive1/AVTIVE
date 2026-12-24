@@ -5,6 +5,13 @@ import {
   resolvePostAuthDestination,
   sanitizeRedirectPath,
 } from "@/features/auth/auth.schemas";
+import { sendAuthNotificationEmail } from "@/lib/auth/auth-notifications";
+import { signActivityCookieValue } from "@/lib/auth/session-activity-server";
+import {
+  ACTIVITY_COOKIE_NAME,
+  getSessionInactivityTimeoutMs,
+  LAST_LOGIN_EMAIL_COOKIE_NAME,
+} from "@/lib/auth/session-timeout";
 import { getSiteUrl, isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -114,7 +121,44 @@ export async function GET(request: NextRequest) {
             .catch(() => {});
         }
         const resolvedNext = resolvePostAuthDestination(nextPath, meta, defaultNext);
-        return NextResponse.redirect(`${origin}${resolvedNext}`);
+        const redirectResponse = NextResponse.redirect(`${origin}${resolvedNext}`);
+
+        if (data.user && typeParam !== "recovery") {
+          const isHttps = origin.startsWith("https://");
+          const signedActivity = await signActivityCookieValue(data.user.id, Date.now());
+          redirectResponse.cookies.set(ACTIVITY_COOKIE_NAME, signedActivity, {
+            httpOnly: true,
+            sameSite: "lax",
+            secure: isHttps,
+            path: "/",
+            maxAge: Math.ceil(getSessionInactivityTimeoutMs() / 1000) + 60,
+          });
+          if (data.user.email) {
+            const dedupeKey = `${data.user.last_sign_in_at ?? ""}:oauth`;
+            const userName =
+              (typeof meta.full_name === "string" && meta.full_name.trim()) ||
+              (typeof meta.name === "string" && meta.name.trim()) ||
+              data.user.email.split("@")[0] ||
+              null;
+            await sendAuthNotificationEmail({
+              type: "login",
+              userId: data.user.id,
+              email: data.user.email,
+              userName,
+              provider: "oauth",
+              userAgent: request.headers.get("user-agent"),
+              dedupeKey,
+            }).catch(() => {});
+            redirectResponse.cookies.set(LAST_LOGIN_EMAIL_COOKIE_NAME, dedupeKey, {
+              httpOnly: true,
+              sameSite: "lax",
+              secure: isHttps,
+              path: "/",
+              maxAge: 60 * 5,
+            });
+          }
+        }
+        return redirectResponse;
       }
     }
 
