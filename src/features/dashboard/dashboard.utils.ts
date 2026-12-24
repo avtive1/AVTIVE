@@ -165,29 +165,119 @@ export function getProfileCompletionTheme(
   };
 }
 
+export type ProfileMissingFields = {
+  fullName: boolean;
+  title: boolean;
+  organization: boolean;
+  about: boolean;
+  avatarUrl: boolean;
+  contact: boolean;
+  socialLinks: boolean;
+  skills: boolean;
+};
+
+export type ProfileSectionState = "complete" | "attention" | "missing";
+
+export type ProfileSectionStatuses = {
+  "user-info": { state: ProfileSectionState; missingCount: number };
+  contact: { state: ProfileSectionState; missingCount: number };
+  "social-links": { state: ProfileSectionState; missingCount: number };
+  expertise: { state: ProfileSectionState; missingCount: number };
+};
+
+/**
+ * Single authoritative map of which completion-tracked fields are missing.
+ * Every percentage, checklist chip, nav badge, and field highlight derives
+ * directly from this helper so indicators can never contradict one another.
+ */
+export function getProfileMissingFields(
+  input: ProfileCompletionInput
+): ProfileMissingFields {
+  return {
+    fullName: !input.fullName.trim(),
+    title: !input.title.trim(),
+    organization: !input.organization.trim(),
+    about: !input.about.trim(),
+    avatarUrl: !input.avatarUrl?.trim(),
+    contact: input.contactConfigured === false,
+    socialLinks: input.linksCount <= 0,
+    skills: typeof input.skillsCount === "number" && input.skillsCount <= 0,
+  };
+}
+
+/**
+ * Computes per-section completion status for Profile Settings sidebar navigation.
+ */
+export function getProfileSectionStatuses(
+  input: ProfileCompletionInput
+): ProfileSectionStatuses {
+  const missing = getProfileMissingFields(input);
+  const userInfoMissing =
+    Number(missing.avatarUrl) +
+    Number(missing.fullName) +
+    Number(missing.title) +
+    Number(missing.organization) +
+    Number(missing.about);
+  const userInfoState: ProfileSectionState =
+    userInfoMissing === 0
+      ? "complete"
+      : userInfoMissing === 5
+        ? "missing"
+        : "attention";
+
+  const contactState: ProfileSectionState =
+    input.contactConfigured === false ? "missing" : "complete";
+  const socialState: ProfileSectionState =
+    input.linksCount <= 0 ? "missing" : "complete";
+  const expertiseState: ProfileSectionState =
+    typeof input.skillsCount === "number" && input.skillsCount <= 0
+      ? "missing"
+      : "complete";
+
+  return {
+    "user-info": { state: userInfoState, missingCount: userInfoMissing },
+    contact: { state: contactState, missingCount: Number(missing.contact) },
+    "social-links": {
+      state: socialState,
+      missingCount: Number(missing.socialLinks),
+    },
+    expertise: { state: expertiseState, missingCount: Number(missing.skills) },
+  };
+}
+
 /**
  * Points incomplete profiles directly to the next missing section in Profile Settings.
  */
 export function getNextIncompleteProfileTarget(
   input: ProfileCompletionInput
 ): IncompleteProfileTarget {
+  const missing = getProfileMissingFields(input);
   if (
-    !input.fullName.trim() ||
-    !input.title.trim() ||
-    !input.organization.trim() ||
-    !input.about.trim() ||
-    !input.avatarUrl?.trim()
+    missing.fullName ||
+    missing.title ||
+    missing.organization ||
+    missing.about ||
+    missing.avatarUrl
   ) {
     return { href: "/profile", label: "Complete Profile Info" };
   }
-  if (input.contactConfigured === false) {
-    return { href: "/profile/contact", label: "Add Contact Info" };
+  if (missing.contact) {
+    return {
+      href: "/profile/contact",
+      label: "Add Contact Info",
+    };
   }
-  if (input.linksCount <= 0) {
-    return { href: "/profile/social-links", label: "Add Social Links" };
+  if (missing.socialLinks) {
+    return {
+      href: "/profile/social-links",
+      label: "Add Social Links",
+    };
   }
-  if (typeof input.skillsCount === "number" && input.skillsCount <= 0) {
-    return { href: "/profile/expertise", label: "Add Skills & Expertise" };
+  if (missing.skills) {
+    return {
+      href: "/profile/expertise",
+      label: "Add Skills & Expertise",
+    };
   }
   return { href: "/profile", label: "Complete Profile" };
 }

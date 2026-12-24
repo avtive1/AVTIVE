@@ -2,12 +2,15 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Award, Contact, Share2, UserCircle2 } from "lucide-react";
 import type { CardPreviewData } from "@/features/cards/cards.types";
 import {
   calculateProfileCompletion,
   getNextIncompleteProfileTarget,
+  getProfileMissingFields,
+  getProfileSectionStatuses,
+  type ProfileCompletionInput,
 } from "@/features/dashboard/dashboard.utils";
 import type { ExtractedSocialLink } from "@/features/onboarding/onboarding.types";
 import type {
@@ -22,6 +25,7 @@ import {
   ExpertiseSkillsFormSection,
   type ExpertiseFormValues,
 } from "./ExpertiseSkillsFormSection";
+import { SectionStatusBadge } from "./MissingFieldBadge";
 import { MyCardWorkspaceShell } from "./MyCardWorkspaceShell";
 import { SocialLinksFormSection } from "./SocialLinksFormSection";
 import {
@@ -70,6 +74,8 @@ export function ProfileSettingsEditor({
   initialSection = "user-info",
 }: ProfileSettingsEditorProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const focusMissing = searchParams.get("focus") === "missing";
   const activeSection = initialSection;
 
   // Saved snapshots per section for accurate Discard/Cancel rollback
@@ -159,33 +165,61 @@ export function ProfileSettingsEditor({
     ]
   );
 
-  // Compute completion strictly from persisted (saved) fields — never unsaved keystrokes!
-  const savedCompletionInput = useMemo(
-    () => ({
-      fullName: savedUserInfo.name,
-      title: savedUserInfo.title,
-      organization: savedUserInfo.organization,
-      about: savedUserInfo.about,
-      avatarUrl: savedUserInfo.avatarUrl,
-      linksCount: savedSocialLinks.filter((l) => l.username.trim()).length,
-      contactConfigured: Boolean(
-        savedContact.email.trim() &&
-          (savedContact.phone.trim() || savedContact.address.trim())
-      ),
-      skillsCount:
-        savedExpertise.skills.length + savedExpertise.services.length,
-    }),
-    [savedUserInfo, savedContact, savedSocialLinks, savedExpertise]
+  // Authoritative persisted completion snapshot seeded strictly from server
+  // `initialProfile.completionInput` (no metadata/workspace-name fallback inflation!)
+  // so Dashboard and Profile Settings ALWAYS display the exact same percentage.
+  const [persistedCompletion, setPersistedCompletion] =
+    useState<ProfileCompletionInput>(
+      () =>
+        initialProfile.completionInput ?? {
+          fullName: initialProfile.card.name,
+          title: initialProfile.card.title,
+          organization: initialProfile.card.organization,
+          about: initialProfile.card.about,
+          avatarUrl: initialProfile.card.avatarUrl,
+          linksCount: initialProfile.card.socialLinks.filter((l) =>
+            l.username.trim()
+          ).length,
+          contactConfigured: Boolean(
+            initialProfile.card.contact.email.trim() &&
+              (initialProfile.card.contact.phone.trim() ||
+                initialProfile.card.contact.address.trim())
+          ),
+          skillsCount:
+            initialProfile.card.expertise.skills.length +
+            initialProfile.card.expertise.services.length,
+        }
+    );
+
+  const [prevInitialCompletion, setPrevInitialCompletion] = useState(
+    initialProfile.completionInput
   );
+  if (
+    initialProfile.completionInput &&
+    prevInitialCompletion !== initialProfile.completionInput
+  ) {
+    setPrevInitialCompletion(initialProfile.completionInput);
+    setPersistedCompletion(initialProfile.completionInput);
+  }
 
   const liveCompletionPercent = useMemo(
-    () => calculateProfileCompletion(savedCompletionInput),
-    [savedCompletionInput]
+    () => calculateProfileCompletion(persistedCompletion),
+    [persistedCompletion]
+  );
+
+  const missingFields = useMemo(
+    () => getProfileMissingFields(persistedCompletion),
+    [persistedCompletion]
+  );
+
+  const sectionStatuses = useMemo(
+    () => getProfileSectionStatuses(persistedCompletion),
+    [persistedCompletion]
   );
 
   const nextIncompleteTarget = useMemo(
-    () => getNextIncompleteProfileTarget(savedCompletionInput),
-    [savedCompletionInput]
+    () => getNextIncompleteProfileTarget(persistedCompletion),
+    [persistedCompletion]
   );
 
   const schemaNotice = !initialProfile.schemaReady.profileExtensions
@@ -226,22 +260,28 @@ export function ProfileSettingsEditor({
             >
               {PROFILE_NAV_ITEMS.map(({ id, label, href, Icon }) => {
                 const active = activeSection === id;
+                const status = sectionStatuses[id];
                 return (
                   <Link
                     key={id}
                     href={href}
-                    className={`flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors sm:text-sm md:gap-2.5 md:px-3 md:py-2.5 ${
+                    className={`flex min-w-0 items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors sm:text-sm md:px-3 md:py-2.5 ${
                       active
                         ? "bg-[#F3F4F6] text-gray-900"
                         : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
                     }`}
                   >
-                    <Icon
-                      className={`size-4 shrink-0 ${
-                        active ? "text-[#335CFF]" : "text-gray-400"
-                      }`}
-                    />
-                    <span className="truncate">{label}</span>
+                    <span className="flex min-w-0 items-center gap-2 md:gap-2.5">
+                      <Icon
+                        className={`size-4 shrink-0 ${
+                          active ? "text-[#335CFF]" : "text-gray-400"
+                        }`}
+                      />
+                      <span className="truncate">{label}</span>
+                    </span>
+                    <span className="hidden shrink-0 sm:inline-flex">
+                      <SectionStatusBadge state={status.state} />
+                    </span>
                   </Link>
                 );
               })}
@@ -256,10 +296,20 @@ export function ProfileSettingsEditor({
               <UserInfoFormSection
                 values={userInfo}
                 savedValues={savedUserInfo}
+                missingFields={missingFields}
+                focusMissing={focusMissing}
                 onChange={setUserInfo}
                 onSaved={(saved) => {
                   setSavedUserInfo(saved);
                   setUserInfo(saved);
+                  setPersistedCompletion((prev) => ({
+                    ...prev,
+                    fullName: saved.name,
+                    title: saved.title,
+                    organization: saved.organization,
+                    about: saved.about,
+                    avatarUrl: saved.avatarUrl,
+                  }));
                   router.refresh();
                 }}
               />
@@ -267,10 +317,19 @@ export function ProfileSettingsEditor({
               <ContactInfoFormSection
                 values={contact}
                 savedValues={savedContact}
+                missingContact={missingFields.contact}
+                focusMissing={focusMissing}
                 onChange={setContact}
                 onSaved={(saved) => {
                   setSavedContact(saved);
                   setContact(saved);
+                  setPersistedCompletion((prev) => ({
+                    ...prev,
+                    contactConfigured: Boolean(
+                      saved.email.trim() &&
+                        (saved.phone.trim() || saved.address.trim())
+                    ),
+                  }));
                   router.refresh();
                 }}
               />
@@ -278,10 +337,15 @@ export function ProfileSettingsEditor({
               <SocialLinksFormSection
                 links={socialLinks}
                 savedLinks={savedSocialLinks}
+                missingSocialLinks={missingFields.socialLinks}
                 onChange={setSocialLinks}
                 onSaved={(saved) => {
                   setSavedSocialLinks(saved);
                   setSocialLinks(saved);
+                  setPersistedCompletion((prev) => ({
+                    ...prev,
+                    linksCount: saved.filter((l) => l.username.trim()).length,
+                  }));
                   router.refresh();
                 }}
               />
@@ -289,10 +353,15 @@ export function ProfileSettingsEditor({
               <ExpertiseSkillsFormSection
                 values={expertise}
                 savedValues={savedExpertise}
+                missingSkills={missingFields.skills}
                 onChange={setExpertise}
                 onSaved={(saved) => {
                   setSavedExpertise(saved);
                   setExpertise(saved);
+                  setPersistedCompletion((prev) => ({
+                    ...prev,
+                    skillsCount: saved.skills.length + saved.services.length,
+                  }));
                   router.refresh();
                 }}
               />

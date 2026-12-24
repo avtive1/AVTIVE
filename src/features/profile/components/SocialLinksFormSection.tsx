@@ -8,10 +8,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 import type { ExtractedSocialLink } from "@/features/onboarding/onboarding.types";
 import { saveSocialLinksAction } from "../profile.actions";
 import { SUPPORTED_SOCIAL_PLATFORMS } from "../profile.schemas";
+import { MissingFieldBadge } from "./MissingFieldBadge";
 
 type SocialLinksFormSectionProps = {
   links: ExtractedSocialLink[];
   savedLinks: ExtractedSocialLink[];
+  missingSocialLinks?: boolean;
   onChange: (next: ExtractedSocialLink[]) => void;
   onSaved: (saved: ExtractedSocialLink[]) => void;
 };
@@ -22,6 +24,7 @@ type SocialLinksFormSectionProps = {
 export function SocialLinksFormSection({
   links,
   savedLinks,
+  missingSocialLinks = false,
   onChange,
   onSaved,
 }: SocialLinksFormSectionProps) {
@@ -74,10 +77,14 @@ export function SocialLinksFormSection({
   return (
     <form onSubmit={handleSubmit} className="space-y-5" noValidate>
       <div className="border-b border-gray-100 pb-3">
-        <h2 className="text-base font-semibold text-gray-900">Social Links</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-semibold text-gray-900">Social Links</h2>
+          {missingSocialLinks ? <MissingFieldBadge label="Required" /> : null}
+        </div>
         <p className="text-xs text-gray-500">
-          Manage your social media connections. Enter a username or full profile
-          URL.
+          {missingSocialLinks
+            ? "Add at least one social profile link to complete your digital card."
+            : "Manage your social media connections. Enter a username or full profile URL."}
         </p>
       </div>
 
