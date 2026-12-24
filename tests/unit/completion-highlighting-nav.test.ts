@@ -151,8 +151,8 @@ describe("Shared Signup & Register Hero Image, Global Navigation Loader, and Per
       "utf8"
     );
 
-    expect(signupSrc).toContain("/images/marketing/signup-hero.jpg");
-    expect(registerSrc).toContain("/images/marketing/signup-hero.jpg");
+    expect(signupSrc).toContain("/images/marketing/signup-girl.webp");
+    expect(registerSrc).toContain("/images/marketing/signup-girl.webp");
     expect(layoutSrc).toContain('data-testid="signup-hero-artwork"');
     expect(layoutSrc).toContain("object-contain");
     expect(layoutSrc).not.toContain("overflow-hidden rounded-2xl border border-white/70");
