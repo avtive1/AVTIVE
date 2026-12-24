@@ -61,7 +61,7 @@ describe("AVTIVE V1 Final Corrections — Welcome Back, Onboarding, Completion, 
       "utf8"
     );
     expect(modalSrc).not.toContain("navTimerRef");
-    expect(modalSrc).toContain("Continue to Pick Your Style");
+    expect(modalSrc).toContain("Confirm &amp; Continue");
     expect(modalSrc).toContain("missing_info");
   });
 

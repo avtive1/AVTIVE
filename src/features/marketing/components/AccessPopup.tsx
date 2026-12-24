@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, type ChangeEvent, type FormEvent } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import confetti from "canvas-confetti";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { AvtiveLogo } from "@/components/layout/AvtiveLogo";
 import { GradientHeading } from "./GradientHeading";
 import { SuccessModal } from "./SuccessModal";
 
@@ -198,8 +198,8 @@ export function AccessPopup({
             Early Access Waitlist Form
           </DialogTitle>
           <div className="flex flex-col items-center">
-            <div className="relative h-[60px] w-[160px] shrink-0 md:h-[60px] md:w-[180px]">
-              <Image src="/full_logo.svg" alt="Avtive Logo" fill priority />
+            <div className="mb-1 flex justify-center">
+              <AvtiveLogo />
             </div>
             <GradientHeading
               heading="EARLY ACCESS!"

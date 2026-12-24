@@ -18,12 +18,15 @@ type LoginPageProps = {
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const params = await searchParams;
   const rawError = Array.isArray(params.error) ? params.error[0] : params.error;
+  const rawReason = Array.isArray(params.reason) ? params.reason[0] : params.reason;
   const rawNext = Array.isArray(params.next) ? params.next[0] : params.next;
   const rawEmail = Array.isArray(params.email) ? params.email[0] : params.email;
 
   const initialError = rawError
     ? CALLBACK_ERROR_MESSAGES[rawError] ?? ""
-    : "";
+    : rawReason === "session_expired"
+      ? "Your session expired due to inactivity. Please log in again to continue."
+      : "";
   const nextPath = rawNext ? sanitizeRedirectPath(rawNext, "") : "";
   const initialEmail = (rawEmail ?? "").trim();
   const attribution = extractAttributionParams(params);

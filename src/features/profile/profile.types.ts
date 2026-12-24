@@ -4,6 +4,7 @@ import type {
   SubscriptionTier,
   VCardThemeId,
 } from "@/features/cards/cards.types";
+import type { ProfileSetupStep } from "@/features/dashboard/dashboard.utils";
 import type { NotificationRecord } from "@/features/dashboard/integrations.types";
 import type { WorkspaceSummary } from "@/features/workspaces/workspaces.types";
 
@@ -35,6 +36,7 @@ export type UserProfileBundle = {
   settings: UserProfileSettings;
   entitledTier: SubscriptionTier;
   profileCompletionPercent: number;
+  profileSetupSteps?: ProfileSetupStep[];
   nextIncompleteProfileHref: string;
   nextIncompleteProfileLabel: string;
   personalProfileCompletionPercent?: number;

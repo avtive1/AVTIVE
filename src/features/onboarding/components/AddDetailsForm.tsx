@@ -681,10 +681,22 @@ export function AddDetailsForm({
         phone: reviewedPhone,
         websiteUrl: reviewedWebsite,
         about: reviewedAbout,
+        location:
+          (typeof draft?.edited?.location === "string"
+            ? draft.edited.location
+            : draft?.parsed.location) ?? "",
         skills: reviewedSkills,
         services: reviewedServices,
         socialLinks: reviewedSocialLinks,
         portfolioLinks: reviewedPortfolioLinks,
+        experienceHighlights:
+          (Array.isArray(draft?.edited?.experienceHighlights)
+            ? draft.edited.experienceHighlights
+            : draft?.parsed.experienceHighlights) ?? [],
+        educationHighlights:
+          (Array.isArray(draft?.edited?.educationHighlights)
+            ? draft.edited.educationHighlights
+            : draft?.parsed.educationHighlights) ?? [],
       };
 
       if (draft) {
@@ -874,6 +886,13 @@ export function AddDetailsForm({
       avatarUrl={avatarUrl}
       backFallbackHref="/onboarding/style"
       navigating={loading || goingBack}
+      completedSteps={{
+        1: Boolean(hasResumeDraft || linkedinUrl.trim()),
+        2: Boolean(draft?.selectedTheme),
+        3: Boolean(initialTitle.trim() && initialOrganization.trim()),
+      }}
+      source={source}
+      nextPath={nextPath}
     >
       <div className="w-full max-w-[700px]">
         <div className="space-y-1.5">
