@@ -61,14 +61,11 @@ export function AuthSplitLayout({
               <div className="absolute inset-0 bg-gradient-to-b from-slate-950/35 via-slate-950/20 to-slate-950/60" />
             </div>
 
-            {/* Top branding bar */}
-            <div className="relative z-20 flex items-center justify-between px-8 pt-8">
-              <div className="inline-flex items-center rounded-xl bg-white/90 px-3 py-1.5 shadow-sm backdrop-blur-sm">
+            {/* Top-centered branding mark */}
+            <div className="relative z-20 flex flex-col items-center justify-center px-8 pt-10">
+              <div className="inline-flex items-center rounded-xl bg-white/92 px-4 py-2 shadow-sm backdrop-blur-sm">
                 <AvtiveLogo href="/" />
               </div>
-              <span className="rounded-full border border-white/50 bg-white/85 px-3 py-1 text-[11px] font-medium text-gray-700 shadow-xs backdrop-blur-sm">
-                Smart Digital Networking
-              </span>
             </div>
 
             {/* Complete original foreground photograph (100% uncropped, object-contain, edge-to-edge width) */}

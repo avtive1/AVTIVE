@@ -137,13 +137,17 @@ describe("Authoritative Profile Completion & Empty Field Highlighting", () => {
 });
 
 describe("Shared Signup & Register Hero Image, Global Navigation Loader, and Perf", () => {
-  it("shares the exact same uncropped hero image across /signup and /register", () => {
+  it("shares the exact same uncropped hero image across /signup, /register, and /login", () => {
     const signupSrc = fs.readFileSync(
       path.join(ROOT, "src/features/auth/components/AccountTypeSelection.tsx"),
       "utf8"
     );
     const registerSrc = fs.readFileSync(
       path.join(ROOT, "src/features/auth/components/RegisterForm.tsx"),
+      "utf8"
+    );
+    const loginSrc = fs.readFileSync(
+      path.join(ROOT, "src/features/auth/components/LoginForm.tsx"),
       "utf8"
     );
     const layoutSrc = fs.readFileSync(
@@ -153,6 +157,7 @@ describe("Shared Signup & Register Hero Image, Global Navigation Loader, and Per
 
     expect(signupSrc).toContain("/images/marketing/signup-girl.webp");
     expect(registerSrc).toContain("/images/marketing/signup-girl.webp");
+    expect(loginSrc).toContain("/images/marketing/signup-girl.webp");
     expect(layoutSrc).toContain('data-testid="signup-hero-artwork"');
     expect(layoutSrc).toContain("object-contain");
     expect(layoutSrc).not.toContain("overflow-hidden rounded-2xl border border-white/70");
