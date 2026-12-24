@@ -62,12 +62,13 @@ export default async function RootLayout({
   const rawLocale = await getLocale();
   const locale = resolveUiLocale(rawLocale);
   const messages = await getMessages();
-  const dir = isRtlLocale(locale) ? "rtl" : "ltr";
+  const textDir = isRtlLocale(locale) ? "rtl" : "ltr";
 
   return (
     <html
       lang={locale}
-      dir={dir}
+      dir="ltr"
+      data-text-dir={textDir}
       className={`${inter.variable} ${lufga.variable} min-h-full antialiased`}
       suppressHydrationWarning
     >
