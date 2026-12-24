@@ -134,14 +134,14 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
     const selfBox = await selfRadio.boundingBox();
     const teamBox = await teamRadio.boundingBox();
     expect(selfBox!.y).toBeLessThan(teamBox!.y);
-    const signupHands = page.locator(
-      '[data-testid="welcome-hand-artwork"] img'
+    const signupHero = page.locator(
+      '[data-testid="signup-hero-artwork"] img'
     );
-    await expect(signupHands).toHaveCount(2);
+    await expect(signupHero).toHaveCount(1);
     await expect
       .poll(
         async () =>
-          signupHands.evaluateAll((els) =>
+          signupHero.evaluateAll((els) =>
             els.every((el) => {
               const img = el as HTMLImageElement;
               return img.complete && img.naturalWidth > 0;
@@ -173,14 +173,14 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
     await expect(page).toHaveURL(/\/signup\?source=marketing_navbar&utm_source=qa$/);
     await expect(page).toHaveTitle("avtive");
     await expect(page.getByText(/Who will be using Avtive\?/i)).toBeVisible();
-    const signupHands = page.locator(
-      '[data-testid="welcome-hand-artwork"] img'
+    const signupHero = page.locator(
+      '[data-testid="signup-hero-artwork"] img'
     );
-    await expect(signupHands).toHaveCount(2);
+    await expect(signupHero).toHaveCount(1);
     await expect
       .poll(
         async () =>
-          signupHands.evaluateAll((els) =>
+          signupHero.evaluateAll((els) =>
             els.every((el) => {
               const img = el as HTMLImageElement;
               return img.complete && img.naturalWidth > 0;
