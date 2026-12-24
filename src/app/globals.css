@@ -5,6 +5,22 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Keep structural layout strictly LTR when Urdu is selected while allowing
+ * natural RTL reading direction for Urdu prose, headings, labels, and inputs.
+ * Mixed English/Urdu, emails, URLs, phone numbers, and codes stay readable.
+ */
+html[data-text-dir="rtl"] :is(p, h1, h2, h3, h4, h5, h6, label, li, textarea, input[type="text"], input[type="search"]) {
+  unicode-bidi: plaintext;
+}
+html[data-text-dir="rtl"] :is(textarea, input[type="text"], input[type="search"]) {
+  text-align: start;
+}
+html[data-text-dir="rtl"] :is(input[type="email"], input[type="url"], input[type="tel"], input[type="password"], code, pre) {
+  direction: ltr;
+  unicode-bidi: embed;
+  text-align: left;
+}
+
 @theme inline {
   --breakpoint-3xl: 1920px;
   --color-graphite: #535862;
