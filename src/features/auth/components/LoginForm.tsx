@@ -104,7 +104,14 @@ export function LoginForm({
 
   return (
     <AuthSplitLayout
-      variant="light"
+      variant="cloud"
+      showHandArtwork
+      leftArtwork={{
+        src: "/images/marketing/signup-girl.webp",
+        alt: "Professional checking her smartphone while holding coffee outside a modern building",
+        width: 2000,
+        height: 750,
+      }}
       topRight={
         <>
           <span className="text-xs sm:text-sm text-gray-500">
