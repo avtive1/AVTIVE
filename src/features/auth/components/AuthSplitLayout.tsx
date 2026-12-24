@@ -63,23 +63,21 @@ export function AuthSplitLayout({
               <div className="relative z-10 h-8" />
             )}
 
-            <div className="relative z-10 flex flex-1 flex-col items-center justify-center">
+            <div className="relative z-10 flex flex-1 flex-col items-center justify-center py-6">
               {showHandArtwork && leftArtwork ? (
                 <div
-                  className="flex w-full max-w-[640px] flex-col items-center justify-center py-6"
+                  className="flex w-full items-center justify-center"
                   data-testid="signup-hero-artwork"
                 >
-                  <div className="w-full overflow-hidden rounded-2xl border border-white/70 bg-white/40 shadow-[0_18px_45px_-18px_rgba(15,23,42,0.28)]">
-                    <Image
-                      src={leftArtwork.src}
-                      alt={leftArtwork.alt}
-                      width={leftArtwork.width}
-                      height={leftArtwork.height}
-                      priority
-                      sizes="(min-width: 1024px) 46vw, 100vw"
-                      className="block h-auto w-full object-contain"
-                    />
-                  </div>
+                  <Image
+                    src={leftArtwork.src}
+                    alt={leftArtwork.alt}
+                    width={leftArtwork.width}
+                    height={leftArtwork.height}
+                    priority
+                    sizes="(min-width: 1024px) 50vw, 100vw"
+                    className="block h-auto w-full rounded-xl object-contain shadow-[0_18px_45px_-18px_rgba(15,23,42,0.28)]"
+                  />
                 </div>
               ) : showHandArtwork ? (
                 <div
@@ -140,15 +138,15 @@ export function AuthSplitLayout({
             <AvtiveLogo href="/" compact />
           </div>
           {showHandArtwork && leftArtwork ? (
-            <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+            <div className="w-full py-1">
               <Image
                 src={leftArtwork.src}
                 alt={leftArtwork.alt}
                 width={leftArtwork.width}
                 height={leftArtwork.height}
                 priority
-                sizes="(max-width: 1023px) 100vw, 46vw"
-                className="block h-auto w-full object-contain"
+                sizes="(max-width: 1023px) 100vw, 50vw"
+                className="block h-auto w-full rounded-xl object-contain shadow-sm"
               />
             </div>
           ) : showHandArtwork ? (

@@ -14,6 +14,10 @@ import type {
 } from "@/features/onboarding/onboarding.types";
 import { saveExpertiseSkillsAction } from "../profile.actions";
 import { PORTFOLIO_PLATFORMS } from "../profile.schemas";
+import {
+  MISSING_FIELD_INPUT_CLASS,
+  MissingFieldBadge,
+} from "./MissingFieldBadge";
 
 export type ExpertiseFormValues = {
   services: string[];
@@ -25,6 +29,7 @@ export type ExpertiseFormValues = {
 type ExpertiseSkillsFormSectionProps = {
   values: ExpertiseFormValues;
   savedValues: ExpertiseFormValues;
+  missingSkills?: boolean;
   onChange: (next: ExpertiseFormValues) => void;
   onSaved: (saved: ExpertiseFormValues) => void;
 };
@@ -36,9 +41,13 @@ type ExpertiseSkillsFormSectionProps = {
 export function ExpertiseSkillsFormSection({
   values,
   savedValues,
+  missingSkills = false,
   onChange,
   onSaved,
 }: ExpertiseSkillsFormSectionProps) {
+  const showMissingSkillsOrServices =
+    missingSkills ||
+    (values.skills.length === 0 && values.services.length === 0);
   const [serviceDraft, setServiceDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -121,9 +130,14 @@ export function ExpertiseSkillsFormSection({
   return (
     <form onSubmit={handleSubmit} className="space-y-6" noValidate>
       <div className="border-b border-gray-100 pb-3">
-        <h2 className="text-base font-semibold text-gray-900">
-          Expertise &amp; Skills
-        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-semibold text-gray-900">
+            Expertise &amp; Skills
+          </h2>
+          {showMissingSkillsOrServices ? (
+            <MissingFieldBadge label="Add at least 1 skill or service" />
+          ) : null}
+        </div>
         <p className="text-xs text-gray-500">
           Just a few details to showcase your expertise on your digital card.
         </p>
@@ -150,7 +164,11 @@ export function ExpertiseSkillsFormSection({
             onChange={(e) => setServiceDraft(e.target.value)}
             onKeyDown={(e) => handleChipKeyDown(e, addService)}
             placeholder="Add Services (press Enter)"
-            className="h-11 min-w-0 flex-1 rounded-xl border-gray-200 bg-white text-sm"
+            className={`h-11 min-w-0 flex-1 rounded-xl text-sm ${
+              showMissingSkillsOrServices
+                ? MISSING_FIELD_INPUT_CLASS
+                : "border-gray-200 bg-white"
+            }`}
           />
           <Button
             type="button"

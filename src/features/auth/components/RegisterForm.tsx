@@ -141,6 +141,12 @@ export function RegisterForm() {
     <AuthSplitLayout
       variant="cloud"
       showHandArtwork
+      leftArtwork={{
+        src: "/images/marketing/signup-hero.jpg",
+        alt: "Professional checking her smartphone while holding coffee outside a modern building",
+        width: 2000,
+        height: 750,
+      }}
       backFallbackHref={isWorkspaceInviteFlow ? "/" : signupHref}
       topRight={
         <>
