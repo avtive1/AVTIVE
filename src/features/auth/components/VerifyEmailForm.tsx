@@ -28,7 +28,7 @@ import {
   startOtpResendCooldown,
   subscribeOtpCooldown,
 } from "../otp-cooldown";
-import { AuthSplitLayout } from "./AuthSplitLayout";
+import { AUTH_PORTRAIT_ARTWORK, AuthSplitLayout } from "./AuthSplitLayout";
 
 const CODE_LENGTH = 6;
 const PENDING_EMAIL_STORAGE_KEY = "avtive_pending_verify_email";
@@ -236,6 +236,7 @@ export function VerifyEmailForm() {
     <AuthSplitLayout
       variant="light"
       backFallbackHref={registerHref}
+      leftArtwork={AUTH_PORTRAIT_ARTWORK}
       topRight={
         <>
           <span className="text-xs sm:text-sm text-gray-500">

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { updateUserPassword } from "../auth.actions";
 import { updatePasswordSchema } from "../auth.schemas";
-import { AuthSplitLayout } from "./AuthSplitLayout";
+import { AUTH_PORTRAIT_ARTWORK, AuthSplitLayout } from "./AuthSplitLayout";
 
 export function UpdatePasswordForm() {
   const router = useRouter();
@@ -58,7 +58,7 @@ export function UpdatePasswordForm() {
 
   if (success) {
     return (
-      <AuthSplitLayout variant="light" backFallbackHref="/login">
+      <AuthSplitLayout variant="light" backFallbackHref="/login" leftArtwork={AUTH_PORTRAIT_ARTWORK}>
         <div className="flex flex-col items-center gap-6 text-center">
           <div className="flex size-16 items-center justify-center rounded-full border border-emerald-100 bg-emerald-50">
             <CheckCircle2 className="size-7 text-emerald-600" />
@@ -85,7 +85,7 @@ export function UpdatePasswordForm() {
   }
 
   return (
-    <AuthSplitLayout variant="light" backFallbackHref="/login">
+    <AuthSplitLayout variant="light" backFallbackHref="/login" leftArtwork={AUTH_PORTRAIT_ARTWORK}>
       <div className="flex flex-col items-center gap-6">
         <div className="flex size-16 items-center justify-center rounded-full border border-gray-100 bg-gray-50 shadow-2xs">
           <KeyRound className="size-6 text-gray-500" />
