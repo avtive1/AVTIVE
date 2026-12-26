@@ -59,7 +59,15 @@ export function AuthSplitLayout({
                 width={1390}
                 height={310}
                 priority
-                className="block h-7 w-auto object-contain lg:h-8"
+                className="block h-7 w-auto object-contain lg:hidden"
+              />
+              <Image
+                src="/images/brand/avtive-logo-white-transparent.png"
+                alt="avtive"
+                width={1264}
+                height={320}
+                priority
+                className="hidden h-8 w-auto object-contain lg:block"
               />
             </Link>
           </div>
