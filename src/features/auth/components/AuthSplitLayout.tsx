@@ -47,7 +47,7 @@ export function AuthSplitLayout({
       <div className="flex min-h-screen w-full flex-col overflow-x-hidden bg-white lg:flex-row">
         {/* Left Panel: full-height edge-to-edge portrait photograph + transparent top-left Avtive logo ONLY */}
         <aside className="relative flex w-full shrink-0 flex-col bg-[#F9FAFB] lg:sticky lg:top-0 lg:h-dvh lg:w-1/2 lg:overflow-hidden">
-          <div className="flex w-full items-center justify-start px-5 py-4 lg:pointer-events-none lg:absolute lg:top-10 lg:left-10 lg:z-10 lg:w-auto lg:p-0">
+          <div className="flex w-full items-center justify-start px-5 py-4 lg:pointer-events-none lg:absolute lg:top-10 lg:left-10 lg:z-20 lg:w-auto lg:p-0">
             <Link
               href="/"
               aria-label="Avtive home"
@@ -59,23 +59,16 @@ export function AuthSplitLayout({
                 width={1390}
                 height={310}
                 priority
-                className="block h-7 w-auto object-contain lg:hidden"
-              />
-              <Image
-                src="/images/brand/avtive-logo-white-transparent.png"
-                alt="avtive"
-                width={1264}
-                height={320}
-                priority
-                className="hidden h-8 w-auto object-contain lg:block"
+                className="block h-7 w-auto object-contain lg:h-8"
               />
             </Link>
           </div>
 
           <div
-            className="relative flex h-[380px] w-full items-center justify-center sm:h-[440px] lg:h-full lg:w-full"
+            className="relative flex h-[380px] w-full items-center justify-center overflow-hidden sm:h-[440px] lg:h-full lg:w-full"
             data-testid="signup-hero-artwork"
           >
+            {/* Base sharp portrait photograph */}
             <Image
               src={leftArtwork.src}
               alt={leftArtwork.alt}
@@ -84,6 +77,50 @@ export function AuthSplitLayout({
               sizes="(min-width: 1024px) 50vw, 100vw"
               className="block object-contain object-center lg:object-cover lg:object-bottom"
             />
+          </div>
+
+          {/* Subtle top blurred edge + soft light gradient fade behind original colored logo */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-10 hidden overflow-hidden lg:block"
+            style={{
+              WebkitMaskImage:
+                "linear-gradient(to bottom, black 0%, black 8%, rgba(0,0,0,0.65) 16%, rgba(0,0,0,0.2) 24%, transparent 32%)",
+              maskImage:
+                "linear-gradient(to bottom, black 0%, black 8%, rgba(0,0,0,0.65) 16%, rgba(0,0,0,0.2) 24%, transparent 32%)",
+            }}
+          >
+            <Image
+              src={leftArtwork.src}
+              alt=""
+              fill
+              priority
+              sizes="50vw"
+              className="scale-[1.03] object-cover object-bottom blur-[14px]"
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-white/90 via-white/70 via-15% to-transparent to-32%" />
+          </div>
+
+          {/* Subtle bottom blurred edge + smooth gradient transition */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-10 hidden overflow-hidden lg:block"
+            style={{
+              WebkitMaskImage:
+                "linear-gradient(to top, black 0%, black 4%, rgba(0,0,0,0.45) 10%, transparent 18%)",
+              maskImage:
+                "linear-gradient(to top, black 0%, black 4%, rgba(0,0,0,0.45) 10%, transparent 18%)",
+            }}
+          >
+            <Image
+              src={leftArtwork.src}
+              alt=""
+              fill
+              priority
+              sizes="50vw"
+              className="scale-[1.03] object-cover object-bottom blur-[10px]"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-white/30 via-transparent via-12% to-transparent" />
           </div>
         </aside>
 
@@ -126,11 +163,10 @@ export function AuthSplitLayout({
     <div className="flex min-h-screen w-full overflow-x-hidden bg-white">
       {/* Desktop Left Branding Panel */}
       <aside
-        className={`relative hidden lg:flex lg:w-1/2 flex-col justify-between overflow-hidden ${
-          variant === "cloud"
+        className={`relative hidden lg:flex lg:w-1/2 flex-col justify-between overflow-hidden ${variant === "cloud"
             ? "p-10 bg-gradient-to-br from-[#dae4ed] via-[#eef2f6] to-[#e9ddd6]"
             : "p-10 bg-[#F9FAFB]"
-        }`}
+          }`}
       >
         {variant === "cloud" ? (
           <>
