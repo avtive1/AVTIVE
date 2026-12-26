@@ -112,10 +112,10 @@ export function AccountTypeSelection() {
       backFallbackHref="/"
       showHandArtwork
       leftArtwork={{
-        src: "/images/marketing/signup-girl.webp",
+        src: "/images/marketing/auth-hero-portrait.png",
         alt: "Professional checking her smartphone while holding coffee outside a modern building",
-        width: 2000,
-        height: 750,
+        width: 1024,
+        height: 1536,
       }}
     >
       <div className="flex flex-col items-center gap-6">
