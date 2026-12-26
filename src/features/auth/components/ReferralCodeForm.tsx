@@ -5,7 +5,7 @@ import Link from "next/link";
 import { MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { referralCodeSchema } from "../auth.schemas";
-import { AuthSplitLayout } from "./AuthSplitLayout";
+import { AUTH_PORTRAIT_ARTWORK, AuthSplitLayout } from "./AuthSplitLayout";
 
 const REFERRAL_LENGTH = 4;
 
@@ -82,6 +82,7 @@ export function ReferralCodeForm() {
   return (
     <AuthSplitLayout
       variant="light"
+      leftArtwork={AUTH_PORTRAIT_ARTWORK}
       topRight={
         <>
           <span className="text-xs sm:text-sm text-gray-500">

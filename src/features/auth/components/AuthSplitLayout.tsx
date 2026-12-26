@@ -5,6 +5,13 @@ import { AvtiveLogo } from "@/components/layout/AvtiveLogo";
 import { BackButton } from "./BackButton";
 import { LanguageSelector } from "./LanguageSelector";
 
+export const AUTH_PORTRAIT_ARTWORK = {
+  src: "/images/marketing/auth-hero-portrait.png",
+  alt: "Professional checking her smartphone while holding coffee outside a modern building",
+  width: 1024,
+  height: 1536,
+} as const;
+
 type AuthSplitLayoutProps = {
   children: ReactNode;
   variant?: "light" | "cloud";
@@ -33,18 +40,18 @@ export function AuthSplitLayout({
   showHandArtwork = false,
   leftArtwork,
 }: AuthSplitLayoutProps) {
-  const isPortraitHeroLayout = Boolean(showHandArtwork && leftArtwork);
+  const isPortraitHeroLayout = Boolean(leftArtwork);
 
   if (isPortraitHeroLayout && leftArtwork) {
     return (
       <div className="flex min-h-screen w-full flex-col overflow-x-hidden bg-white lg:flex-row">
-        {/* Left Panel: ONLY transparent Avtive logo (top-left Figma position) + complete portrait photograph */}
-        <aside className="flex w-full shrink-0 flex-col bg-[#F9FAFB] px-5 pt-6 pb-5 sm:px-8 sm:pt-7 sm:pb-6 lg:sticky lg:top-0 lg:h-dvh lg:w-1/2 lg:p-10">
-          <div className="flex w-full items-center justify-start">
+        {/* Left Panel: full-height edge-to-edge portrait photograph + transparent top-left Avtive logo ONLY */}
+        <aside className="relative flex w-full shrink-0 flex-col bg-[#F9FAFB] lg:sticky lg:top-0 lg:h-dvh lg:w-1/2 lg:overflow-hidden">
+          <div className="flex w-full items-center justify-start px-5 py-4 lg:pointer-events-none lg:absolute lg:top-10 lg:left-10 lg:z-10 lg:w-auto lg:p-0">
             <Link
               href="/"
               aria-label="Avtive home"
-              className="inline-flex shrink-0 items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#335CFF]"
+              className="pointer-events-auto inline-flex shrink-0 items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#335CFF]"
             >
               <Image
                 src="/images/brand/avtive-logo-transparent.png"
@@ -52,29 +59,36 @@ export function AuthSplitLayout({
                 width={1390}
                 height={310}
                 priority
-                className="block h-7 w-auto object-contain lg:h-8"
+                className="block h-7 w-auto object-contain lg:hidden"
+              />
+              <Image
+                src="/images/brand/avtive-logo-white-transparent.png"
+                alt="avtive"
+                width={1264}
+                height={320}
+                priority
+                className="hidden h-8 w-auto object-contain lg:block"
               />
             </Link>
           </div>
 
           <div
-            className="mt-5 flex w-full min-h-0 flex-1 items-center justify-center lg:mt-6"
+            className="relative flex h-[380px] w-full items-center justify-center sm:h-[440px] lg:h-full lg:w-full"
             data-testid="signup-hero-artwork"
           >
             <Image
               src={leftArtwork.src}
               alt={leftArtwork.alt}
-              width={leftArtwork.width}
-              height={leftArtwork.height}
+              fill
               priority
               sizes="(min-width: 1024px) 50vw, 100vw"
-              className="block h-auto max-h-[420px] w-auto max-w-full object-contain object-center lg:h-full lg:max-h-full"
+              className="block object-contain object-center lg:object-cover lg:object-bottom"
             />
           </div>
         </aside>
 
         {/* Right Content Panel */}
-        <main className="flex w-full min-w-0 flex-1 flex-col justify-between bg-white px-5 py-6 sm:px-8 lg:w-1/2 lg:px-12 lg:py-8">
+        <main className="flex w-full min-w-0 flex-1 flex-col justify-between bg-white px-5 py-6 sm:px-8 lg:min-h-dvh lg:w-1/2 lg:px-12 lg:py-8">
           {/* Top Action Bar */}
           {showBackButton || topRight ? (
             <div className="mx-auto flex w-full max-w-[440px] flex-wrap items-center justify-between gap-3">
