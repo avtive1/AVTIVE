@@ -85,9 +85,9 @@ export function AuthSplitLayout({
             className="pointer-events-none absolute inset-0 z-10 hidden overflow-hidden lg:block"
             style={{
               WebkitMaskImage:
-                "linear-gradient(to bottom, black 0%, black 8%, rgba(0,0,0,0.65) 16%, rgba(0,0,0,0.2) 24%, transparent 32%)",
+                "linear-gradient(to bottom, black 0%, black 5%, rgba(0,0,0,0.4) 12%, transparent 20%)",
               maskImage:
-                "linear-gradient(to bottom, black 0%, black 8%, rgba(0,0,0,0.65) 16%, rgba(0,0,0,0.2) 24%, transparent 32%)",
+                "linear-gradient(to bottom, black 0%, black 5%, rgba(0,0,0,0.4) 12%, transparent 20%)",
             }}
           >
             <Image
@@ -96,9 +96,9 @@ export function AuthSplitLayout({
               fill
               priority
               sizes="50vw"
-              className="scale-[1.03] object-cover object-bottom blur-[14px]"
+              className="scale-[1.015] object-cover object-bottom blur-[5px]"
             />
-            <div className="absolute inset-0 bg-gradient-to-b from-white/90 via-white/70 via-15% to-transparent to-32%" />
+            <div className="absolute inset-0 bg-gradient-to-b from-white/55 via-white/25 via-10% to-transparent to-22%" />
           </div>
 
           {/* Subtle bottom blurred edge + smooth gradient transition */}
@@ -107,9 +107,9 @@ export function AuthSplitLayout({
             className="pointer-events-none absolute inset-0 z-10 hidden overflow-hidden lg:block"
             style={{
               WebkitMaskImage:
-                "linear-gradient(to top, black 0%, black 4%, rgba(0,0,0,0.45) 10%, transparent 18%)",
+                "linear-gradient(to top, black 0%, black 2%, rgba(0,0,0,0.3) 7%, transparent 12%)",
               maskImage:
-                "linear-gradient(to top, black 0%, black 4%, rgba(0,0,0,0.45) 10%, transparent 18%)",
+                "linear-gradient(to top, black 0%, black 2%, rgba(0,0,0,0.3) 7%, transparent 12%)",
             }}
           >
             <Image
@@ -118,9 +118,9 @@ export function AuthSplitLayout({
               fill
               priority
               sizes="50vw"
-              className="scale-[1.03] object-cover object-bottom blur-[10px]"
+              className="scale-[1.015] object-cover object-bottom blur-[4px]"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-white/30 via-transparent via-12% to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-white/15 via-transparent via-8% to-transparent" />
           </div>
         </aside>
 
@@ -164,8 +164,8 @@ export function AuthSplitLayout({
       {/* Desktop Left Branding Panel */}
       <aside
         className={`relative hidden lg:flex lg:w-1/2 flex-col justify-between overflow-hidden ${variant === "cloud"
-            ? "p-10 bg-gradient-to-br from-[#dae4ed] via-[#eef2f6] to-[#e9ddd6]"
-            : "p-10 bg-[#F9FAFB]"
+          ? "p-10 bg-gradient-to-br from-[#dae4ed] via-[#eef2f6] to-[#e9ddd6]"
+          : "p-10 bg-[#F9FAFB]"
           }`}
       >
         {variant === "cloud" ? (
