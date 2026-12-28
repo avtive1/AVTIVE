@@ -163,7 +163,7 @@ export default async function PublicDigitalCardPage({
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-between bg-[#F3F4F6] px-4 py-8 sm:py-12">
-      <div className="w-full max-w-[420px] space-y-4">
+      <div className="w-full max-w-[402px] space-y-4">
         <div className="flex items-center justify-between px-1">
           <AvtiveLogo href="/" />
           <a

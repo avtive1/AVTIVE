@@ -277,9 +277,16 @@ export function CardLivePreview({
     switch (sectionKey) {
       case "about":
         return card.about ? (
-          <section key="about" className="space-y-1">
-            <h4 className="text-xs font-semibold text-gray-900">About</h4>
-            <p className="text-xs leading-relaxed break-words text-gray-600">
+          <section
+            key="about"
+            className={
+              isTeal || isSkyline
+                ? "space-y-1.5 rounded-2xl border border-gray-100 bg-white p-4 shadow-2xs"
+                : "space-y-1.5"
+            }
+          >
+            <h4 className="text-sm font-semibold text-gray-900">About</h4>
+            <p className="text-[13px] leading-relaxed break-words text-gray-600">
               {card.about}
             </p>
           </section>
@@ -297,28 +304,80 @@ export function CardLivePreview({
 
       case "social":
         return card.socialLinks.length > 0 || (isTeal && profileUrl) ? (
-          <section key="social" className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h4 className="text-xs font-semibold text-gray-900">Social</h4>
-              {isTeal && card.socialLinks.length > 0 ? (
-                <span className="text-[11px] font-semibold text-[#1B7B65]">
-                  {String(card.socialLinks.length).padStart(2, "0")} Active Links
-                </span>
-              ) : null}
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <section key="social" className="space-y-2.5">
+            <h4 className="text-sm font-semibold text-gray-900">Social</h4>
+            {isTeal ? (
+              <div className="grid grid-cols-12 items-stretch gap-2.5">
+                <div className="col-span-8 flex min-w-0 flex-col justify-between rounded-2xl border border-gray-100 bg-white p-3.5 shadow-2xs">
+                  <div className="flex flex-wrap -space-x-1.5">
+                    {card.socialLinks.map((link) => {
+                      const meta = getSocialMeta(link.platform);
+                      const safeHref = toSafeExternalHref(link.username, {
+                        socialPlatform: link.platform,
+                      });
+                      const circleClass =
+                        "inline-flex size-9 shrink-0 items-center justify-center rounded-full border-2 border-white bg-white text-[10px] font-bold shadow-xs ring-1 ring-gray-100 transition-transform hover:z-10 hover:-translate-y-0.5";
+                      if (!safeHref) {
+                        return (
+                          <span
+                            key={link.platform}
+                            title={meta.label}
+                            className={circleClass}
+                            style={{ color: meta.badgeColor }}
+                          >
+                            {meta.shortLabel}
+                          </span>
+                        );
+                      }
+                      return (
+                        <a
+                          key={link.platform}
+                          href={safeHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={meta.label}
+                          className={circleClass}
+                          style={{ color: meta.badgeColor }}
+                        >
+                          {meta.shortLabel}
+                        </a>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-3">
+                    <p className="text-[26px] leading-none font-light text-[#76C8B3]">
+                      {String(card.socialLinks.length).padStart(2, "0")}
+                    </p>
+                    <p className="mt-1 text-[11px] font-medium text-gray-500">
+                      Active Social Links
+                    </p>
+                  </div>
+                </div>
+                {profileUrl ? (
+                  <div className="col-span-4 flex items-center justify-center rounded-2xl border border-gray-100 bg-white p-2 shadow-2xs">
+                    <QrCodePreviewCanvas
+                      value={`${profileUrl}?src=qr`}
+                      size={84}
+                      color="#111827"
+                      style="square"
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : (
               <div className="flex flex-wrap gap-2">
                 {card.socialLinks.map((link) => {
                   const meta = getSocialMeta(link.platform);
                   const safeHref = toSafeExternalHref(link.username, {
                     socialPlatform: link.platform,
                   });
+                  const shapeClass = isSkyline ? "rounded-full" : "rounded-xl";
                   if (!safeHref) {
                     return (
                       <span
                         key={link.platform}
                         title={meta.label}
-                        className="inline-flex size-9 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-[11px] font-bold opacity-70"
+                        className={`inline-flex size-11 items-center justify-center ${shapeClass} border border-gray-200 bg-gray-50 text-[11px] font-bold opacity-70`}
                         style={{ color: meta.badgeColor }}
                       >
                         {meta.shortLabel}
@@ -332,7 +391,7 @@ export function CardLivePreview({
                       target="_blank"
                       rel="noopener noreferrer"
                       title={meta.label}
-                      className="inline-flex size-9 items-center justify-center rounded-xl border border-gray-200 bg-white text-[11px] font-bold shadow-2xs transition-transform hover:-translate-y-0.5"
+                      className={`inline-flex size-11 items-center justify-center ${shapeClass} border border-gray-200 bg-white text-[11px] font-bold shadow-2xs transition-transform hover:-translate-y-0.5`}
                       style={{ color: meta.badgeColor }}
                     >
                       {meta.shortLabel}
@@ -340,17 +399,7 @@ export function CardLivePreview({
                   );
                 })}
               </div>
-              {isTeal && profileUrl ? (
-                <div className="shrink-0 rounded-xl border border-gray-100 bg-white p-1.5 shadow-2xs">
-                  <QrCodePreviewCanvas
-                    value={`${profileUrl}?src=qr`}
-                    size={72}
-                    color="#111827"
-                    style="square"
-                  />
-                </div>
-              ) : null}
-            </div>
+            )}
           </section>
         ) : null;
 
@@ -396,30 +445,71 @@ export function CardLivePreview({
 
       case "services":
         return card.expertise.services.length > 0 ? (
-          <section key="services" className="space-y-1.5">
-            <h4 className="text-xs font-semibold text-gray-900">Services</h4>
-            <div className="space-y-1.5 rounded-xl bg-[#F9FAFB] p-2">
-              {card.expertise.services.map((service) => (
-                <div
-                  key={service}
-                  className="rounded-lg bg-white px-3 py-2 text-center text-xs font-medium text-gray-700 shadow-2xs"
-                >
-                  {service}
-                </div>
-              ))}
-            </div>
+          <section key="services" className="space-y-2">
+            <h4 className="text-sm font-semibold text-gray-900">Services</h4>
+            {isSkyline ? (
+              <div className="grid grid-cols-2 gap-2.5 rounded-2xl bg-[#F3F4F6] p-3 min-[360px]:grid-cols-3">
+                {card.expertise.services.map((service, index) => (
+                  <div
+                    key={service}
+                    className="flex min-w-0 flex-col justify-between rounded-xl bg-white p-3 shadow-2xs"
+                  >
+                    <span className="inline-flex size-7 items-center justify-center rounded-full bg-gray-900 text-[10px] font-bold text-white">
+                      {service.charAt(0).toUpperCase()}
+                    </span>
+                    <div className="mt-3 border-t border-gray-100 pt-1.5">
+                      <span className="block text-[10px] font-medium text-gray-400">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <p className="mt-0.5 truncate text-[11px] font-semibold text-gray-800">
+                        {service}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : isTeal ? (
+              <div className="grid grid-cols-2 gap-2.5 rounded-2xl bg-[#F3F4F6] p-3 min-[360px]:grid-cols-3">
+                {card.expertise.services.map((service) => (
+                  <div
+                    key={service}
+                    className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-xl bg-white px-2.5 py-4 text-center shadow-2xs"
+                  >
+                    <span className="inline-flex size-9 items-center justify-center rounded-full bg-[#E6F4F0] text-xs font-bold text-[#2B8A75]">
+                      {service.charAt(0).toUpperCase()}
+                    </span>
+                    <span className="w-full truncate text-[11px] font-medium text-gray-700">
+                      {service}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-2.5 rounded-2xl bg-[#F3F4F6] p-3">
+                {card.expertise.services.map((service) => (
+                  <div
+                    key={service}
+                    className="rounded-[10px] bg-white px-4 py-3 text-center text-[13px] font-medium text-gray-800 shadow-2xs"
+                  >
+                    {service}
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         ) : null;
 
       case "skills":
         return card.expertise.skills.length > 0 ? (
-          <section key="skills" className="space-y-1.5">
-            <h4 className="text-xs font-semibold text-gray-900">Skills</h4>
-            <div className="flex flex-wrap gap-1.5">
+          <section key="skills" className="space-y-2">
+            <h4 className="text-sm font-semibold text-gray-900">Skills</h4>
+            <div className="flex flex-wrap gap-2">
               {card.expertise.skills.map((skill) => (
                 <span
                   key={skill.id}
-                  className="rounded-md border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700"
+                  className={`${
+                    isTeal || isSkyline ? "rounded-full" : "rounded-lg"
+                  } border border-gray-200 bg-white px-3.5 py-1.5 text-xs font-medium text-gray-700`}
                 >
                   {skill.name}
                 </span>
@@ -484,9 +574,9 @@ export function CardLivePreview({
           allPhones.length > 0 ||
           visibleAddress ||
           visibleWebsite ? (
-          <section key="contact" className="space-y-2 border-t border-gray-100 pt-3">
-            <h4 className="text-xs font-semibold text-gray-900">Contact Info</h4>
-            <div className="space-y-1.5 text-xs text-gray-600">
+          <section key="contact" className="space-y-2.5 border-t border-gray-100 pt-4">
+            <h4 className="text-sm font-semibold text-gray-900">Contact Info</h4>
+            <div className="space-y-2 text-[13px] text-gray-600">
               {allEmails.map((item) => (
                 <a
                   key={item.id}
@@ -553,92 +643,174 @@ export function CardLivePreview({
     <div
       data-testid="card-live-preview"
       data-theme={card.vcardTheme}
-      className={`overflow-hidden rounded-[26px] border border-gray-200 bg-white shadow-sm ${mode === "public" ? "mx-auto w-full max-w-[420px] shadow-lg" : "w-full"
-        }`}
+      className={`overflow-hidden rounded-[24px] border border-gray-200 bg-white shadow-sm ${
+        mode === "public" ? "mx-auto w-full max-w-[402px] shadow-lg" : "w-full"
+      }`}
     >
-      {/* Header & Hero Block */}
+      {/* Header & Hero Block — matched to Avtive.pdf Pages 56 (402×1569), 57 (402×1450), 58 (402×1569), 61 (315×1531) */}
       {isTeal ? (
-        <div className="bg-[#72C8B3] px-4 pt-10 pb-5">
-          <div className="relative rounded-2xl bg-white px-4 pt-12 pb-5 text-center shadow-xs">
-            <div className="absolute -top-10 left-1/2 -translate-x-1/2">
-              {card.avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={card.avatarUrl}
-                  alt={card.name}
-                  className="size-20 rounded-full border-4 border-white object-cover shadow-sm"
-                />
-              ) : (
-                <div className="flex size-20 items-center justify-center rounded-full border-4 border-white bg-[#EEF2FF] text-xl font-bold text-[#335CFF] shadow-sm">
-                  {getInitials(card.name)}
-                </div>
-              )}
-            </div>
+        <div className="bg-[#FAFAFA]">
+          <div className="bg-linear-to-b from-[#76C8B3] from-65% to-transparent px-3.5 pt-14 pb-2">
+            <div className="rounded-[22px] border border-gray-100 bg-white px-5 pt-7 pb-6 text-center shadow-sm">
+              <div className="mx-auto mb-4 w-fit">
+                {card.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={card.avatarUrl}
+                    alt={card.name}
+                    className="size-[104px] rounded-full object-cover shadow-xs"
+                  />
+                ) : (
+                  <div className="flex size-[104px] items-center justify-center rounded-full bg-[#EEF2FF] text-2xl font-bold text-[#335CFF] shadow-xs">
+                    {getInitials(card.name)}
+                  </div>
+                )}
+              </div>
 
-            <h3 className="inline-flex items-center justify-center gap-1.5 text-lg font-bold tracking-tight break-words text-gray-900">
-              <span>{card.name || "Your Name"}</span>
-              {card.isVerified ? (
-                <span
-                  title="Verified Avtive Profile"
-                  className="inline-flex items-center gap-0.5 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#335CFF]"
-                >
-                  <BadgeCheck className="size-3.5 text-[#335CFF]" />
-                  <span>Verified</span>
-                </span>
-              ) : null}
-            </h3>
-            <p className="mt-0.5 text-xs break-words text-gray-500">
-              {subtitle || "Add your title and organization"}
-            </p>
-            {visibleLocation ? (
-              <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-gray-400">
-                <MapPin className="size-3" />
-                <span>{visibleLocation}</span>
+              <h3 className="inline-flex flex-wrap items-center justify-center gap-1.5 text-[22px] leading-tight font-bold tracking-tight break-words text-gray-900">
+                <span>{card.name || "Your Name"}</span>
+                {card.isVerified ? (
+                  <span
+                    title="Verified Avtive Profile"
+                    className="inline-flex items-center gap-0.5 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#335CFF]"
+                  >
+                    <BadgeCheck className="size-3.5 text-[#335CFF]" />
+                    <span>Verified</span>
+                  </span>
+                ) : null}
+              </h3>
+              <p className="mt-1 text-[13px] break-words text-gray-500">
+                {subtitle || "Add your title and organization"}
               </p>
-            ) : null}
+              {visibleLocation ? (
+                <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-gray-400">
+                  <MapPin className="size-3.5" />
+                  <span>{visibleLocation}</span>
+                </p>
+              ) : null}
+            </div>
           </div>
 
           <div
-            className={`mt-3 grid gap-2 ${showExchangeButton ? "grid-cols-1 min-[360px]:grid-cols-2" : "grid-cols-1"}`}
+            className={`grid gap-2.5 px-3.5 pt-2 pb-4 ${
+              showExchangeButton
+                ? "grid-cols-1 min-[340px]:grid-cols-2"
+                : "grid-cols-1"
+            }`}
           >
             <button
               type="button"
               onClick={handleSaveContact}
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-white px-2.5 text-xs font-semibold text-[#1B7B65] shadow-2xs transition-colors hover:bg-emerald-50"
+              className="inline-flex h-[62px] flex-col items-center justify-center gap-1 rounded-[12px] border border-gray-100 bg-white px-3 text-[13px] font-medium text-[#64B5A0] shadow-2xs transition-colors hover:bg-emerald-50/40"
             >
-              <Download className="size-3.5 shrink-0" />
+              <Download className="size-4 shrink-0" />
               <span className="truncate">Save Contact</span>
             </button>
             {showExchangeButton ? (
               <button
                 type="button"
                 onClick={handleExchangeClick}
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-white/90 px-2.5 text-xs font-semibold text-gray-800 shadow-2xs transition-colors hover:bg-white"
+                className="inline-flex h-[62px] flex-col items-center justify-center gap-1 rounded-[12px] bg-[#EFEFEF] px-3 text-[13px] font-medium text-gray-900 transition-colors hover:bg-[#E5E7EB]"
               >
-                <Share2 className="size-3.5 shrink-0" />
+                <Share2 className="size-4 shrink-0" />
+                <span className="truncate">Exchange Contact</span>
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : isSkyline ? (
+        <div className="bg-[#FAFAFA]">
+          <div className="relative">
+            <div className="h-48 w-full overflow-hidden bg-linear-to-br from-slate-300 via-sky-100 to-indigo-50">
+              {card.coverUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={card.coverUrl}
+                  alt="Cover backdrop"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="h-full w-full bg-[radial-gradient(circle_at_top_right,#335CFF22,transparent_60%)]" />
+              )}
+            </div>
+
+            <div className="relative -mt-24 px-3.5 pb-2">
+              <div className="rounded-[24px] border border-gray-100 bg-white px-5 pt-7 pb-7 text-center shadow-sm">
+                <h3 className="inline-flex flex-wrap items-center justify-center gap-1.5 text-[22px] leading-tight font-bold tracking-tight break-words text-gray-900">
+                  <span>{card.name || "Your Name"}</span>
+                  {card.isVerified ? (
+                    <span
+                      title="Verified Avtive Profile"
+                      className="inline-flex items-center gap-0.5 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#335CFF]"
+                    >
+                      <BadgeCheck className="size-3.5 text-[#335CFF]" />
+                      <span>Verified</span>
+                    </span>
+                  ) : null}
+                </h3>
+                <p className="mt-1 text-[13px] break-words text-gray-500">
+                  {subtitle || "Add your title and organization"}
+                </p>
+                {visibleLocation ? (
+                  <p className="mt-1 inline-flex items-center gap-1 text-xs text-gray-400">
+                    <MapPin className="size-3.5" />
+                    <span>{visibleLocation}</span>
+                  </p>
+                ) : null}
+
+                <div className="mx-auto mt-5 w-fit">
+                  {card.avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={card.avatarUrl}
+                      alt={card.name}
+                      className="size-[136px] rounded-full object-cover shadow-xs"
+                    />
+                  ) : (
+                    <div className="flex size-[136px] items-center justify-center rounded-full bg-linear-to-br from-sky-50 to-indigo-100 text-3xl font-bold text-[#335CFF] shadow-xs">
+                      {getInitials(card.name)}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div
+            className={`grid gap-2.5 px-3.5 pt-2 pb-4 ${
+              showExchangeButton
+                ? "grid-cols-1 min-[340px]:grid-cols-2"
+                : "grid-cols-1"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={handleSaveContact}
+              className="inline-flex h-[62px] flex-col items-center justify-center gap-1 rounded-[12px] border border-gray-100 bg-white px-3 text-[13px] font-medium text-gray-900 shadow-2xs transition-colors hover:bg-gray-50"
+            >
+              <Download className="size-4 shrink-0" />
+              <span className="truncate">Save Contact</span>
+            </button>
+            {showExchangeButton ? (
+              <button
+                type="button"
+                onClick={handleExchangeClick}
+                className="inline-flex h-[62px] flex-col items-center justify-center gap-1 rounded-[12px] bg-[#EFEFEF] px-3 text-[13px] font-medium text-gray-900 transition-colors hover:bg-[#E5E7EB]"
+              >
+                <Share2 className="size-4 shrink-0" />
                 <span className="truncate">Exchange Contact</span>
               </button>
             ) : null}
           </div>
         </div>
       ) : (
-        <div
-          className={
-            isSkyline
-              ? "bg-linear-to-b from-slate-200 via-sky-100 to-sky-50"
-              : isGold
-                ? "bg-[#9E7630]"
-                : "bg-[#0E121B]"
-          }
-        >
-          {/* Cover Banner */}
+        <div className={isGold ? "bg-[#8B6524]" : "bg-black"}>
+          {/* Tall Cover Banner (Avtive.pdf Pages 56 & 61) */}
           <div
-            className={`relative h-32 w-full overflow-hidden ${
-              isSkyline
-                ? "bg-linear-to-br from-slate-300 via-sky-200 to-indigo-100"
-                : isGold
-                  ? "bg-linear-to-br from-[#C99A4E] via-[#A67930] to-[#5E4114]"
-                  : "bg-linear-to-br from-slate-800 via-slate-900 to-black"
+            className={`relative h-48 w-full overflow-hidden ${
+              isGold
+                ? "bg-linear-to-br from-[#C99A4E] via-[#A67930] to-[#5E4114]"
+                : "bg-linear-to-br from-slate-800 via-slate-900 to-black"
             }`}
           >
             {card.coverUrl ? (
@@ -646,20 +818,20 @@ export function CardLivePreview({
               <img
                 src={card.coverUrl}
                 alt="Cover backdrop"
-                className="h-full w-full object-cover opacity-85"
+                className="h-full w-full object-cover opacity-90"
               />
             ) : (
               <div className="h-full w-full bg-[radial-gradient(circle_at_top_right,#335CFF33,transparent_60%)]" />
             )}
           </div>
 
-          {/* Floating Split Identity Card (Page 56) */}
-          <div className="relative -mt-12 px-3.5 pb-3.5">
-            <div className="grid grid-cols-12 items-stretch gap-3 rounded-2xl bg-white p-3 shadow-md sm:p-3.5">
-              <div className="col-span-7 flex min-w-0 flex-col justify-between gap-2">
+          {/* Floating Split Identity Card (Avtive.pdf Pages 56 & 61) */}
+          <div className="relative -mt-20 px-3 pb-4">
+            <div className="grid grid-cols-12 items-stretch gap-3 rounded-[20px] bg-white p-3 shadow-md">
+              <div className="col-span-7 flex min-w-0 flex-col justify-between gap-2 py-1 pl-1">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <h3 className="text-base leading-tight font-bold break-words text-gray-900">
+                    <h3 className="text-[20px] leading-[1.15] font-bold tracking-tight break-words text-gray-900">
                       {card.name || "Your Name"}
                     </h3>
                     {card.isVerified ? (
@@ -672,25 +844,25 @@ export function CardLivePreview({
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-1 text-[11px] leading-snug break-words text-gray-500">
+                  <p className="mt-1.5 text-[13px] leading-snug break-words text-gray-500">
                     {subtitle || "Add your title"}
                   </p>
                   {visibleLocation ? (
-                    <p className="mt-1 text-[10px] break-words text-gray-400">
+                    <p className="mt-1 text-[11px] break-words text-gray-400">
                       {visibleLocation}
                     </p>
                   ) : null}
                 </div>
 
                 {visibleOrganization ? (
-                  <div className="flex min-w-0 items-center gap-1.5 pt-1">
+                  <div className="flex min-w-0 items-center gap-1.5 pt-2">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src="/images/brand/diamond.svg"
                       alt="Avtive"
-                      className="h-3 w-auto shrink-0"
+                      className="h-3.5 w-auto shrink-0"
                     />
-                    <span className="truncate text-[10px] font-medium text-gray-600">
+                    <span className="truncate text-[11px] font-medium text-gray-600">
                       {visibleOrganization}
                     </span>
                   </div>
@@ -703,10 +875,10 @@ export function CardLivePreview({
                   <img
                     src={card.avatarUrl}
                     alt={card.name}
-                    className="aspect-square w-full rounded-xl border border-gray-100 object-cover"
+                    className="aspect-[4/5] h-full w-full rounded-[14px] border border-gray-100 object-cover"
                   />
                 ) : (
-                  <div className="flex aspect-square w-full items-center justify-center rounded-xl bg-linear-to-br from-blue-50 to-indigo-100 text-2xl font-bold text-[#335CFF]">
+                  <div className="flex aspect-[4/5] h-full w-full items-center justify-center rounded-[14px] bg-linear-to-br from-blue-50 to-indigo-100 text-2xl font-bold text-[#335CFF]">
                     {getInitials(card.name)}
                   </div>
                 )}
@@ -714,23 +886,27 @@ export function CardLivePreview({
             </div>
 
             <div
-              className={`mt-2.5 grid gap-2 ${showExchangeButton ? "grid-cols-1 min-[360px]:grid-cols-2" : "grid-cols-1"}`}
+              className={`mt-3 grid gap-2.5 ${
+                showExchangeButton
+                  ? "grid-cols-1 min-[340px]:grid-cols-2"
+                  : "grid-cols-1"
+              }`}
             >
               <button
                 type="button"
                 onClick={handleSaveContact}
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-white px-2.5 text-xs font-semibold text-gray-900 transition-colors hover:bg-gray-100"
+                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-[10px] bg-white px-3 text-[13px] font-semibold text-gray-900 transition-colors hover:bg-gray-100"
               >
-                <Download className="size-3.5 shrink-0" />
+                <Download className="size-4 shrink-0" />
                 <span className="truncate">Save Contact</span>
               </button>
               {showExchangeButton ? (
                 <button
                   type="button"
                   onClick={handleExchangeClick}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-white/90 px-2.5 text-xs font-semibold text-gray-900 transition-colors hover:bg-white"
+                  className="inline-flex h-11 items-center justify-center gap-1.5 rounded-[10px] bg-[#E5E7EB] px-3 text-[13px] font-semibold text-gray-900 transition-colors hover:bg-[#D1D5DB]"
                 >
-                  <Share2 className="size-3.5 shrink-0" />
+                  <Share2 className="size-4 shrink-0" />
                   <span className="truncate">Exchange Contact</span>
                 </button>
               ) : null}
@@ -739,8 +915,14 @@ export function CardLivePreview({
         </div>
       )}
 
-      {/* Card Body Sections */}
-      <div className="space-y-4 bg-white p-4 text-left">
+      {/* Card Body Sections — distinctive rounded top sheet on Classic/Gold matching Pages 56 & 61 */}
+      <div
+        className={`space-y-5 px-4 pt-6 pb-5 text-left ${
+          isTeal || isSkyline
+            ? "bg-[#FAFAFA]"
+            : "relative -mt-2 rounded-t-[26px] bg-white"
+        }`}
+      >
         {exchangeNotice ? (
           <div className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-[11px] text-blue-800">
             Contact exchange opens your Lead Capture form on the live public
