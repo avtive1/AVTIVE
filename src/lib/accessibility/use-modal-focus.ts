@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -18,12 +18,20 @@ const FOCUSABLE_SELECTOR = [
  * - Traps Tab / Shift+Tab within focusable elements inside the dialog
  * - Closes cleanly on Escape
  * - Restores focus to the triggering element on close
+ *
+ * Uses a ref for `onClose` so callers passing inline callbacks never trigger
+ * focus resets when typing inside controlled inputs causes a parent re-render.
  */
 export function useModalFocusTrap(
   open: boolean,
   containerRef: RefObject<HTMLElement | null>,
   onClose: () => void
 ) {
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!open) return;
 
@@ -47,7 +55,7 @@ export function useModalFocusTrap(
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -81,5 +89,5 @@ export function useModalFocusTrap(
         previouslyFocused.focus();
       }
     };
-  }, [open, containerRef, onClose]);
+  }, [open, containerRef]);
 }

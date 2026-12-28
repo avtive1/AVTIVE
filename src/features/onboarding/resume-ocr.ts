@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createWorker, OEM, type Worker } from "tesseract.js";
 import { extractImages } from "unpdf";
+import { preprocessImageForOcr } from "@/lib/ocr/preprocess-image";
 
 export const MAX_OCR_PAGES = 3;
 export const MAX_IMAGES_PER_PAGE = 4;
@@ -204,13 +205,33 @@ export async function extractOcrTextFromPdfImages(
 
     await worker.setParameters({
       preserve_interword_spaces: "1",
+      user_defined_dpi: "300",
     });
 
     const pageTexts: string[] = [];
     for (const item of scanImages) {
       if (timedOut) break;
-      const result = await worker.recognize(item.pngBuffer);
-      const recognized = (result?.data?.text ?? "").trim();
+      const prepared = await preprocessImageForOcr(item.pngBuffer);
+      const result = await worker.recognize(prepared.primary);
+      let recognized = (result?.data?.text ?? "").trim();
+      const confidence =
+        typeof result?.data?.confidence === "number" ? result.data.confidence : 0;
+      if (
+        !timedOut &&
+        prepared.thresholded &&
+        (confidence < 55 || recognized.replace(/\s+/g, "").length < 25)
+      ) {
+        const retry = await worker.recognize(prepared.thresholded);
+        const retryText = (retry?.data?.text ?? "").trim();
+        const retryConfidence =
+          typeof retry?.data?.confidence === "number" ? retry.data.confidence : 0;
+        if (
+          retryText.replace(/\s+/g, "").length > 0 &&
+          (recognized.length === 0 || retryConfidence > confidence + 5)
+        ) {
+          recognized = retryText;
+        }
+      }
       if (recognized) {
         pageTexts.push(recognized);
       }

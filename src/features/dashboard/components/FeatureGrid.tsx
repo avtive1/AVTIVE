@@ -24,7 +24,7 @@ const DASHBOARD_TILES: FeatureTile[] = [
     label: "Effortless Sharing",
     href: "/dashboard/nfc",
     icon: Share2,
-    accentClass: "text-rose-500 bg-rose-50",
+    accentClass: "text-[#335CFF] bg-[#EEF2FF]",
     subtitle: "NFC & Tap",
   },
   {
@@ -32,15 +32,15 @@ const DASHBOARD_TILES: FeatureTile[] = [
     label: "Smart Notes",
     href: "/dashboard/notes",
     icon: FileText,
-    accentClass: "text-sky-600 bg-sky-50",
-    subtitle: "Meeting AI",
+    accentClass: "text-[#335CFF] bg-[#EEF2FF]",
+    subtitle: "Meeting Notes",
   },
   {
     id: "card-scanner",
     label: "Card Scanner",
     href: "/dashboard/scanner",
     icon: CreditCard,
-    accentClass: "text-amber-600 bg-amber-50",
+    accentClass: "text-[#335CFF] bg-[#EEF2FF]",
     subtitle: "OCR Scan",
   },
   {
@@ -48,15 +48,15 @@ const DASHBOARD_TILES: FeatureTile[] = [
     label: "Chatbot",
     href: "/dashboard/assistant",
     icon: MessageSquare,
-    accentClass: "text-emerald-600 bg-emerald-50",
-    subtitle: "Avtive AI",
+    accentClass: "text-[#335CFF] bg-[#EEF2FF]",
+    subtitle: "Assistant",
   },
   {
     id: "auto-reminder",
     label: "Auto-Reminder",
     href: "/dashboard/reminders",
     icon: BellRing,
-    accentClass: "text-violet-600 bg-violet-50",
+    accentClass: "text-[#335CFF] bg-[#EEF2FF]",
     subtitle: "Scheduled",
   },
   {
@@ -64,8 +64,8 @@ const DASHBOARD_TILES: FeatureTile[] = [
     label: "Linked Accounts",
     href: "/dashboard/linked-accounts",
     icon: Link2,
-    accentClass: "text-pink-600 bg-pink-50",
-    subtitle: "OAuth",
+    accentClass: "text-[#335CFF] bg-[#EEF2FF]",
+    subtitle: "Connected",
   },
 ];
 

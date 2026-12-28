@@ -172,6 +172,8 @@ export async function POST(request: NextRequest) {
     {
       ok: true,
       card: ocr.card,
+      confidence: ocr.confidence,
+      lowConfidenceWarning: ocr.lowConfidenceWarning,
       storagePath: storedPath,
       storageWarning,
     },

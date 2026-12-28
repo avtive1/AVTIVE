@@ -4,7 +4,11 @@ import { getSiteUrl } from "./env";
 function normalizeAvtiveOrigin(origin: string): string {
   try {
     const parsed = new URL(origin);
-    if (parsed.hostname.toLowerCase() === "avtive.app") {
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "avtive.app" ||
+      (host === "avtive-rho.vercel.app" && process.env.VERCEL_ENV === "production")
+    ) {
       return "https://www.avtive.app";
     }
     return parsed.origin;

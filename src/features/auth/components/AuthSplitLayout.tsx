@@ -59,7 +59,14 @@ export function AuthSplitLayout({
                 width={1390}
                 height={310}
                 priority
-                className="block h-7 w-auto object-contain lg:h-8"
+                className="block h-7 w-auto object-contain lg:hidden"
+              />
+              {/* Crisp pure-vector white-wordmark logo for dark foliage top-left contrast */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/brand/avtive-logo-white.svg"
+                alt="avtive"
+                className="hidden h-8 w-auto object-contain select-none lg:block"
               />
             </Link>
           </div>
@@ -68,59 +75,16 @@ export function AuthSplitLayout({
             className="relative flex h-[380px] w-full items-center justify-center overflow-hidden sm:h-[440px] lg:h-full lg:w-full"
             data-testid="signup-hero-artwork"
           >
-            {/* Base sharp portrait photograph */}
+            {/* Clear, sharp, unwashed HD portrait photograph */}
             <Image
               src={leftArtwork.src}
               alt={leftArtwork.alt}
               fill
               priority
+              quality={95}
               sizes="(min-width: 1024px) 50vw, 100vw"
               className="block object-contain object-center lg:object-cover lg:object-bottom"
             />
-          </div>
-
-          {/* Subtle top blurred edge + soft light gradient fade behind original colored logo */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-10 hidden overflow-hidden lg:block"
-            style={{
-              WebkitMaskImage:
-                "linear-gradient(to bottom, black 0%, black 5%, rgba(0,0,0,0.4) 12%, transparent 20%)",
-              maskImage:
-                "linear-gradient(to bottom, black 0%, black 5%, rgba(0,0,0,0.4) 12%, transparent 20%)",
-            }}
-          >
-            <Image
-              src={leftArtwork.src}
-              alt=""
-              fill
-              priority
-              sizes="50vw"
-              className="scale-[1.015] object-cover object-bottom blur-[5px]"
-            />
-            <div className="absolute inset-0 bg-gradient-to-b from-white/55 via-white/25 via-10% to-transparent to-22%" />
-          </div>
-
-          {/* Subtle bottom blurred edge + smooth gradient transition */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-10 hidden overflow-hidden lg:block"
-            style={{
-              WebkitMaskImage:
-                "linear-gradient(to top, black 0%, black 2%, rgba(0,0,0,0.3) 7%, transparent 12%)",
-              maskImage:
-                "linear-gradient(to top, black 0%, black 2%, rgba(0,0,0,0.3) 7%, transparent 12%)",
-            }}
-          >
-            <Image
-              src={leftArtwork.src}
-              alt=""
-              fill
-              priority
-              sizes="50vw"
-              className="scale-[1.015] object-cover object-bottom blur-[4px]"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-white/15 via-transparent via-8% to-transparent" />
           </div>
         </aside>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -161,9 +161,8 @@ export function WorkspacesManager({
     openCreateInitially && !atWorkspaceLimit
   );
   const createModalRef = useRef<HTMLDivElement | null>(null);
-  useModalFocusTrap(createModalOpen, createModalRef, () =>
-    setCreateModalOpen(false)
-  );
+  const closeCreateModal = useCallback(() => setCreateModalOpen(false), []);
+  useModalFocusTrap(createModalOpen, createModalRef, closeCreateModal);
   const [createName, setCreateName] = useState("");
   const [createType, setCreateType] = useState<"business" | "team" | "freelance">(
     "business"
@@ -175,9 +174,8 @@ export function WorkspacesManager({
   // Invite Member modal state
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const inviteModalRef = useRef<HTMLDivElement | null>(null);
-  useModalFocusTrap(inviteModalOpen, inviteModalRef, () =>
-    setInviteModalOpen(false)
-  );
+  const closeInviteModal = useCallback(() => setInviteModalOpen(false), []);
+  useModalFocusTrap(inviteModalOpen, inviteModalRef, closeInviteModal);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<Exclude<WorkspaceRole, "owner">>(
     "member"
@@ -199,8 +197,11 @@ export function WorkspacesManager({
   const [editingMember, setEditingMember] =
     useState<WorkspaceMemberRecord | null>(null);
   const editMemberModalRef = useRef<HTMLDivElement | null>(null);
-  useModalFocusTrap(Boolean(editingMember), editMemberModalRef, () =>
-    setEditingMember(null)
+  const closeEditMemberModal = useCallback(() => setEditingMember(null), []);
+  useModalFocusTrap(
+    Boolean(editingMember),
+    editMemberModalRef,
+    closeEditMemberModal
   );
   const [editingMemberRole, setEditingMemberRole] =
     useState<Exclude<WorkspaceRole, "owner">>("member");

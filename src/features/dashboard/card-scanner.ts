@@ -1,5 +1,6 @@
-import { createWorker, OEM, type Worker } from "tesseract.js";
+import { createWorker, OEM, PSM, type Worker } from "tesseract.js";
 import { resolveLocalOcrAssets } from "@/features/onboarding/resume-ocr";
+import { preprocessImageForOcr } from "@/lib/ocr/preprocess-image";
 import {
   buildCardScanDedupeKey,
   extractAvtiveSlug,
@@ -34,6 +35,8 @@ export type CardOcrScanResult =
   | {
       ok: true;
       card: ExtractedBusinessCard;
+      confidence: number;
+      lowConfidenceWarning: string | null;
     }
   | {
       ok: false;
@@ -41,11 +44,14 @@ export type CardOcrScanResult =
       errorMessage: string;
     };
 
-const CARD_OCR_TIMEOUT_MS = 20_000;
+const CARD_OCR_TIMEOUT_MS = 25_000;
+const LOW_CONFIDENCE_RETRY_THRESHOLD = 60;
+const LOW_CONFIDENCE_WARNING_THRESHOLD = 65;
 
 /**
  * Runs local self-hosted tesseract.js OCR on an uploaded business card image buffer
- * (PNG, JPEG, or WebP) without sending contact card photos to external APIs.
+ * (PNG, JPEG, or WebP) with EXIF rotation, grayscale contrast normalization,
+ * sharpening, confidence scoring, and a high-contrast retry pass for difficult cards.
  */
 export async function scanBusinessCardImageBuffer(
   imageBuffer: Buffer,
@@ -66,7 +72,12 @@ export async function scanBusinessCardImageBuffer(
   let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
   let timedOut = false;
 
-  const runOcr = async (): Promise<string> => {
+  const runOcr = async (): Promise<{ text: string; confidence: number }> => {
+    const prepared = await preprocessImageForOcr(imageBuffer);
+    if (timedOut) {
+      throw new Error("OCR_TIMEOUT");
+    }
+
     const createdWorker = await createWorker("eng", OEM.LSTM_ONLY, {
       langPath: assets.langPath,
       workerPath: assets.workerPath,
@@ -79,8 +90,41 @@ export async function scanBusinessCardImageBuffer(
       throw new Error("OCR_TIMEOUT");
     }
     worker = createdWorker;
-    const result = await worker.recognize(imageBuffer);
-    return (result?.data?.text ?? "").trim();
+
+    await worker.setParameters({
+      preserve_interword_spaces: "1",
+      user_defined_dpi: "300",
+      tessedit_pageseg_mode: PSM.AUTO,
+    });
+
+    const first = await worker.recognize(prepared.primary);
+    let bestText = (first?.data?.text ?? "").trim();
+    let bestConfidence =
+      typeof first?.data?.confidence === "number" ? first.data.confidence : 0;
+
+    // Retry with high-contrast thresholded copy when initial confidence or text yield is weak
+    if (
+      !timedOut &&
+      prepared.thresholded &&
+      (bestConfidence < LOW_CONFIDENCE_RETRY_THRESHOLD ||
+        bestText.replace(/\s+/g, "").length < 15)
+    ) {
+      const second = await worker.recognize(prepared.thresholded);
+      const secondText = (second?.data?.text ?? "").trim();
+      const secondConfidence =
+        typeof second?.data?.confidence === "number" ? second.data.confidence : 0;
+
+      if (
+        secondText.replace(/\s+/g, "").length >= 3 &&
+        (bestText.replace(/\s+/g, "").length < 3 ||
+          secondConfidence > bestConfidence + 5)
+      ) {
+        bestText = secondText;
+        bestConfidence = secondConfidence;
+      }
+    }
+
+    return { text: bestText, confidence: Math.round(bestConfidence) };
   };
 
   try {
@@ -94,7 +138,10 @@ export async function scanBusinessCardImageBuffer(
       }, timeoutMs);
     });
 
-    const rawText = await Promise.race([ocrPromise, timeoutPromise]);
+    const { text: rawText, confidence } = await Promise.race([
+      ocrPromise,
+      timeoutPromise,
+    ]);
     if (!rawText || rawText.replace(/\s+/g, "").length < 3) {
       return {
         ok: false,
@@ -104,9 +151,16 @@ export async function scanBusinessCardImageBuffer(
       };
     }
 
+    const lowConfidenceWarning =
+      confidence > 0 && confidence < LOW_CONFIDENCE_WARNING_THRESHOLD
+        ? `Scan confidence is low (${confidence}%). Please review and correct the extracted fields carefully before saving.`
+        : null;
+
     return {
       ok: true,
       card: parseBusinessCardText(rawText),
+      confidence,
+      lowConfidenceWarning,
     };
   } catch (error) {
     if (error instanceof Error && error.message === "OCR_TIMEOUT") {

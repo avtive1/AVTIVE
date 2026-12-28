@@ -188,6 +188,8 @@ export function CardScannerWorkspace({
       const payload = (await response.json().catch(() => null)) as {
         ok?: boolean;
         card?: ExtractedBusinessCard;
+        confidence?: number;
+        lowConfidenceWarning?: string | null;
         storagePath?: string | null;
         storageWarning?: string | null;
         error?: string;
@@ -196,8 +198,12 @@ export function CardScannerWorkspace({
       if (payload?.storagePath) {
         setStoragePath(payload.storagePath);
       }
-      if (payload?.storageWarning) {
-        setScanWarning(payload.storageWarning);
+      if (payload?.lowConfidenceWarning || payload?.storageWarning) {
+        setScanWarning(
+          [payload.lowConfidenceWarning, payload.storageWarning]
+            .filter(Boolean)
+            .join(" ")
+        );
       }
 
       if (!response.ok || !payload?.card) {
