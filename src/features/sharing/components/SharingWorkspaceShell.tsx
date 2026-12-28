@@ -186,7 +186,7 @@ export function SharingWorkspaceShell({
               Sharing
             </Link>
             <Link
-              href="/leads/follow-up"
+              href="/leads/follow-up-email"
               className="whitespace-nowrap border-b-2 border-transparent py-3.5 text-sm font-medium text-gray-500 transition-colors hover:text-gray-800"
             >
               Leads Follow up
@@ -194,7 +194,7 @@ export function SharingWorkspaceShell({
           </nav>
         </div>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 pb-10 sm:px-6 sm:py-6 sm:pb-12">
           {!canShare ? (
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
               <div className="flex items-center gap-2">

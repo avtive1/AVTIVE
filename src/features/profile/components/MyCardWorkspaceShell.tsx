@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { CreditCard } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { DashboardHeader } from "@/features/dashboard/components/DashboardHeader";
 import { DashboardSidebar } from "@/features/dashboard/components/DashboardSidebar";
 import type { NotificationRecord } from "@/features/dashboard/integrations.types";
@@ -91,10 +92,10 @@ export function MyCardWorkspaceShell({
         />
 
         {/* Top horizontal tab strip matching PDF Pages 11, 12, 14, 16 (Company Settings excluded) */}
-        <div className="border-b border-gray-200 bg-white px-3 sm:px-7">
+        <div className="border-b border-gray-200 bg-white px-4 sm:px-7">
           <nav
             aria-label="My Card sections"
-            className="-mb-px flex items-center gap-4 overflow-x-auto sm:gap-6"
+            className="-mb-px flex items-center gap-5 overflow-x-auto sm:gap-6"
           >
             <Link
               href="/settings"
@@ -127,7 +128,7 @@ export function MyCardWorkspaceShell({
             </Link>
 
             <Link
-              href="/leads/follow-up"
+              href="/leads/follow-up-email"
               className={`whitespace-nowrap border-b-2 py-3.5 text-sm font-medium transition-colors ${activeTab === "follow-up"
                 ? "border-[#335CFF] text-gray-900"
                 : "border-transparent text-gray-500 hover:text-gray-800"
@@ -138,14 +139,11 @@ export function MyCardWorkspaceShell({
           </nav>
         </div>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-3 pb-10 sm:p-6 sm:pb-12">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 pb-10 sm:px-6 sm:py-6 sm:pb-12">
           {schemaNotice ? (
-            <div
-              role="status"
-              className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs break-words text-amber-900"
-            >
+            <Alert variant="warning" className="mb-5 text-xs">
               {schemaNotice}
-            </div>
+            </Alert>
           ) : null}
 
           <div className="grid grid-cols-1 items-start gap-5 sm:gap-6 xl:grid-cols-12">

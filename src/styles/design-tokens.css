@@ -28,6 +28,7 @@
   --avtive-bg-canvas: #f9fafb; /* [Production] Workspace & dashboard page canvas */
   --avtive-surface: #ffffff; /* [Production] Cards, sidebar, header, inputs */
   --avtive-surface-subtle: #f3f4f6; /* [Production] Active nav item, subtle fills */
+  --avtive-surface-muted: #f3f4f6; /* [Derived] Secondary/ghost hover & default badge bg */
   --avtive-surface-elevated: #ffffff; /* [Derived] Popovers, dropdowns, dialogs */
   --avtive-overlay: rgba(15, 23, 42, 0.45); /* [Derived] Modal & drawer backdrop */
 
@@ -38,7 +39,9 @@
   --avtive-text-secondary: #374151; /* [Production] gray-700 labels & nav text */
   --avtive-text-muted: #6b7280; /* [Production] gray-500 descriptions & metadata */
   --avtive-text-subtle: #9ca3af; /* [Production] gray-400 captions & placeholders */
+  --avtive-text-placeholder: #9ca3af; /* [Derived] Consistent input/textarea placeholder color */
   --avtive-text-disabled: #9ca3af; /* [Derived] Disabled control text */
+  --avtive-disabled-opacity: 0.55; /* [Derived] Consistent disabled state dimming */
 
   /* --------------------------------------------------------------------------
    * 4. Borders & Inputs

@@ -570,7 +570,7 @@ export function PublicLeadCaptureModal({
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#5B47FB] text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#4B38E8] disabled:opacity-60"
+              className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#335CFF] text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#294EE0] disabled:opacity-60"
             >
               {submitting ? "Sending..." : config.buttonText || "Connect"}
             </button>
