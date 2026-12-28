@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,11 +12,9 @@ import type {
   AdditionalEmailEntry,
   AdditionalPhoneEntry,
 } from "@/features/cards/cards.types";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 import { saveContactInfoAction } from "../profile.actions";
-import {
-  MISSING_FIELD_INPUT_CLASS,
-  MissingFieldBadge,
-} from "./MissingFieldBadge";
+import { MissingFieldBadge } from "./MissingFieldBadge";
 
 export type ContactFormValues = {
   email: string;
@@ -49,7 +47,9 @@ export function ContactInfoFormSection({
   onChange,
   onSaved,
 }: ContactInfoFormSectionProps) {
-  const [saving, setSaving] = useState(false);
+  const formSignature = useMemo(() => JSON.stringify(values), [values]);
+  const saveFeedback = useActionFeedback(formSignature);
+  const saving = saveFeedback.isPending;
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
@@ -107,6 +107,7 @@ export function ContactInfoFormSection({
   };
 
   const handleDiscard = () => {
+    saveFeedback.reset();
     onChange(savedValues);
     setFieldErrors({});
     setFormError("");
@@ -115,10 +116,11 @@ export function ContactInfoFormSection({
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (saving) return;
     setFieldErrors({});
     setFormError("");
     setStatusMessage("");
-    setSaving(true);
+    saveFeedback.start();
 
     try {
       const cleanedEmails = values.additionalEmails.filter((item) =>
@@ -136,6 +138,7 @@ export function ContactInfoFormSection({
       if (!result.ok) {
         setFieldErrors(result.fieldErrors ?? {});
         setFormError(result.formError);
+        saveFeedback.fail();
         return;
       }
 
@@ -145,11 +148,11 @@ export function ContactInfoFormSection({
         additionalPhones: cleanedPhones,
       };
       onSaved(nextSaved);
+      saveFeedback.succeed(JSON.stringify(nextSaved));
       setStatusMessage(result.message);
     } catch {
       setFormError("Network error while saving contact information. Please try again.");
-    } finally {
-      setSaving(false);
+      saveFeedback.fail();
     }
   };
 
@@ -186,14 +189,12 @@ export function ContactInfoFormSection({
           value={values.email}
           onChange={(e) => onChange({ ...values, email: e.target.value })}
           placeholder="you@example.com"
-          aria-invalid={Boolean(fieldErrors.email) || showMissingEmail}
+          aria-invalid={Boolean(fieldErrors.email)}
           aria-required="true"
-          className={`h-11 rounded-xl text-sm ${
-            showMissingEmail ? MISSING_FIELD_INPUT_CLASS : "border-gray-200 bg-white"
-          }`}
+          className="h-11 rounded-xl border-gray-200 bg-white text-sm"
         />
         {showMissingEmail && !fieldErrors.email ? (
-          <p className="text-[11px] text-amber-800">
+          <p className="text-[11px] text-gray-500">
             Add a contact email address so visitors can reach you.
           </p>
         ) : null}
@@ -400,14 +401,10 @@ export function ContactInfoFormSection({
           value={values.address}
           onChange={(e) => onChange({ ...values, address: e.target.value })}
           placeholder="Enter your full address here..."
-          className={`rounded-xl text-sm ${
-            showMissingPhoneOrAddress
-              ? MISSING_FIELD_INPUT_CLASS
-              : "border-gray-200 bg-white"
-          }`}
+          className="rounded-xl border-gray-200 bg-white text-sm"
         />
         {showMissingPhoneOrAddress ? (
-          <p className="text-[11px] text-amber-800">
+          <p className="text-[11px] text-gray-500">
             Provide either a phone number above or a business address here.
           </p>
         ) : null}
@@ -440,7 +437,12 @@ export function ContactInfoFormSection({
           size="xl"
           loading={saving}
         >
-          {saving ? "Updating..." : "Update"}
+          {saveFeedback.getLabel({
+            idle: "Update",
+            pending: "Updating...",
+            saved: "Updated ✓",
+            error: "Try Again",
+          })}
         </Button>
       </div>
     </form>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -33,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 import { Textarea } from "@/components/ui/textarea";
 import { DashboardToolShell } from "@/features/dashboard/components/DashboardToolShell";
 import type { NotificationRecord } from "@/features/dashboard/integrations.types";
@@ -235,7 +236,19 @@ export function WorkspacesManager({
   const [editIconUrl, setEditIconUrl] = useState<string | null>(
     activeWs.iconUrl
   );
-  const [savingEdit, setSavingEdit] = useState(false);
+  const editSignature = useMemo(
+    () =>
+      JSON.stringify({
+        workspaceId: activeWs.id,
+        editName,
+        editType,
+        editDescription,
+        editIconUrl,
+      }),
+    [activeWs.id, editName, editType, editDescription, editIconUrl]
+  );
+  const editSaveFeedback = useActionFeedback(editSignature);
+  const savingEdit = editSaveFeedback.isPending;
   const [uploadingLogoTarget, setUploadingLogoTarget] = useState<
     "create" | "edit" | null
   >(null);
@@ -622,7 +635,8 @@ export function WorkspacesManager({
 
   const handleSaveWorkspaceEdit = async (e: FormEvent) => {
     e.preventDefault();
-    setSavingEdit(true);
+    if (savingEdit) return;
+    editSaveFeedback.start();
     setFeedback(null);
     try {
       const res = await updateWorkspaceAction({
@@ -633,13 +647,19 @@ export function WorkspacesManager({
         iconUrl: editIconUrl,
       });
       if (!res.ok) {
+        editSaveFeedback.fail();
         setFeedback({ type: "error", text: res.formError });
         return;
       }
+      editSaveFeedback.succeed(editSignature);
       setFeedback({ type: "success", text: res.message });
       router.refresh();
-    } finally {
-      setSavingEdit(false);
+    } catch {
+      editSaveFeedback.fail();
+      setFeedback({
+        type: "error",
+        text: "Network error while saving workspace changes. Please try again.",
+      });
     }
   };
 
@@ -1556,7 +1576,12 @@ export function WorkspacesManager({
                       disabled={savingEdit || !editName.trim()}
                       className="h-10 rounded-xl bg-[#335CFF] px-5 text-xs font-semibold text-white hover:bg-[#294EE0]"
                     >
-                      {savingEdit ? "Saving..." : "Save Changes"}
+                      {editSaveFeedback.getLabel({
+                        idle: "Save Changes",
+                        pending: "Saving...",
+                        saved: "Saved ✓",
+                        error: "Try Again",
+                      })}
                     </Button>
                   </div>
                 </form>

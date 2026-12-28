@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { LOCALE_COOKIE_NAME, resolveUiLocale } from "@/i18n/config";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 import {
   Crown,
   Diamond,
@@ -76,7 +77,17 @@ export function GeneralSettingsEditor({
     savedState.vcardTheme
   );
 
-  const [saving, setSaving] = useState(false);
+  const formSignature = useMemo(
+    () =>
+      JSON.stringify({
+        language,
+        subscriptionTheme,
+        vcardTheme,
+      }),
+    [language, subscriptionTheme, vcardTheme]
+  );
+  const saveFeedback = useActionFeedback(formSignature);
+  const saving = saveFeedback.isPending;
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -113,6 +124,7 @@ export function GeneralSettingsEditor({
   );
 
   const handleDiscard = () => {
+    saveFeedback.reset();
     setLanguage(savedState.language);
     setSubscriptionTheme(savedState.subscriptionTheme);
     setVCardTheme(savedState.vcardTheme);
@@ -121,7 +133,8 @@ export function GeneralSettingsEditor({
   };
 
   const handleSave = async () => {
-    setSaving(true);
+    if (saving) return;
+    saveFeedback.start();
     setErrorMessage("");
     setStatusMessage("");
     try {
@@ -133,6 +146,7 @@ export function GeneralSettingsEditor({
 
       if (!result.ok) {
         setErrorMessage(result.formError);
+        saveFeedback.fail();
         return;
       }
 
@@ -144,12 +158,18 @@ export function GeneralSettingsEditor({
         // Ignore storage errors
       }
       setSavedState(result.saved);
+      saveFeedback.succeed(
+        JSON.stringify({
+          language: result.saved.language,
+          subscriptionTheme: result.saved.subscriptionTheme,
+          vcardTheme: result.saved.vcardTheme,
+        })
+      );
       setStatusMessage(t("savedSuccess"));
       router.refresh();
     } catch {
       setErrorMessage("Network error while saving settings. Please try again.");
-    } finally {
-      setSaving(false);
+      saveFeedback.fail();
     }
   };
 
@@ -472,7 +492,12 @@ export function GeneralSettingsEditor({
                 loading={saving}
                 onClick={() => void handleSave()}
               >
-                {saving ? tCommon("saving") : tCommon("applyChanges")}
+                {saveFeedback.getLabel({
+                  idle: tCommon("applyChanges"),
+                  pending: "Applying...",
+                  saved: "Applied ✓",
+                  error: "Try Again",
+                })}
               </Button>
             </div>
           </div>

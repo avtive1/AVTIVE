@@ -16,6 +16,7 @@ import {
   Star,
   X,
 } from "lucide-react";
+import { formatCityCountry } from "@/lib/location/location-utils";
 import { useModalFocusTrap } from "@/lib/accessibility/use-modal-focus";
 import {
   normalizeHttpUrl,
@@ -110,7 +111,12 @@ export function CardLivePreview({
   const visibleOrganization = visibility.fields.organization
     ? card.organization
     : "";
-  const visibleLocation = visibility.fields.location ? card.location : "";
+  const resolvedLocation = formatCityCountry(
+    card.city,
+    card.country,
+    card.location
+  );
+  const visibleLocation = visibility.fields.location ? resolvedLocation : "";
 
   const subtitle = [visibleTitle, visibleOrganization]
     .filter(Boolean)
@@ -147,7 +153,9 @@ export function CardLivePreview({
       ...card,
       title: visibility.fields.title ? card.title : "",
       organization: visibility.fields.organization ? card.organization : "",
-      location: visibility.fields.location ? card.location : "",
+      city: visibility.fields.location ? card.city : "",
+      country: visibility.fields.location ? card.country : "",
+      location: visibility.fields.location ? resolvedLocation : "",
       about: visibility.sections.about ? card.about : "",
       contact: {
         ...card.contact,

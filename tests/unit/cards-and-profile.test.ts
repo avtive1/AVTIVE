@@ -119,6 +119,8 @@ describe("Stage 2 Cards, Subscription Locks, Profile Persistence & vCard", () =>
       name: "Amina Tariq",
       title: "Product Designer",
       organization: "Crescent Studio",
+      city: "Lahore",
+      country: "Pakistan",
       location: "Lahore, Pakistan",
       about: "Designing clear digital identity cards.",
       usernameSlug: "amina-tariq",

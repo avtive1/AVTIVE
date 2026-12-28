@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
   Check,
   Code2,
@@ -20,6 +20,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 import { buildEmailSignatureHtml } from "../canvas-exporters";
 import { renderQrToDataUrl } from "../qr-renderer";
 import { saveSharingConfigAction } from "../sharing.actions";
@@ -56,7 +57,25 @@ export function EmailSignatureSection({ bundle }: EmailSignatureSectionProps) {
   const [savedConfig, setSavedConfig] = useState<SharingConfig>(bundle.config);
   const [config, setConfig] = useState<SharingConfig>(bundle.config);
   const [uploading, setUploading] = useState<"avatar" | "banner" | null>(null);
-  const [saving, setSaving] = useState(false);
+  const configSignature = useMemo(
+    () =>
+      JSON.stringify({
+        sigAvatarUrl: config.sigAvatarUrl,
+        sigBannerUrl: config.sigBannerUrl,
+        sigLinkUrl: config.sigLinkUrl,
+        sigFields: config.sigFields,
+        sigDisclaimer: config.sigDisclaimer,
+      }),
+    [
+      config.sigAvatarUrl,
+      config.sigBannerUrl,
+      config.sigLinkUrl,
+      config.sigFields,
+      config.sigDisclaimer,
+    ]
+  );
+  const saveFeedback = useActionFeedback(configSignature);
+  const saving = saveFeedback.isPending;
   const [copiedRich, setCopiedRich] = useState(false);
   const [copiedHtml, setCopiedHtml] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -186,7 +205,8 @@ export function EmailSignatureSection({ bundle }: EmailSignatureSectionProps) {
   };
 
   const handleSave = async () => {
-    setSaving(true);
+    if (saving) return;
+    saveFeedback.start();
     setErrorMessage("");
     setStatusMessage("");
     try {
@@ -199,14 +219,15 @@ export function EmailSignatureSection({ bundle }: EmailSignatureSectionProps) {
       });
       if (!res.ok) {
         setErrorMessage(res.formError);
+        saveFeedback.fail();
         return;
       }
       setSavedConfig(config);
+      saveFeedback.succeed(configSignature);
       setStatusMessage("Email signature saved.");
     } catch {
       setErrorMessage("Network error while saving email signature.");
-    } finally {
-      setSaving(false);
+      saveFeedback.fail();
     }
   };
 
@@ -556,6 +577,7 @@ export function EmailSignatureSection({ bundle }: EmailSignatureSectionProps) {
             variant="outline"
             disabled={saving}
             onClick={() => {
+              saveFeedback.reset();
               setConfig(savedConfig);
               setErrorMessage("");
               setStatusMessage("Restored saved email signature.");
@@ -570,7 +592,12 @@ export function EmailSignatureSection({ bundle }: EmailSignatureSectionProps) {
             onClick={() => void handleSave()}
             className="h-11 rounded-xl bg-[#335CFF] text-sm font-medium text-white hover:bg-[#294EE0]"
           >
-            {saving ? "Saving..." : "Update"}
+            {saveFeedback.getLabel({
+              idle: "Update",
+              pending: "Updating...",
+              saved: "Updated ✓",
+              error: "Try Again",
+            })}
           </Button>
         </div>
       </div>

@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { ChevronDown, Clock, Info, Paperclip, Plus, Trash2, Upload, X } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Switch } from "@/components/ui/switch";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 import {
   cancelScheduledJobAction,
   saveFollowUpEmailAction,
@@ -98,6 +99,7 @@ export function FollowUpEmailSection({
     initialConfig.emailAttachments ?? []
   );
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [attachmentUploaded, setAttachmentUploaded] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [delayOpen, setDelayOpen] = useState(true);
   const [tokenPickerOpen, setTokenPickerOpen] = useState(false);
@@ -114,7 +116,23 @@ export function FollowUpEmailSection({
     () => true,
     () => false
   );
-  const [isPending, startTransition] = useTransition();
+  const formSignature = useMemo(
+    () =>
+      JSON.stringify({
+        enabled,
+        emailTo,
+        emailCc,
+        subject,
+        body,
+        delayMinutes,
+        extraFields,
+        attachments,
+      }),
+    [enabled, emailTo, emailCc, subject, body, delayMinutes, extraFields, attachments]
+  );
+  const saveFeedback = useActionFeedback(formSignature);
+  const [isCancelPending, startCancelTransition] = useTransition();
+  const isPending = saveFeedback.isPending || isCancelPending;
 
   const [prevInitialConfig, setPrevInitialConfig] = useState(initialConfig);
   if (prevInitialConfig !== initialConfig) {
@@ -160,6 +178,8 @@ export function FollowUpEmailSection({
   };
 
   const handleDiscard = () => {
+    saveFeedback.reset();
+    setAttachmentUploaded(false);
     setEnabled(saved.emailEnabled);
     setEmailTo(saved.emailTo);
     setEmailCc(saved.emailCc);
@@ -201,6 +221,7 @@ export function FollowUpEmailSection({
         return;
       }
       setAttachments((prev) => [...prev, data.attachment!]);
+      setAttachmentUploaded(true);
       setFeedback({
         type: "success",
         text: `Attached ${data.attachment.name}. Click Update to save this template.`,
@@ -225,11 +246,25 @@ export function FollowUpEmailSection({
     }).catch(() => {});
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (saveFeedback.isPending) return;
     setFeedback(null);
-    startTransition(async () => {
-      try {
-        const result = await saveFollowUpEmailAction({
+    saveFeedback.start();
+    try {
+      const result = await saveFollowUpEmailAction({
+        emailEnabled: enabled,
+        emailTo: emailTo.trim(),
+        emailCc: emailCc.trim(),
+        emailSubject: subject.trim(),
+        emailBody: body,
+        emailDelayMinutes: delayMinutes,
+        emailExtraFields: extraFields,
+        emailAttachments: attachments,
+      });
+
+      if (result.ok) {
+        setSaved((prev) => ({
+          ...prev,
           emailEnabled: enabled,
           emailTo: emailTo.trim(),
           emailCc: emailCc.trim(),
@@ -238,36 +273,37 @@ export function FollowUpEmailSection({
           emailDelayMinutes: delayMinutes,
           emailExtraFields: extraFields,
           emailAttachments: attachments,
-        });
-
-        if (result.ok) {
-          setSaved((prev) => ({
-            ...prev,
-            emailEnabled: enabled,
-            emailTo: emailTo.trim(),
-            emailCc: emailCc.trim(),
-            emailSubject: subject.trim(),
-            emailBody: body,
-            emailDelayMinutes: delayMinutes,
-            emailExtraFields: extraFields,
-            emailAttachments: attachments,
-          }));
-          setFeedback({ type: "success", text: result.message });
-        } else {
-          setFeedback({ type: "error", text: result.message });
-        }
-      } catch {
-        setFeedback({
-          type: "error",
-          text: "Could not save follow-up email settings. Please try again.",
-        });
+        }));
+        setAttachmentUploaded(false);
+        saveFeedback.succeed(
+          JSON.stringify({
+            enabled,
+            emailTo,
+            emailCc,
+            subject,
+            body,
+            delayMinutes,
+            extraFields,
+            attachments,
+          })
+        );
+        setFeedback({ type: "success", text: result.message });
+      } else {
+        saveFeedback.fail();
+        setFeedback({ type: "error", text: result.message });
       }
-    });
+    } catch {
+      saveFeedback.fail();
+      setFeedback({
+        type: "error",
+        text: "Could not save follow-up email settings. Please try again.",
+      });
+    }
   };
 
   const handleCancelJob = (jobId: string) => {
     setFeedback(null);
-    startTransition(async () => {
+    startCancelTransition(async () => {
       try {
         const result = await cancelScheduledJobAction(jobId);
         if (result.ok) {
@@ -657,7 +693,13 @@ export function FollowUpEmailSection({
               className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
             >
               <Upload className="size-3.5" />
-              <span>{uploadingAttachment ? "Uploading..." : "Attach File"}</span>
+              <span>
+                {uploadingAttachment
+                  ? "Uploading..."
+                  : attachmentUploaded
+                    ? "Uploaded ✓"
+                    : "Attach File"}
+              </span>
             </button>
           </div>
 
@@ -748,11 +790,16 @@ export function FollowUpEmailSection({
           </button>
           <button
             type="button"
-            onClick={handleSave}
+            onClick={() => void handleSave()}
             disabled={isPending}
             className="inline-flex h-10 items-center justify-center rounded-lg bg-[#335CFF] text-sm font-medium text-white transition-colors hover:bg-[#294EE0] disabled:opacity-60"
           >
-            {isPending ? "Updating..." : "Update"}
+            {saveFeedback.getLabel({
+              idle: "Update",
+              pending: "Updating...",
+              saved: "Updated ✓",
+              error: "Try Again",
+            })}
           </button>
         </div>
       </div>

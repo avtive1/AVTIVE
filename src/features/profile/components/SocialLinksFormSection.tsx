@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ExtractedSocialLink } from "@/features/onboarding/onboarding.types";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 import { saveSocialLinksAction } from "../profile.actions";
 import { SUPPORTED_SOCIAL_PLATFORMS } from "../profile.schemas";
 import { MissingFieldBadge } from "./MissingFieldBadge";
@@ -28,7 +29,9 @@ export function SocialLinksFormSection({
   onChange,
   onSaved,
 }: SocialLinksFormSectionProps) {
-  const [saving, setSaving] = useState(false);
+  const formSignature = useMemo(() => JSON.stringify(links), [links]);
+  const saveFeedback = useActionFeedback(formSignature);
+  const saving = saveFeedback.isPending;
   const [formError, setFormError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
 
@@ -44,6 +47,7 @@ export function SocialLinksFormSection({
   };
 
   const handleDiscard = () => {
+    saveFeedback.reset();
     onChange(savedLinks);
     setFormError("");
     setStatusMessage("Restored last saved social links.");
@@ -51,9 +55,10 @@ export function SocialLinksFormSection({
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (saving) return;
     setFormError("");
     setStatusMessage("");
-    setSaving(true);
+    saveFeedback.start();
 
     try {
       const nonEmpty = links.filter((item) => item.username.trim().length > 0);
@@ -61,16 +66,17 @@ export function SocialLinksFormSection({
 
       if (!result.ok) {
         setFormError(result.formError);
+        saveFeedback.fail();
         return;
       }
 
       const normalized = result.data?.links ?? nonEmpty;
       onSaved(normalized);
+      saveFeedback.succeed(JSON.stringify(normalized));
       setStatusMessage(result.message);
     } catch {
       setFormError("Network error while saving social links. Please try again.");
-    } finally {
-      setSaving(false);
+      saveFeedback.fail();
     }
   };
 
@@ -115,7 +121,7 @@ export function SocialLinksFormSection({
                         )
                       );
                     }}
-                    className="max-w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-800 outline-none focus:border-[#335CFF]"
+                    className="h-11 max-w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 text-xs font-medium text-gray-800 outline-none focus:border-[#335CFF] focus:ring-3 focus:ring-[#335CFF]/20"
                   >
                     {SUPPORTED_SOCIAL_PLATFORMS.map((opt) => (
                       <option
@@ -143,7 +149,7 @@ export function SocialLinksFormSection({
                   </button>
                 </div>
 
-                <div className="flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white focus-within:border-[#335CFF] sm:flex-row sm:items-center">
+                <div className="flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white focus-within:border-[#335CFF] focus-within:ring-3 focus-within:ring-[#335CFF]/20 sm:flex-row sm:items-center">
                   {!/^https?:\/\//i.test(row.username.trim()) ? (
                     <span className="truncate border-b border-gray-200 bg-[#F9FAFB] px-3 py-1.5 text-[11px] text-gray-500 sm:shrink-0 sm:border-r sm:border-b-0 sm:py-2.5 sm:text-xs">
                       {meta.domainPrefix}
@@ -212,7 +218,12 @@ export function SocialLinksFormSection({
           size="xl"
           loading={saving}
         >
-          {saving ? "Updating..." : "Update"}
+          {saveFeedback.getLabel({
+            idle: "Update",
+            pending: "Updating...",
+            saved: "Updated ✓",
+            error: "Try Again",
+          })}
         </Button>
       </div>
     </form>

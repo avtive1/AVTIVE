@@ -307,6 +307,18 @@ export const userInfoSchema = z.object({
     .max(120, "Organization must be 120 characters or fewer.")
     .optional()
     .default(""),
+  city: z
+    .string()
+    .trim()
+    .max(100, "City must be 100 characters or fewer.")
+    .optional()
+    .default(""),
+  country: z
+    .string()
+    .trim()
+    .max(100, "Country must be 100 characters or fewer.")
+    .optional()
+    .default(""),
   location: z
     .string()
     .trim()

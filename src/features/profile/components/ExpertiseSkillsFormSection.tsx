@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,12 +12,10 @@ import type {
   ExtractedPortfolioLink,
   ExtractedSkillItem,
 } from "@/features/onboarding/onboarding.types";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 import { saveExpertiseSkillsAction } from "../profile.actions";
 import { PORTFOLIO_PLATFORMS } from "../profile.schemas";
-import {
-  MISSING_FIELD_INPUT_CLASS,
-  MissingFieldBadge,
-} from "./MissingFieldBadge";
+import { MissingFieldBadge } from "./MissingFieldBadge";
 
 export type ExpertiseFormValues = {
   services: string[];
@@ -49,7 +47,9 @@ export function ExpertiseSkillsFormSection({
     missingSkills ||
     (values.skills.length === 0 && values.services.length === 0);
   const [serviceDraft, setServiceDraft] = useState("");
-  const [saving, setSaving] = useState(false);
+  const formSignature = useMemo(() => JSON.stringify(values), [values]);
+  const saveFeedback = useActionFeedback(formSignature);
+  const saving = saveFeedback.isPending;
   const [formError, setFormError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
 
@@ -90,6 +90,7 @@ export function ExpertiseSkillsFormSection({
   };
 
   const handleDiscard = () => {
+    saveFeedback.reset();
     onChange(savedValues);
     setFormError("");
     setStatusMessage("Restored last saved expertise and skills.");
@@ -97,9 +98,10 @@ export function ExpertiseSkillsFormSection({
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (saving) return;
     setFormError("");
     setStatusMessage("");
-    setSaving(true);
+    saveFeedback.start();
 
     try {
       const cleanedPortfolios = values.portfolioLinks.filter((item) =>
@@ -112,18 +114,20 @@ export function ExpertiseSkillsFormSection({
 
       if (!result.ok) {
         setFormError(result.formError);
+        saveFeedback.fail();
         return;
       }
 
-      onSaved({
+      const nextSaved = {
         ...values,
         portfolioLinks: result.data?.portfolioLinks ?? cleanedPortfolios,
-      });
+      };
+      onSaved(nextSaved);
+      saveFeedback.succeed(JSON.stringify(nextSaved));
       setStatusMessage(result.message);
     } catch {
       setFormError("Network error while saving expertise and skills. Please try again.");
-    } finally {
-      setSaving(false);
+      saveFeedback.fail();
     }
   };
 
@@ -164,11 +168,7 @@ export function ExpertiseSkillsFormSection({
             onChange={(e) => setServiceDraft(e.target.value)}
             onKeyDown={(e) => handleChipKeyDown(e, addService)}
             placeholder="Add Services (press Enter)"
-            className={`h-11 min-w-0 flex-1 rounded-xl text-sm ${
-              showMissingSkillsOrServices
-                ? MISSING_FIELD_INPUT_CLASS
-                : "border-gray-200 bg-white"
-            }`}
+            className="h-11 min-w-0 flex-1 rounded-xl border-gray-200 bg-white text-sm"
           />
           <Button
             type="button"
@@ -372,7 +372,12 @@ export function ExpertiseSkillsFormSection({
           size="xl"
           loading={saving}
         >
-          {saving ? "Updating..." : "Update"}
+          {saveFeedback.getLabel({
+            idle: "Update",
+            pending: "Updating...",
+            saved: "Updated ✓",
+            error: "Try Again",
+          })}
         </Button>
       </div>
     </form>

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { dispatchUserNotification } from "@/features/notifications/notifications.server";
 import { hasModulePermission } from "@/features/workspaces/permissions";
 import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
+import { formatCityCountry } from "@/lib/location/location-utils";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { validateAndNormalizePhone } from "@/lib/validation/phone";
@@ -101,6 +102,10 @@ export async function saveUserInfoAction(
   }
 
   const data = parsed.data;
+  const cleanCity = (data.city ?? "").trim();
+  const cleanCountry = (data.country ?? "").trim();
+  const composedLocation =
+    formatCityCountry(cleanCity, cleanCountry) || (data.location ?? "").trim();
   const fallbackSlug = `${sanitizeSlugInput(data.name).slice(0, 40) || "member"}-${user.id
     .replace(/-/g, "")
     .slice(0, 6)
@@ -125,13 +130,15 @@ export async function saveUserInfoAction(
       };
     }
 
-    const { error: wsCardErr } = await supabase.from("workspace_cards").upsert(
+    let { error: wsCardErr } = await supabase.from("workspace_cards").upsert(
       {
         workspace_id: wsCtx.workspaceId,
         name: data.name,
         title: data.title,
         organization: data.organization || null,
-        location: data.location || null,
+        city: cleanCity || null,
+        country: cleanCountry || null,
+        location: composedLocation || null,
         about: data.about || null,
         username_slug: finalSlug,
         is_public: data.isPublic,
@@ -141,6 +148,26 @@ export async function saveUserInfoAction(
       },
       { onConflict: "workspace_id" }
     );
+
+    if (wsCardErr && isMissingColumnError(wsCardErr.message ?? "")) {
+      const wsFallback = await supabase.from("workspace_cards").upsert(
+        {
+          workspace_id: wsCtx.workspaceId,
+          name: data.name,
+          title: data.title,
+          organization: data.organization || null,
+          location: composedLocation || null,
+          about: data.about || null,
+          username_slug: finalSlug,
+          is_public: data.isPublic,
+          avatar_url: data.avatarUrl ?? null,
+          cover_url: data.coverUrl ?? null,
+          updated_at: now,
+        },
+        { onConflict: "workspace_id" }
+      );
+      wsCardErr = wsFallback.error;
+    }
 
     if (wsCardErr) {
       if (wsCardErr.code === "23505" || wsCardErr.message?.includes("username_slug")) {
@@ -175,7 +202,9 @@ export async function saveUserInfoAction(
     name: data.name,
     title: data.title,
     organization: data.organization || null,
-    location: data.location || null,
+    city: cleanCity || null,
+    country: cleanCountry || null,
+    location: composedLocation || null,
     about: data.about || null,
     username_slug: finalSlug,
     is_public: data.isPublic,
@@ -190,20 +219,40 @@ export async function saveUserInfoAction(
   let usedLegacyFallback = false;
 
   if (error && isMissingColumnError(error.message ?? "")) {
-    usedLegacyFallback = true;
-    const fallbackRes = await supabase.from("profiles").upsert(
+    const locationOnlyRes = await supabase.from("profiles").upsert(
       {
         id: user.id,
         name: data.name,
         title: data.title,
+        organization: data.organization || null,
+        location: composedLocation || null,
         about: data.about || null,
+        username_slug: finalSlug,
+        is_public: data.isPublic,
         avatar_url: data.avatarUrl ?? null,
         cover_url: data.coverUrl ?? null,
         updated_at: now,
       },
       { onConflict: "id" }
     );
-    error = fallbackRes.error;
+    error = locationOnlyRes.error;
+
+    if (error && isMissingColumnError(error.message ?? "")) {
+      usedLegacyFallback = true;
+      const fallbackRes = await supabase.from("profiles").upsert(
+        {
+          id: user.id,
+          name: data.name,
+          title: data.title,
+          about: data.about || null,
+          avatar_url: data.avatarUrl ?? null,
+          cover_url: data.coverUrl ?? null,
+          updated_at: now,
+        },
+        { onConflict: "id" }
+      );
+      error = fallbackRes.error;
+    }
   }
 
   if (error) {

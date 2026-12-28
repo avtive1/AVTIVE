@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { Bell, Mail, Save } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Switch } from "@/components/ui/switch";
 import { DashboardToolShell } from "@/features/dashboard/components/DashboardToolShell";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 import { saveNotificationPreferencesAction } from "../notifications.actions";
 import type { NotificationPreferencesState } from "../notifications.queries";
 
@@ -28,17 +29,32 @@ export function NotificationPreferencesEditor({
     type: "success" | "error";
     text: string;
   } | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const prefsSignature = useMemo(() => JSON.stringify(prefs), [prefs]);
+  const saveFeedback = useActionFeedback(prefsSignature);
+  const isPending = saveFeedback.isPending;
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (isPending) return;
     setFeedback(null);
-    startTransition(async () => {
+    saveFeedback.start();
+    try {
       const res = await saveNotificationPreferencesAction(prefs);
       setFeedback({
         type: res.ok ? "success" : "error",
         text: res.message,
       });
-    });
+      if (res.ok) {
+        saveFeedback.succeed(prefsSignature);
+      } else {
+        saveFeedback.fail();
+      }
+    } catch {
+      setFeedback({
+        type: "error",
+        text: "Could not save notification preferences. Please try again.",
+      });
+      saveFeedback.fail();
+    }
   };
 
   return (
@@ -201,7 +217,14 @@ export function NotificationPreferencesEditor({
               className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#335CFF] px-5 text-xs font-semibold text-white hover:bg-[#294EE0] disabled:opacity-50"
             >
               <Save className="size-3.5" />
-              <span>{isPending ? "Saving..." : "Save Preferences"}</span>
+              <span>
+                {saveFeedback.getLabel({
+                  idle: "Save Preferences",
+                  pending: "Saving...",
+                  saved: "Saved ✓",
+                  error: "Try Again",
+                })}
+              </span>
             </button>
           </div>
         </section>
