@@ -423,7 +423,7 @@ export async function updateConnectionStatusAction(input: {
   const connLookup = supabase
     .from("connections")
     .select(
-      "id, user_id, workspace_id, department_name, status, contact_name, contact_email"
+      "id, user_id, workspace_id, department_name, status, contact_name, contact_email, source"
     )
     .eq("id", parsed.data.connectionId);
 
@@ -564,6 +564,23 @@ export async function updateConnectionStatusAction(input: {
       }
     }
 
+    // Mirror accepted connection atomically/idempotently to Person B's personal account
+    // when the submitter has an existing Avtive account.
+    if (recipientEmail && isServerSupabaseAdminConfigured()) {
+      await mirrorAcceptedConnectionToSubmitter({
+        ownerUserId: existingConn.user_id,
+        ownerWorkspaceId: wsCtx.workspaceId ?? null,
+        ownerConnectionId: existingConn.id,
+        ownerFallbackName:
+          (typeof user.user_metadata?.full_name === "string" &&
+            user.user_metadata.full_name.trim()) ||
+          "An Avtive member",
+        source: existingConn.source || "share",
+        recipientEmail,
+        acceptedAt: now,
+      });
+    }
+
     if (!recipientEmail) {
       console.info("[leads/accept] acceptance email skipped: no contact email", {
         connectionId: existingConn.id,
@@ -645,6 +662,227 @@ export async function updateConnectionStatusAction(input: {
     ok: true,
     message: `Connection marked as ${parsed.data.status}.${emailNote}`,
   };
+}
+
+/**
+ * Atomically/idempotently mirrors a newly accepted connection from Person A's
+ * account into Person B's personal account (`connections` + `contacts` + in-app
+ * notification) when Person B already has an Avtive account matching `recipientEmail`.
+ * Never throws so Person A's acceptance succeeds cleanly even if mirroring encounters
+ * a transient lookup error.
+ */
+async function mirrorAcceptedConnectionToSubmitter(params: {
+  ownerUserId: string;
+  ownerWorkspaceId: string | null;
+  ownerConnectionId: string;
+  ownerFallbackName: string;
+  source: string;
+  recipientEmail: string;
+  acceptedAt: string;
+}): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    const normalizedEmail = params.recipientEmail.trim().toLowerCase();
+    if (!normalizedEmail) return;
+
+    // Resolve submitter Avtive user ID via contact_information first, then auth users fallback
+    let submitterUserId: string | null = null;
+    const { data: contactInfoMatch } = await admin
+      .from("contact_information")
+      .select("user_id")
+      .ilike("email", normalizedEmail)
+      .limit(1)
+      .maybeSingle();
+
+    if (contactInfoMatch?.user_id) {
+      submitterUserId = contactInfoMatch.user_id;
+    } else {
+      const { data: usersPage } = await admin.auth.admin.listUsers({
+        page: 1,
+        perPage: 200,
+      });
+      const authMatch = usersPage?.users?.find(
+        (u) => (u.email ?? "").trim().toLowerCase() === normalizedEmail
+      );
+      if (authMatch?.id) {
+        submitterUserId = authMatch.id;
+      }
+    }
+
+    if (!submitterUserId || submitterUserId === params.ownerUserId) {
+      return;
+    }
+
+    // Link Person A's existing contact row with Person B's Avtive user ID
+    await admin
+      .from("contacts")
+      .update({
+        matched_avtive_user_id: submitterUserId,
+        relationship_type: "confirmed_avtive_connection",
+        updated_at: params.acceptedAt,
+      })
+      .eq("connection_id", params.ownerConnectionId);
+
+    // Load Person A's public card details for the reciprocal entry
+    const [wsCardRes, profileRes, ownerContactRes] = await Promise.all([
+      params.ownerWorkspaceId
+        ? admin
+            .from("workspace_cards")
+            .select(
+              "name, title, organization, location, username_slug, contact_email, contact_phone, contact_website"
+            )
+            .eq("workspace_id", params.ownerWorkspaceId)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      admin
+        .from("profiles")
+        .select("name, title, organization, location, username_slug")
+        .eq("id", params.ownerUserId)
+        .maybeSingle(),
+      admin
+        .from("contact_information")
+        .select("email, phone, website")
+        .eq("user_id", params.ownerUserId)
+        .maybeSingle(),
+    ]);
+
+    const wsCard = wsCardRes.data;
+    const profile = profileRes.data;
+    const ownerContact = ownerContactRes.data;
+
+    const ownerName =
+      wsCard?.name?.trim() ||
+      profile?.name?.trim() ||
+      params.ownerFallbackName;
+    const ownerTitle = wsCard?.title?.trim() || profile?.title?.trim() || null;
+    const ownerCompany =
+      wsCard?.organization?.trim() || profile?.organization?.trim() || null;
+    const ownerLocation =
+      wsCard?.location?.trim() || profile?.location?.trim() || null;
+    const ownerHandle =
+      wsCard?.username_slug?.trim() || profile?.username_slug?.trim() || null;
+    const ownerEmail =
+      wsCard?.contact_email?.trim() || ownerContact?.email?.trim() || null;
+    const ownerPhone =
+      wsCard?.contact_phone?.trim() || ownerContact?.phone?.trim() || null;
+    const ownerWebsite =
+      wsCard?.contact_website?.trim() || ownerContact?.website?.trim() || null;
+
+    // Idempotent reciprocal connection keyed by `mirror:<ownerConnectionId>`
+    const dedupeKey = `mirror:${params.ownerConnectionId}`;
+    const { data: existingMirrorConn } = await admin
+      .from("connections")
+      .select("id")
+      .eq("user_id", submitterUserId)
+      .is("workspace_id", null)
+      .eq("dedupe_key", dedupeKey)
+      .maybeSingle();
+
+    let reciprocalConnectionId = existingMirrorConn?.id ?? null;
+
+    if (!reciprocalConnectionId) {
+      const { data: insertedConn, error: insertConnErr } = await admin
+        .from("connections")
+        .insert({
+          user_id: submitterUserId,
+          workspace_id: null,
+          contact_name: ownerName,
+          contact_title: ownerTitle,
+          contact_company: ownerCompany,
+          contact_email: ownerEmail,
+          contact_phone: ownerPhone,
+          contact_website: ownerWebsite,
+          contact_handle: ownerHandle,
+          location: ownerLocation,
+          source: params.source,
+          status: "accepted",
+          follow_up_status: "none",
+          dedupe_key: dedupeKey,
+          meeting_at: params.acceptedAt,
+          responded_at: params.acceptedAt,
+          updated_at: params.acceptedAt,
+        })
+        .select("id")
+        .maybeSingle();
+
+      if (insertConnErr) {
+        console.warn("[leads/accept] reciprocal connection insert skipped", {
+          ownerConnectionId: params.ownerConnectionId,
+          code: insertConnErr.code,
+        });
+      } else {
+        reciprocalConnectionId = insertedConn?.id ?? null;
+      }
+    }
+
+    // Idempotent reciprocal contact entry for Person B
+    const { data: existingMirrorContact } = await admin
+      .from("contacts")
+      .select("id")
+      .eq("user_id", submitterUserId)
+      .is("workspace_id", null)
+      .eq("matched_avtive_user_id", params.ownerUserId)
+      .limit(1)
+      .maybeSingle();
+
+    if (existingMirrorContact?.id) {
+      await admin
+        .from("contacts")
+        .update({
+          connection_id: reciprocalConnectionId,
+          relationship_type: "confirmed_avtive_connection",
+          is_disconnected: false,
+          disconnected_at: null,
+          updated_at: params.acceptedAt,
+        })
+        .eq("id", existingMirrorContact.id);
+    } else {
+      await admin.from("contacts").insert({
+        user_id: submitterUserId,
+        workspace_id: null,
+        connection_id: reciprocalConnectionId,
+        matched_avtive_user_id: params.ownerUserId,
+        relationship_type: "confirmed_avtive_connection",
+        full_name: ownerName,
+        title: ownerTitle,
+        company: ownerCompany,
+        email: ownerEmail,
+        phone: ownerPhone,
+        website: ownerWebsite,
+        handle: ownerHandle,
+        location: ownerLocation,
+        source: params.source,
+        is_disconnected: false,
+        updated_at: params.acceptedAt,
+      });
+    }
+
+    // Insert in-app notification for Person B without dispatching a duplicate email
+    const { data: prefs } = await admin
+      .from("notification_preferences")
+      .select("in_app_enabled, networking_events_in_app")
+      .eq("user_id", submitterUserId)
+      .maybeSingle();
+
+    const inAppAllowed =
+      (prefs?.in_app_enabled ?? true) &&
+      (prefs?.networking_events_in_app ?? true);
+
+    if (inAppAllowed) {
+      await admin.from("notifications").insert({
+        user_id: submitterUserId,
+        type: "connection_responded",
+        title: "Connection Accepted",
+        body: `${ownerName} accepted your connection request. They are now in your Contacts.`,
+        connection_id: reciprocalConnectionId,
+      });
+    }
+  } catch (err) {
+    console.error("[leads/accept] mirror accepted connection failed", {
+      ownerConnectionId: params.ownerConnectionId,
+      message: err instanceof Error ? err.message : "unknown_error",
+    });
+  }
 }
 
 /**

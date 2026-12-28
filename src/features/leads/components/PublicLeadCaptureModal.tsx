@@ -45,6 +45,7 @@ type PublicLeadCaptureModalProps = {
   ownerName: string;
   source: PublicLeadSource;
   config: LeadCaptureConfig;
+  blocking?: boolean;
 };
 
 type SubmitState =
@@ -71,6 +72,7 @@ export function PublicLeadCaptureModal({
   ownerName,
   source,
   config,
+  blocking = false,
 }: PublicLeadCaptureModalProps) {
   const enabledFields = useMemo(
     () =>
@@ -127,7 +129,30 @@ export function PublicLeadCaptureModal({
   }, [handleSyncOfflineQueue]);
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  useModalFocusTrap(open, dialogRef, onClose);
+  const canDismiss =
+    !blocking ||
+    submitState.kind === "synced" ||
+    submitState.kind === "queued_offline";
+  const handleTrapClose = useCallback(() => {
+    if (canDismiss) onClose();
+  }, [canDismiss, onClose]);
+  useModalFocusTrap(open, dialogRef, handleTrapClose);
+
+  // Strictly lock document scrolling behind the modal on both desktop and mobile touch
+  useEffect(() => {
+    if (!open) return;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevBodyOverscroll = document.body.style.overscrollBehavior;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "none";
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.body.style.overscrollBehavior = prevBodyOverscroll;
+    };
+  }, [open]);
 
   if (!open) return null;
 
@@ -331,25 +356,27 @@ export function PublicLeadCaptureModal({
       aria-modal="true"
       aria-labelledby="public-lead-capture-title"
       onClick={(event) => {
-        if (event.target === event.currentTarget) {
+        if (canDismiss && event.target === event.currentTarget) {
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-none bg-black/55 p-4 backdrop-blur-xs"
     >
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="relative max-h-[90vh] w-full max-w-[420px] overflow-y-auto rounded-[24px] border border-gray-200 bg-white p-6 shadow-2xl outline-none"
+        className="relative max-h-[90dvh] w-full max-w-[420px] overflow-y-auto overscroll-contain rounded-[24px] border border-gray-200 bg-white p-6 shadow-2xl outline-none"
       >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close contact exchange form"
-          className="absolute top-4 right-4 inline-flex size-8 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-        >
-          <X className="size-4" />
-        </button>
+        {canDismiss ? (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close contact exchange form"
+            className="absolute top-4 right-4 inline-flex size-8 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+          >
+            <X className="size-4" />
+          </button>
+        ) : null}
 
         <div className="flex flex-col items-center border-b border-gray-100 pb-4 text-center">
           <div className="mb-3 flex size-12 items-center justify-center rounded-full border border-gray-100 bg-[#F9FAFB] shadow-2xs">
@@ -566,6 +593,15 @@ export function PublicLeadCaptureModal({
                 {submitState.message}
               </p>
             ) : null}
+
+            <div className="rounded-xl border border-gray-200 bg-[#F9FAFB] px-3 py-2.5 text-xs text-gray-700">
+              <p className="font-semibold text-gray-900">
+                Would you like to confirm this connection?
+              </p>
+              <p className="mt-0.5 text-[11px] text-gray-500">
+                Submitting sends a pending connection request to {ownerName}.
+              </p>
+            </div>
 
             <button
               type="submit"

@@ -23,7 +23,12 @@ export function MarketingNavbar({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const anchorPrefix = homeHref === "/" ? "" : homeHref;
-  const authEntryHref = buildMarketingToAppHref("/signup", {
+  const loginHref = buildMarketingToAppHref("/login", {
+    source: "marketing_navbar",
+    incomingParams: searchParams,
+    currentHost,
+  });
+  const signupHref = buildMarketingToAppHref("/signup", {
     source: "marketing_navbar",
     incomingParams: searchParams,
     currentHost,
@@ -59,10 +64,16 @@ export function MarketingNavbar({
 
           <div className="flex shrink-0 items-center gap-2">
             <Link
-              href={authEntryHref}
+              href={loginHref}
+              className="hidden h-10 items-center justify-center rounded-[10px] border border-gray-200 bg-white px-4 text-xs font-semibold whitespace-nowrap text-gray-800 transition-colors hover:border-gray-300 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#335CFF] focus-visible:ring-offset-2 sm:inline-flex sm:text-sm"
+            >
+              Log In
+            </Link>
+            <Link
+              href={signupHref}
               className="inline-flex h-10 items-center justify-center rounded-[10px] bg-[#0A3E94] px-4 text-xs font-semibold whitespace-nowrap text-white shadow-xs transition-colors hover:bg-[#083173] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A3E94] focus-visible:ring-offset-2 sm:px-5 sm:text-sm"
             >
-              {t("loginSignup")}
+              Sign Up
             </Link>
 
             <button
@@ -97,13 +108,20 @@ export function MarketingNavbar({
                   {item.label}
                 </Link>
               ))}
-              <div className="mt-3 border-t border-gray-100 pt-3">
+              <div className="mt-3 flex flex-col gap-2 border-t border-gray-100 pt-3">
                 <Link
-                  href={authEntryHref}
+                  href={loginHref}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="inline-flex h-10 w-full items-center justify-center rounded-lg border border-gray-200 bg-white text-sm font-semibold text-gray-800 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#335CFF] focus-visible:ring-offset-2"
+                >
+                  Log In
+                </Link>
+                <Link
+                  href={signupHref}
                   onClick={() => setMobileMenuOpen(false)}
                   className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#0A3E94] text-sm font-semibold text-white transition-colors hover:bg-[#083173] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A3E94] focus-visible:ring-offset-2"
                 >
-                  {t("loginSignup")}
+                  Sign Up
                 </Link>
               </div>
             </nav>

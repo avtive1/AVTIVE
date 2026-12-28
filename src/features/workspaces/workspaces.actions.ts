@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { buildAvtiveEmailLogoHtml } from "@/features/notifications/connection-emails";
 import {
   dispatchUserNotification,
   dispatchWorkspaceMembersNotification,
@@ -93,6 +94,9 @@ function buildWorkspaceInviteEmailHtml(params: {
       <tr>
         <td align="center">
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:16px;padding:32px;">
+            <tr>
+              <td style="padding-bottom:20px;">${buildAvtiveEmailLogoHtml()}</td>
+            </tr>
             <tr>
               <td style="font-size:20px;font-weight:700;color:#111827;padding-bottom:12px;">${heading}</td>
             </tr>
@@ -1731,5 +1735,181 @@ export async function respondToWorkspaceInviteAction(input: {
       status === "accepted"
         ? `You joined "${workspaceName}".`
         : `You declined the invitation to "${workspaceName}".`,
+  };
+}
+
+/**
+ * Owner/Admin toggle controlling whether authorized team members may share
+ * the workspace invitation link with prospective members (all joins still
+ * require explicit owner/admin approval).
+ */
+export async function setWorkspaceInviteSharingAction(input: {
+  workspaceId: string;
+  allowMemberInviteSharing: boolean;
+}): Promise<WorkspaceActionResult<{ allowMemberInviteSharing: boolean }>> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, formError: "Supabase backend is not configured." };
+  }
+
+  const parsed = z
+    .object({
+      workspaceId: z.string().uuid(),
+      allowMemberInviteSharing: z.boolean(),
+    })
+    .safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, formError: "Invalid invite sharing setting." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { ok: false, formError: "Your session has expired. Please sign in again." };
+  }
+
+  const { data: membership } = await supabase
+    .from("workspace_members")
+    .select("role")
+    .eq("workspace_id", parsed.data.workspaceId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  const role = normalizeWorkspaceRole(membership?.role);
+  if (!canManageWorkspaceMembers(role)) {
+    return {
+      ok: false,
+      formError:
+        "Only workspace Owners or Admins can change invite-link sharing permissions.",
+    };
+  }
+
+  const { error } = await supabase
+    .from("workspaces")
+    .update({
+      allow_member_invite_sharing: parsed.data.allowMemberInviteSharing,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", parsed.data.workspaceId);
+
+  if (error) {
+    return {
+      ok: false,
+      formError: missingWorkspacesTableNotice(error) ?? error.message,
+    };
+  }
+
+  revalidateWorkspaceViews();
+  return {
+    ok: true,
+    data: { allowMemberInviteSharing: parsed.data.allowMemberInviteSharing },
+    message: parsed.data.allowMemberInviteSharing
+      ? "Authorized members can now share invitation links. Owner approval is still required."
+      : "Member invite-link sharing disabled.",
+  };
+}
+
+/**
+ * Atomically approves or rejects a pending workspace join request using the
+ * server-side SECURITY DEFINER RPCs (`approve_workspace_join_request` /
+ * `reject_workspace_join_request`) enforcing Owner/Admin permissions.
+ */
+export async function reviewWorkspaceJoinRequestAction(input: {
+  requestId: string;
+  decision: "accepted" | "rejected";
+}): Promise<WorkspaceActionResult<{ status: string; workspaceId?: string }>> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, formError: "Supabase backend is not configured." };
+  }
+
+  const parsed = z
+    .object({
+      requestId: z.string().uuid(),
+      decision: z.enum(["accepted", "rejected"]),
+    })
+    .safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, formError: "Invalid join request action." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { ok: false, formError: "Your session has expired. Please sign in again." };
+  }
+
+  const rpcName =
+    parsed.data.decision === "accepted"
+      ? "approve_workspace_join_request"
+      : "reject_workspace_join_request";
+
+  const { data, error } = await supabase.rpc(rpcName, {
+    p_request_id: parsed.data.requestId,
+  });
+
+  if (error) {
+    return {
+      ok: false,
+      formError: missingWorkspacesTableNotice(error) ?? error.message,
+    };
+  }
+
+  const rec =
+    data && typeof data === "object" && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : {};
+  const status = String(rec.status ?? "unknown");
+
+  if (status === "forbidden" || status === "unauthorized") {
+    return {
+      ok: false,
+      formError: "Only workspace Owners or Admins can review join requests.",
+    };
+  }
+  if (status === "not_found") {
+    return { ok: false, formError: "Join request was not found." };
+  }
+  if (status !== parsed.data.decision) {
+    return {
+      ok: false,
+      formError: `Join request is already ${status}.`,
+    };
+  }
+
+  const applicantUserId =
+    typeof rec.user_id === "string" ? rec.user_id : null;
+  const workspaceId =
+    typeof rec.workspace_id === "string" ? rec.workspace_id : undefined;
+
+  if (applicantUserId) {
+    await dispatchUserNotification({
+      userId: applicantUserId,
+      category: "workspace",
+      type:
+        status === "accepted"
+          ? "workspace_member_joined"
+          : "workspace_member_removed",
+      title:
+        status === "accepted"
+          ? "Workspace Join Request Approved"
+          : "Workspace Join Request Declined",
+      body:
+        status === "accepted"
+          ? "Your request to join the workspace has been approved. Open your workspace selector to access it."
+          : "Your request to join the workspace was declined by an administrator.",
+    });
+  }
+
+  revalidateWorkspaceViews();
+  return {
+    ok: true,
+    data: { status, workspaceId },
+    message:
+      status === "accepted"
+        ? "Join request approved and member added."
+        : "Join request declined.",
   };
 }

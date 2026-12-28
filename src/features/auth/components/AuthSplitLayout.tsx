@@ -44,7 +44,7 @@ export function AuthSplitLayout({
 
   if (isPortraitHeroLayout && leftArtwork) {
     return (
-      <div className="flex min-h-screen w-full flex-col overflow-x-hidden bg-white lg:flex-row">
+      <div className="flex min-h-screen w-full flex-col overflow-x-clip bg-white lg:flex-row">
         {/* Left Panel: full-height edge-to-edge portrait photograph + transparent top-left Avtive logo ONLY */}
         <aside className="relative flex w-full shrink-0 flex-col bg-[#F9FAFB] lg:sticky lg:top-0 lg:h-dvh lg:w-1/2 lg:overflow-hidden">
           <div className="flex w-full items-center justify-start px-5 py-4 lg:pointer-events-none lg:absolute lg:top-10 lg:left-10 lg:z-20 lg:w-auto lg:p-0">
@@ -124,7 +124,7 @@ export function AuthSplitLayout({
   }
 
   return (
-    <div className="flex min-h-screen w-full overflow-x-hidden bg-white">
+    <div className="flex min-h-screen w-full overflow-x-clip bg-white">
       {/* Desktop Left Branding Panel */}
       <aside
         className={`relative hidden lg:flex lg:w-1/2 flex-col justify-between overflow-hidden ${variant === "cloud"

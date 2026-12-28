@@ -15,6 +15,8 @@ import type {
   WorkspaceInvitationRecord,
   WorkspaceInvitationStatus,
   WorkspaceInvitePreview,
+  WorkspaceJoinRequestRecord,
+  WorkspaceJoinRequestStatus,
   WorkspaceLifecycleStatus,
   WorkspaceMemberRecord,
   WorkspaceModulePermissions,
@@ -217,7 +219,7 @@ export const getUserWorkspacesState = cache(async function getUserWorkspacesStat
   let { data: initialWorkspaceRows, error: wsError } = await supabase
     .from("workspaces")
     .select(
-      "id, owner_user_id, name, slug, workspace_type, description, icon_url, is_personal, status, deactivated_at, deletion_requested_at, scheduled_purge_at, archived_at, created_at"
+      "id, owner_user_id, name, slug, workspace_type, description, icon_url, is_personal, status, deactivated_at, deletion_requested_at, scheduled_purge_at, archived_at, allow_member_invite_sharing, created_at"
     )
     .order("is_personal", { ascending: false })
     .order("created_at", { ascending: true });
@@ -226,7 +228,8 @@ export const getUserWorkspacesState = cache(async function getUserWorkspacesStat
     wsError &&
     (wsError.code === "42703" ||
       wsError.message?.includes("workspace_type") ||
-      wsError.message?.includes("status"))
+      wsError.message?.includes("status") ||
+      wsError.message?.includes("allow_member_invite_sharing"))
   ) {
     const legacyWs = await supabase
       .from("workspaces")
@@ -243,6 +246,7 @@ export const getUserWorkspacesState = cache(async function getUserWorkspacesStat
       deactivated_at: row.archived_at,
       deletion_requested_at: null,
       scheduled_purge_at: null,
+      allow_member_invite_sharing: false,
     }));
   }
 
@@ -330,7 +334,7 @@ export const getUserWorkspacesState = cache(async function getUserWorkspacesStat
       supabase
         .from("workspaces")
         .select(
-          "id, owner_user_id, name, slug, workspace_type, description, icon_url, is_personal, status, deactivated_at, deletion_requested_at, scheduled_purge_at, archived_at, created_at"
+          "id, owner_user_id, name, slug, workspace_type, description, icon_url, is_personal, status, deactivated_at, deletion_requested_at, scheduled_purge_at, archived_at, allow_member_invite_sharing, created_at"
         )
         .order("is_personal", { ascending: false })
         .order("created_at", { ascending: true }),
@@ -379,6 +383,7 @@ export const getUserWorkspacesState = cache(async function getUserWorkspacesStat
         deletionRequestedAt: row.deletion_requested_at ?? null,
         scheduledPurgeAt: row.scheduled_purge_at ?? null,
         archivedAt: row.archived_at,
+        allowMemberInviteSharing: Boolean(row.allow_member_invite_sharing),
         role,
         departmentName: mem.departmentName ?? null,
         modulePermissions: mem.modulePermissions ?? {},
@@ -601,17 +606,18 @@ export async function getWorkspaceCollaborationData(
   members: WorkspaceMemberRecord[];
   invitations: WorkspaceInvitationRecord[];
   viewerShares: WorkspaceViewerShareRecord[];
+  joinRequests: WorkspaceJoinRequestRecord[];
 }> {
   if (
     !isPublicSupabaseConfigured() ||
     workspaceId === PERSONAL_FALLBACK_WORKSPACE_ID
   ) {
-    return { members: [], invitations: [], viewerShares: [] };
+    return { members: [], invitations: [], viewerShares: [], joinRequests: [] };
   }
 
   const supabase = await createClient();
 
-  const [membersRes, invitesRes, sharesRes] = await Promise.all([
+  const [membersRes, invitesRes, sharesRes, joinReqRes] = await Promise.all([
     supabase.rpc("get_workspace_member_directory", {
       p_workspace_id: workspaceId,
     }),
@@ -633,6 +639,16 @@ export async function getWorkspaceCollaborationData(
           )
           .eq("workspace_id", workspaceId)
           .is("revoked_at", null)
+          .order("created_at", { ascending: false })
+          .limit(50)
+      : Promise.resolve({ data: [], error: null }),
+    canViewInvites
+      ? supabase
+          .from("workspace_join_requests")
+          .select(
+            "id, workspace_id, user_id, requested_role, status, message, reviewed_at, expires_at, created_at"
+          )
+          .eq("workspace_id", workspaceId)
           .order("created_at", { ascending: false })
           .limit(50)
       : Promise.resolve({ data: [], error: null }),
@@ -717,7 +733,55 @@ export async function getWorkspaceCollaborationData(
     createdAt: row.created_at,
   }));
 
-  return { members, invitations, viewerShares };
+  const rawJoinRequests = joinReqRes.error ? [] : joinReqRes.data ?? [];
+  const applicantIds = Array.from(new Set(rawJoinRequests.map((r) => r.user_id)));
+  const applicantProfiles = new Map<string, { name: string; email: string | null }>();
+  if (applicantIds.length > 0 && isServerSupabaseAdminConfigured()) {
+    try {
+      const admin = createAdminClient();
+      const [profilesRes, contactsRes] = await Promise.all([
+        admin
+          .from("profiles")
+          .select("id, name")
+          .in("id", applicantIds),
+        admin
+          .from("contact_information")
+          .select("user_id, email")
+          .in("user_id", applicantIds),
+      ]);
+      const emailByUser = new Map<string, string>();
+      for (const c of contactsRes.data ?? []) {
+        if (c.email) emailByUser.set(c.user_id, c.email);
+      }
+      for (const p of profilesRes.data ?? []) {
+        applicantProfiles.set(p.id, {
+          name: p.name?.trim() || "Avtive User",
+          email: emailByUser.get(p.id) ?? null,
+        });
+      }
+    } catch {
+      // Fall back gracefully without exposing internal errors
+    }
+  }
+
+  const joinRequests: WorkspaceJoinRequestRecord[] = rawJoinRequests.map((row) => {
+    const info = applicantProfiles.get(row.user_id);
+    return {
+      id: row.id,
+      workspaceId: row.workspace_id,
+      userId: row.user_id,
+      applicantName: info?.name || "Avtive User",
+      applicantEmail: info?.email ?? null,
+      requestedRole: row.requested_role === "viewer" ? "viewer" : "member",
+      status: row.status as WorkspaceJoinRequestStatus,
+      message: row.message ?? null,
+      reviewedAt: row.reviewed_at ?? null,
+      expiresAt: row.expires_at,
+      createdAt: row.created_at,
+    };
+  });
+
+  return { members, invitations, viewerShares, joinRequests };
 }
 
 /**

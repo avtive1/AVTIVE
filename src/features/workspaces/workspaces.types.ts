@@ -51,6 +51,7 @@ export type WorkspaceSummary = {
   deletionRequestedAt?: string | null;
   scheduledPurgeAt?: string | null;
   archivedAt: string | null;
+  allowMemberInviteSharing?: boolean;
   role: WorkspaceRole;
   departmentName?: string | null;
   modulePermissions?: WorkspaceModulePermissions;
@@ -93,6 +94,27 @@ export type WorkspaceInvitationStatus =
   | "rejected"
   | "revoked"
   | "expired";
+
+export type WorkspaceJoinRequestStatus =
+  | "pending"
+  | "accepted"
+  | "rejected"
+  | "expired"
+  | "revoked";
+
+export type WorkspaceJoinRequestRecord = {
+  id: string;
+  workspaceId: string;
+  userId: string;
+  applicantName: string;
+  applicantEmail: string | null;
+  requestedRole: "member" | "viewer";
+  status: WorkspaceJoinRequestStatus;
+  message: string | null;
+  reviewedAt: string | null;
+  expiresAt: string;
+  createdAt: string;
+};
 
 export type WorkspaceInvitationRecord = {
   id: string;

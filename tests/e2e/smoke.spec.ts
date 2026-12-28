@@ -77,7 +77,7 @@ const PUBLIC_AUTH_ROUTES = [
 ] as const;
 
 test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
-  test("root / serves landing page with #0A3E94 Login / Sign Up, Beta Access, plain-text footer CTA, +923223315222, and routes directly to /signup (My Self above My Team)", async ({
+  test("root / serves landing page with Log In + #0A3E94 Sign Up, Beta Access, plain-text footer CTAs, +923223315222, and routes directly to /signup (My Self above My Team)", async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -91,24 +91,27 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
       })
     ).toBeVisible();
 
-    // Navbar displays Beta Access and #0A3E94 Login / Sign Up (no Join Waitlist)
+    // Navbar displays Beta Access, Log In, and #0A3E94 Sign Up (no Join Waitlist)
     const banner = page.getByRole("banner");
-    const navLoginBtn = banner.getByRole("link", { name: /^Login \/ Sign Up$/i });
+    const navLoginBtn = banner.getByRole("link", { name: /^Log In$/i });
+    const navSignupBtn = banner.getByRole("link", { name: /^Sign Up$/i });
     await expect(navLoginBtn).toBeVisible();
+    await expect(navSignupBtn).toBeVisible();
     await expect(banner.getByRole("link", { name: /^Beta Access$/i })).toBeVisible();
     await expect(banner.getByRole("button", { name: /Join Waitlist/i })).toHaveCount(0);
-    await expect(banner.getByRole("link", { name: /^Login$/i })).toHaveCount(0);
     await expect(
       banner.getByRole("link", { name: /^Create Account$/i })
     ).toHaveCount(0);
-    const navBg = await navLoginBtn.evaluate(
+    const navBg = await navSignupBtn.evaluate(
       (el) => getComputedStyle(el).backgroundColor
     );
     expect(navBg).toBe("rgb(10, 62, 148)");
 
-    // Footer: plain text Login / Sign Up link, Beta Access link, and updated phone number
+    // Footer: plain text Sign Up & Log In links, Beta Access link, and updated phone number
     const footer = page.getByRole("contentinfo");
-    const footerLoginLink = footer.getByRole("link", { name: /^Login \/ Sign Up$/i });
+    const footerSignupLink = footer.getByRole("link", { name: /^Sign Up$/i });
+    const footerLoginLink = footer.getByRole("link", { name: /^Log In$/i });
+    await expect(footerSignupLink).toBeVisible();
     await expect(footerLoginLink).toBeVisible();
     const footerBg = await footerLoginLink.evaluate(
       (el) => getComputedStyle(el).backgroundColor
@@ -119,8 +122,8 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
     await expect(footer.locator('a[href="tel:+923223315222"]')).toBeVisible();
     await expect(footer.locator('a[href="https://wa.me/923223315222"]')).toBeVisible();
 
-    // Clicking "Login / Sign Up" opens /signup directly (NOT /welcome) with tab title "avtive"
-    await navLoginBtn.click();
+    // Clicking "Sign Up" opens /signup directly (NOT /welcome) with tab title "avtive"
+    await navSignupBtn.click();
     await expect(page).toHaveURL(/\/signup\?source=marketing_navbar$/);
     await expect(page).toHaveTitle("avtive");
     await expect(
@@ -536,12 +539,12 @@ test.describe("Integrated Marketing Website & Main App Navigation Suite", () => 
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    // Scroll back to Hero and verify unified Login / Sign Up routes directly to /signup preserving attribution -> /register
+    // Scroll back to Hero and verify Sign Up routes directly to /signup preserving attribution -> /register
     await page.evaluate(() => window.scrollTo(0, 0));
     await page
       .locator("main section")
       .first()
-      .getByRole("link", { name: /^Login \/ Sign Up$/i })
+      .getByRole("link", { name: /^Sign Up$/i })
       .click();
     await expect(page).toHaveURL(
       /\/signup\?source=marketing_hero&utm_source=launch_qa&utm_campaign=integration_test/
@@ -586,8 +589,11 @@ test.describe("Integrated Marketing Website & Main App Navigation Suite", () => 
       ).toBeVisible();
       await expect(page.getByRole("button", { name: /Join Waitlist/i })).toHaveCount(0);
       await expect(
-        page.locator("main").getByRole("link", { name: /^Login \/ Sign Up$/i })
+        page.locator("main").getByRole("link", { name: /^Sign Up$/i })
       ).toHaveAttribute("href", /\/signup\?source=marketing_beta_access/);
+      await expect(
+        page.locator("main").getByRole("link", { name: /^Log In$/i })
+      ).toHaveAttribute("href", /\/login\?source=marketing_beta_access/);
       await waitForVisibleImages(page, `/beta-access at ${vp.width}px`);
       const betaOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth

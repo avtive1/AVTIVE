@@ -3,17 +3,19 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BadgeCheck,
   Bell,
   ChevronRight,
+  ChevronUp,
   CreditCard,
   Download,
   HelpCircle,
   Layers,
   LayoutGrid,
   LogOut,
+  Palette,
   Settings,
   Shield,
   Star,
@@ -75,9 +77,35 @@ export function DashboardSidebar({
   const tNav = useTranslations("nav");
   const tCommon = useTranslations("common");
   const [signingOut, setSigningOut] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        profileMenuRef.current &&
+        !profileMenuRef.current.contains(e.target as Node)
+      ) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setProfileMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [profileMenuOpen]);
 
   const handleSignOut = async () => {
     setSigningOut(true);
+    setProfileMenuOpen(false);
     try {
       clearPendingResumeDraft();
       clearPendingAccountType();
@@ -214,29 +242,19 @@ export function DashboardSidebar({
               ) : null}
             </Link>
 
-            <Link
-              href="/recommendations"
-              onClick={onCloseMobile}
-              className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                activeNav === "recommendations"
-                  ? "bg-[#F3F4F6] text-gray-900"
-                  : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
-              }`}
+            <div
+              aria-disabled="true"
+              title="Coming soon in a future update"
+              className="flex cursor-not-allowed items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-gray-400 select-none"
             >
               <span className="flex items-center gap-2.5">
-                <Star
-                  className={`size-4 ${
-                    activeNav === "recommendations"
-                      ? "text-[#335CFF]"
-                      : "text-gray-400"
-                  }`}
-                />
+                <Star className="size-4 text-gray-300" />
                 <span>{tNav("recommendations")}</span>
               </span>
-              {activeNav === "recommendations" ? (
-                <ChevronRight className="size-4 text-gray-500" />
-              ) : null}
-            </Link>
+              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-500">
+                Coming Soon
+              </span>
+            </div>
 
             <Link
               href="/verification"
@@ -262,27 +280,19 @@ export function DashboardSidebar({
               ) : null}
             </Link>
 
-            <Link
-              href="/exports"
-              onClick={onCloseMobile}
-              className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                activeNav === "exports"
-                  ? "bg-[#F3F4F6] text-gray-900"
-                  : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
-              }`}
+            <div
+              aria-disabled="true"
+              title="Coming soon in a future update"
+              className="flex cursor-not-allowed items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-gray-400 select-none"
             >
               <span className="flex items-center gap-2.5">
-                <Download
-                  className={`size-4 ${
-                    activeNav === "exports" ? "text-[#335CFF]" : "text-gray-400"
-                  }`}
-                />
+                <Download className="size-4 text-gray-300" />
                 <span>{tNav("dataExport")}</span>
               </span>
-              {activeNav === "exports" ? (
-                <ChevronRight className="size-4 text-gray-500" />
-              ) : null}
-            </Link>
+              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-500">
+                Coming Soon
+              </span>
+            </div>
 
             <Link
               href="/support"
@@ -344,52 +354,96 @@ export function DashboardSidebar({
         </div>
       </div>
 
-      <div className="space-y-1 border-t border-gray-100 pt-4">
-        <Link
-          href="/settings/notifications"
-          onClick={onCloseMobile}
-          className="flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
+      <div ref={profileMenuRef} className="relative border-t border-gray-100 pt-3">
+        {profileMenuOpen ? (
+          <div
+            role="menu"
+            aria-label="Account menu"
+            className="absolute right-0 bottom-full left-0 z-40 mb-2 overflow-hidden rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg"
+          >
+            <div
+              role="menuitem"
+              aria-disabled="true"
+              className="flex cursor-not-allowed items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-gray-400 select-none"
+            >
+              <span className="flex items-center gap-2">
+                <Palette className="size-3.5 text-gray-300" />
+                <span>Personalize</span>
+              </span>
+              <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[9px] font-semibold text-gray-500">
+                Coming Soon
+              </span>
+            </div>
+
+            <Link
+              role="menuitem"
+              href="/settings"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                onCloseMobile?.();
+              }}
+              className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 hover:text-gray-900"
+            >
+              <Settings className="size-3.5 text-gray-400" />
+              <span>{tNav("settings")}</span>
+            </Link>
+
+            <Link
+              role="menuitem"
+              href="/settings/notifications"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                onCloseMobile?.();
+              }}
+              className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 hover:text-gray-900"
+            >
+              <Bell className="size-3.5 text-gray-400" />
+              <span>{tNav("notificationPrefs")}</span>
+            </Link>
+
+            <Link
+              role="menuitem"
+              href="/account"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                onCloseMobile?.();
+              }}
+              className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 hover:text-gray-900"
+            >
+              <UserCog className="size-3.5 text-gray-400" />
+              <span>{tNav("accountSecurity")}</span>
+            </Link>
+
+            <div className="my-1 border-t border-gray-100" />
+
+            <button
+              role="menuitem"
+              type="button"
+              onClick={handleSignOut}
+              disabled={signingOut}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 disabled:opacity-60"
+            >
+              <LogOut className="size-3.5" />
+              <span>
+                {signingOut ? tCommon("signingOut") : tCommon("signOut")}
+              </span>
+            </button>
+          </div>
+        ) : null}
+
+        <button
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={profileMenuOpen}
+          onClick={() => setProfileMenuOpen((prev) => !prev)}
+          className="flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left transition-colors hover:bg-gray-50"
         >
-          <span className="flex items-center gap-2.5">
-            <Bell className="size-4 text-gray-400" />
-            <span>{tNav("notificationPrefs")}</span>
-          </span>
-        </Link>
-        <Link
-          href="/account"
-          onClick={onCloseMobile}
-          className="flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
-        >
-          <span className="flex items-center gap-2.5">
-            <UserCog className="size-4 text-gray-400" />
-            <span>{tNav("accountSecurity")}</span>
-          </span>
-        </Link>
-        <Link
-          href="/settings"
-          onClick={onCloseMobile}
-          className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-            activeNav === "settings"
-              ? "bg-[#F3F4F6] text-gray-900"
-              : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
-          }`}
-        >
-          <span className="flex items-center gap-2.5">
-            <Settings
-              className={`size-4 ${
-                activeNav === "settings" ? "text-[#335CFF]" : "text-gray-400"
-              }`}
-            />
-            <span>{tNav("settings")}</span>
-          </span>
-        </Link>
-        <div className="flex items-center gap-2.5 px-1">
           <Avatar
             src={avatarUrl}
             alt={fullName}
             fallback={initial}
             variant="soft"
-            className="size-9 border border-[var(--avtive-border)]"
+            className="size-9 shrink-0 border border-[var(--avtive-border)]"
           />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-gray-900">
@@ -397,16 +451,11 @@ export function DashboardSidebar({
             </p>
             <p className="truncate text-xs text-gray-500">{email}</p>
           </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleSignOut}
-          disabled={signingOut}
-          className="flex w-full items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 hover:text-gray-900 disabled:opacity-60"
-        >
-          <LogOut className="size-3.5 text-gray-500" />
-          <span>{signingOut ? tCommon("signingOut") : tCommon("signOut")}</span>
+          <ChevronUp
+            className={`size-4 shrink-0 text-gray-400 transition-transform ${
+              profileMenuOpen ? "rotate-180" : ""
+            }`}
+          />
         </button>
       </div>
     </div>

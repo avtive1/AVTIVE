@@ -18,24 +18,36 @@ export function MissingFieldBadge({ label = "Missing" }: { label?: string }) {
 export function SectionStatusBadge({ state }: { state: ProfileSectionState }) {
   if (state === "complete") {
     return (
-      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-        <CheckCircle2 className="size-2.5 shrink-0" aria-hidden="true" />
-        <span>Complete</span>
+      <span
+        role="img"
+        aria-label="Complete"
+        title="Complete"
+        className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700"
+      >
+        <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
       </span>
     );
   }
   if (state === "attention") {
     return (
-      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-        <AlertCircle className="size-2.5 shrink-0" aria-hidden="true" />
-        <span>Needs attention</span>
+      <span
+        role="img"
+        aria-label="Needs attention"
+        title="Needs attention"
+        className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-800"
+      >
+        <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
       </span>
     );
   }
   return (
-    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-      <AlertCircle className="size-2.5 shrink-0" aria-hidden="true" />
-      <span>Missing</span>
+    <span
+      role="img"
+      aria-label="Missing"
+      title="Missing"
+      className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-800"
+    >
+      <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
     </span>
   );
 }

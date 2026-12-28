@@ -1,3 +1,4 @@
+import { buildAvtiveEmailLogoHtml } from "@/features/notifications/connection-emails";
 import {
   isEmailProviderConfigured,
   sendTransactionalEmail,
@@ -124,9 +125,7 @@ function renderBrandedEmailShell(params: {
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:16px;overflow:hidden;">
     <tr>
       <td style="padding:24px 28px 16px;border-bottom:1px solid #F3F4F6;background:#FFFFFF;">
-        <span style="display:inline-block;font-size:22px;font-weight:800;letter-spacing:-0.03em;color:#15363B;">
-          <span style="color:#F5B51B;">&#9670;</span><span style="color:#0FB287;">&#9670;</span><span style="color:#0A3E94;">&#9670;</span>&nbsp;avtive
-        </span>
+        ${buildAvtiveEmailLogoHtml()}
       </td>
     </tr>
     <tr>

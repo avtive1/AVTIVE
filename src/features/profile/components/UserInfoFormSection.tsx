@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Check, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
+import { Check, Copy, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -15,8 +15,6 @@ import { formatCityCountry } from "@/lib/location/location-utils";
 import { saveUserInfoAction } from "../profile.actions";
 import {
   MAX_PROFILE_MEDIA_BYTES,
-  sanitizeSlugInput,
-  sanitizeSlugWhileTyping,
   type UserInfoInput,
 } from "../profile.schemas";
 import { CityCountryFields } from "./CityCountryFields";
@@ -57,6 +55,23 @@ export function UserInfoFormSection({
   onChange,
   onSaved,
 }: UserInfoFormSectionProps) {
+  const [copiedUrl, setCopiedUrl] = useState(false);
+
+  const publicUrl = values.usernameSlug.trim()
+    ? `https://www.avtive.app/p/${values.usernameSlug.trim()}`
+    : "";
+
+  const handleCopyPublicUrl = async () => {
+    if (!publicUrl) return;
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      setCopiedUrl(true);
+      setTimeout(() => setCopiedUrl(false), 2000);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
   const latestValuesRef = useRef<UserInfoFormValues>(values);
@@ -633,40 +648,50 @@ export function UserInfoFormSection({
           ) : null}
         </div>
 
-        {/* Public Card Handle & Visibility */}
+        {/* Public Card Handle (Read-Only Auto-Generated) & Visibility */}
         <div className="space-y-3 rounded-xl border border-gray-100 bg-[#F9FAFB] p-3.5">
           <div className="space-y-1.5">
             <Label
-              htmlFor="profile-slug"
+              htmlFor="profile-public-url"
               className="text-xs font-medium text-gray-800"
             >
-              Public Profile URL Handle
+              Public Profile URL
             </Label>
-            <div className="flex min-w-0 items-center overflow-hidden rounded-xl border border-gray-200 bg-white focus-within:border-[#335CFF] focus-within:ring-3 focus-within:ring-[#335CFF]/20">
-              <span className="shrink-0 border-r border-gray-200 bg-gray-50 px-3 py-2.5 text-xs text-gray-500">
-                /p/
-              </span>
-              <input
-                id="profile-slug"
-                type="text"
-                maxLength={50}
-                value={values.usernameSlug}
-                onChange={(e) =>
-                  onChange({
-                    ...values,
-                    usernameSlug: sanitizeSlugWhileTyping(e.target.value),
-                  })
-                }
-                onBlur={(e) =>
-                  onChange({
-                    ...values,
-                    usernameSlug: sanitizeSlugInput(e.target.value),
-                  })
-                }
-                placeholder="your-handle"
-                className="h-10 min-w-0 flex-1 px-3 text-xs text-gray-900 outline-none"
-              />
+            <div className="flex min-w-0 items-center gap-2">
+              <div
+                id="profile-public-url"
+                aria-readonly="true"
+                className="flex h-10 min-w-0 flex-1 items-center overflow-hidden rounded-xl border border-gray-200 bg-gray-50 px-3 text-xs text-gray-700"
+              >
+                <span className="truncate">
+                  {publicUrl || "Generated automatically when you save your profile"}
+                </span>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!publicUrl}
+                onClick={() => void handleCopyPublicUrl()}
+                className="h-10 shrink-0 rounded-xl border-gray-200 px-3 text-xs"
+              >
+                {copiedUrl ? (
+                  <>
+                    <Check className="size-3.5 text-emerald-600" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="size-3.5" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </Button>
             </div>
+            <p className="text-[11px] text-gray-500">
+              Your public profile link is generated automatically and stays
+              consistent across shared links and QR codes.
+            </p>
             {fieldErrors.usernameSlug ? (
               <p role="alert" className="text-xs text-red-600">
                 {fieldErrors.usernameSlug}
