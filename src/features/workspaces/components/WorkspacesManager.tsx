@@ -11,6 +11,7 @@ import {
   Copy,
   Eye,
   Layers,
+  Link2,
   Loader2,
   Mail,
   PauseCircle,
@@ -19,6 +20,7 @@ import {
   RefreshCw,
   RotateCcw,
   Settings2,
+  Share2,
   Shield,
   SlidersHorizontal,
   Trash2,
@@ -54,12 +56,14 @@ import {
 } from "../permissions";
 import {
   createWorkspaceAction,
+  generateWorkspaceShareLinkAction,
   inviteWorkspaceMemberAction,
   removeWorkspaceMemberAction,
   resendWorkspaceInvitationAction,
   reviewWorkspaceJoinRequestAction,
   revokeViewerShareAction,
   revokeWorkspaceInvitationAction,
+  revokeWorkspaceShareLinkAction,
   setWorkspaceInviteSharingAction,
   setWorkspaceLifecycleAction,
   shareWithViewerAction,
@@ -267,13 +271,91 @@ export function WorkspacesManager({
     Boolean(activeWs.allowMemberInviteSharing)
   );
   const [savingInviteSharing, setSavingInviteSharing] = useState(false);
+  const [hasActiveShareLink, setHasActiveShareLink] = useState(
+    Boolean(activeWs.hasShareInviteLink)
+  );
+  const [shareInviteUrl, setShareInviteUrl] = useState("");
+  const [generatingShareLink, setGeneratingShareLink] = useState(false);
+  const [revokingShareLink, setRevokingShareLink] = useState(false);
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [prevInviteSharingWsId, setPrevInviteSharingWsId] = useState(
     activeWs.id
   );
   if (prevInviteSharingWsId !== activeWs.id) {
     setPrevInviteSharingWsId(activeWs.id);
     setAllowInviteSharing(Boolean(activeWs.allowMemberInviteSharing));
+    setHasActiveShareLink(Boolean(activeWs.hasShareInviteLink));
+    setShareInviteUrl("");
   }
+
+  const handleGenerateShareLink = async () => {
+    setGeneratingShareLink(true);
+    setFeedback(null);
+    try {
+      const res = await generateWorkspaceShareLinkAction({
+        workspaceId: activeWs.id,
+      });
+      if (!res.ok || !res.data?.url) {
+        setFeedback({
+          type: "error",
+          text: res.ok ? "Could not generate link." : res.formError,
+        });
+        return;
+      }
+      setShareInviteUrl(res.data.url);
+      setHasActiveShareLink(true);
+      setFeedback({ type: "success", text: res.message });
+    } finally {
+      setGeneratingShareLink(false);
+    }
+  };
+
+  const handleRevokeShareLink = async () => {
+    setRevokingShareLink(true);
+    setFeedback(null);
+    try {
+      const res = await revokeWorkspaceShareLinkAction({
+        workspaceId: activeWs.id,
+      });
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.formError });
+        return;
+      }
+      setShareInviteUrl("");
+      setHasActiveShareLink(false);
+      setFeedback({ type: "success", text: res.message });
+    } finally {
+      setRevokingShareLink(false);
+    }
+  };
+
+  const handleCopyShareLink = async () => {
+    if (!shareInviteUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareInviteUrl);
+      setCopiedShareLink(true);
+      setTimeout(() => setCopiedShareLink(false), 2000);
+    } catch {
+      setFeedback({ type: "error", text: "Could not copy link to clipboard." });
+    }
+  };
+
+  const handleShareLinkExternally = async () => {
+    if (!shareInviteUrl) return;
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `Join ${activeWs.name} on Avtive`,
+          text: `Request to join ${activeWs.name} on Avtive:`,
+          url: shareInviteUrl,
+        });
+        return;
+      } catch {
+        // User cancelled or share unsupported; fall back to copy
+      }
+    }
+    await handleCopyShareLink();
+  };
 
   const handleToggleInviteSharing = async () => {
     const nextValue = !allowInviteSharing;
@@ -1129,120 +1211,6 @@ export function WorkspacesManager({
               ) : null}
             </div>
 
-            {canManageMembers && !activeWs.isPersonal ? (
-              <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-[#F9FAFB] p-4">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-gray-900">
-                    Member Invite-Link Sharing
-                  </p>
-                  <p className="mt-0.5 text-xs text-gray-500">
-                    Allow authorized team members to share workspace invitation
-                    links. Receiving a link never grants automatic access —
-                    Owner or Admin approval is always required.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={allowInviteSharing}
-                  disabled={savingInviteSharing}
-                  onClick={() => void handleToggleInviteSharing()}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-60 ${
-                    allowInviteSharing ? "bg-[#335CFF]" : "bg-gray-300"
-                  }`}
-                >
-                  <span
-                    className={`inline-block size-4 transform rounded-full bg-white shadow-xs transition-transform ${
-                      allowInviteSharing ? "translate-x-6" : "translate-x-1"
-                    }`}
-                  />
-                </button>
-              </div>
-            ) : null}
-
-            {canManageMembers && !activeWs.isPersonal && joinRequests.length > 0 ? (
-              <div className="mb-5 rounded-xl border border-gray-200 bg-white p-4">
-                <div className="mb-3">
-                  <h3 className="text-sm font-semibold text-gray-900">
-                    Join Requests (Approval Required)
-                  </h3>
-                  <p className="text-xs text-gray-500">
-                    Review prospective members before granting access to{" "}
-                    {activeWs.name}.
-                  </p>
-                </div>
-                <div className="divide-y divide-gray-100">
-                  {joinRequests.map((req) => {
-                    const isBusy = busyId === req.id;
-                    return (
-                      <div
-                        key={req.id}
-                        className="flex flex-col justify-between gap-3 py-3 sm:flex-row sm:items-center"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="truncate text-sm font-semibold text-gray-900">
-                              {req.applicantName}
-                            </p>
-                            <Badge variant="default" size="sm" className="capitalize">
-                              {req.requestedRole}
-                            </Badge>
-                            <Badge
-                              variant={
-                                req.status === "pending"
-                                  ? "warning"
-                                  : req.status === "accepted"
-                                    ? "success"
-                                    : "default"
-                              }
-                              size="sm"
-                              className="capitalize"
-                            >
-                              {req.status}
-                            </Badge>
-                          </div>
-                          <p className="mt-0.5 text-xs text-gray-500">
-                            {req.applicantEmail ?? "No email listed"}
-                            {req.message ? ` · "${req.message}"` : ""}
-                          </p>
-                        </div>
-
-                        {req.status === "pending" ? (
-                          <div className="flex shrink-0 items-center gap-2">
-                            <Button
-                              type="button"
-                              size="sm"
-                              disabled={isBusy}
-                              onClick={() =>
-                                void handleReviewJoinRequest(req.id, "accepted")
-                              }
-                              className="h-8 gap-1 rounded-lg bg-[#335CFF] text-xs font-medium text-white hover:bg-[#294EE0]"
-                            >
-                              <Check className="size-3.5" />
-                              <span>Approve</span>
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={isBusy}
-                              onClick={() =>
-                                void handleReviewJoinRequest(req.id, "rejected")
-                              }
-                              className="h-8 gap-1 rounded-lg border-red-200 bg-red-50/50 text-xs text-red-700 hover:bg-red-50"
-                            >
-                              <X className="size-3.5" />
-                              <span>Reject</span>
-                            </Button>
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : null}
-
             {activeWs.isPersonal ? (
               <div className="rounded-xl border border-dashed border-gray-200 bg-[#F9FAFB] p-6 text-center text-xs text-gray-500">
                 Personal Workspaces do not include additional members. To
@@ -1360,10 +1328,117 @@ export function WorkspacesManager({
                   className="h-9 gap-1.5 rounded-xl bg-[#335CFF] text-xs font-semibold text-white hover:bg-[#294EE0]"
                 >
                   <UserPlus className="size-3.5" />
-                  <span>Invite Member</span>
+                  <span>Invite Member (Email)</span>
                 </Button>
               ) : null}
             </div>
+
+            {canManageMembers && !activeWs.isPersonal ? (
+              <div className="mb-5 space-y-3 rounded-xl border border-blue-100 bg-blue-50/35 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link2 className="size-4 shrink-0 text-[#335CFF]" />
+                      <h3 className="text-sm font-semibold text-gray-900">
+                        Generate Invitation Link (No Email Required)
+                      </h3>
+                      <Badge
+                        variant={hasActiveShareLink ? "success" : "default"}
+                        size="sm"
+                      >
+                        {hasActiveShareLink ? "Active Link" : "No Active Link"}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-xs text-gray-600">
+                      Generate a reusable invitation link to share via WhatsApp,
+                      LinkedIn, SMS, or anywhere else. Recipients must sign in
+                      and submit a join request — access is granted only after
+                      you approve.
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={generatingShareLink || revokingShareLink}
+                      onClick={() => void handleGenerateShareLink()}
+                      className="h-9 gap-1.5 rounded-xl bg-[#335CFF] text-xs font-semibold text-white hover:bg-[#294EE0]"
+                    >
+                      {generatingShareLink ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <Link2 className="size-3.5" />
+                      )}
+                      <span>
+                        {hasActiveShareLink
+                          ? "Replace Link"
+                          : "Generate Invitation Link"}
+                      </span>
+                    </Button>
+                    {hasActiveShareLink ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={revokingShareLink || generatingShareLink}
+                        onClick={() => void handleRevokeShareLink()}
+                        className="h-9 gap-1 rounded-xl border-red-200 bg-white text-xs text-red-700 hover:bg-red-50"
+                      >
+                        <Trash2 className="size-3.5" />
+                        <span>Revoke Link</span>
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+
+                {shareInviteUrl ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={shareInviteUrl}
+                      aria-label="Shareable workspace invitation link"
+                      className="h-10 min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-800"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void handleCopyShareLink()}
+                      className="h-10 gap-1.5 rounded-xl border-gray-200 bg-white text-xs font-medium"
+                    >
+                      {copiedShareLink ? (
+                        <>
+                          <Check className="size-3.5 text-emerald-600" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="size-3.5" />
+                          <span>Copy Link</span>
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void handleShareLinkExternally()}
+                      className="h-10 gap-1.5 rounded-xl border-gray-200 bg-white text-xs font-medium"
+                    >
+                      <Share2 className="size-3.5" />
+                      <span>Share Link</span>
+                    </Button>
+                  </div>
+                ) : hasActiveShareLink ? (
+                  <p className="text-[11px] text-gray-500">
+                    An active link exists (stored securely as a hash). Click{" "}
+                    <strong>Replace Link</strong> to generate a new copyable URL
+                    or <strong>Revoke Link</strong> to disable the current one.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
             {canManageMembers && !activeWs.isPersonal ? (
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-[#F9FAFB] p-4">
@@ -1415,32 +1490,50 @@ export function WorkspacesManager({
                         key={req.id}
                         className="flex flex-col justify-between gap-3 py-3 sm:flex-row sm:items-center"
                       >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="truncate text-sm font-semibold text-gray-900">
-                              {req.applicantName}
+                        <div className="flex min-w-0 items-center gap-3">
+                          {req.applicantAvatarUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={req.applicantAvatarUrl}
+                              alt={req.applicantName}
+                              className="size-9 shrink-0 rounded-full border border-gray-200 object-cover"
+                            />
+                          ) : (
+                            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-[#335CFF]">
+                              {req.applicantName.charAt(0).toUpperCase()}
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="truncate text-sm font-semibold text-gray-900">
+                                {req.applicantName}
+                              </p>
+                              <Badge variant="default" size="sm" className="capitalize">
+                                {req.requestedRole}
+                              </Badge>
+                              <Badge
+                                variant={
+                                  req.status === "pending"
+                                    ? "warning"
+                                    : req.status === "accepted"
+                                      ? "success"
+                                      : "default"
+                                }
+                                size="sm"
+                                className="capitalize"
+                              >
+                                {req.status}
+                              </Badge>
+                            </div>
+                            <p className="mt-0.5 text-xs text-gray-500">
+                              {req.applicantEmail ?? "No email listed"}
+                              {" · "}
+                              {activeWs.name}
+                              {" · "}
+                              {new Date(req.createdAt).toLocaleDateString()}
+                              {req.message ? ` · "${req.message}"` : ""}
                             </p>
-                            <Badge variant="default" size="sm" className="capitalize">
-                              {req.requestedRole}
-                            </Badge>
-                            <Badge
-                              variant={
-                                req.status === "pending"
-                                  ? "warning"
-                                  : req.status === "accepted"
-                                    ? "success"
-                                    : "default"
-                              }
-                              size="sm"
-                              className="capitalize"
-                            >
-                              {req.status}
-                            </Badge>
                           </div>
-                          <p className="mt-0.5 text-xs text-gray-500">
-                            {req.applicantEmail ?? "No email listed"}
-                            {req.message ? ` · "${req.message}"` : ""}
-                          </p>
                         </div>
 
                         {req.status === "pending" ? (
@@ -1455,7 +1548,7 @@ export function WorkspacesManager({
                               className="h-8 gap-1 rounded-lg bg-[#335CFF] text-xs font-medium text-white hover:bg-[#294EE0]"
                             >
                               <Check className="size-3.5" />
-                              <span>Approve</span>
+                              <span>Accept</span>
                             </Button>
                             <Button
                               type="button"

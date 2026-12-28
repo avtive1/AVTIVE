@@ -21,6 +21,18 @@ function isSvgRule(rule: unknown): rule is WebpackRule {
 }
 
 const nextConfig: NextConfig = {
+  images: {
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 31536000,
+  },
+  experimental: {
+    optimizePackageImports: [
+      "lucide-react",
+      "framer-motion",
+      "radix-ui",
+      "libphonenumber-js",
+    ],
+  },
   serverExternalPackages: ["unpdf", "mammoth", "tesseract.js"],
   outputFileTracingIncludes: {
     "/api/onboarding/resume": [
@@ -56,6 +68,15 @@ const nextConfig: NextConfig = {
     ].join("; ");
 
     return [
+      {
+        source: "/(images|hero|animate-icons|launching|betaaccess|howitworks|social)/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
       {
         source: "/(.*)",
         headers: [

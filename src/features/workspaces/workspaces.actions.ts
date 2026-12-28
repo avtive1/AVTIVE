@@ -1965,3 +1965,295 @@ export async function recordTeamPromptChoiceAction(input: {
         : "Continuing with your personal account.",
   };
 }
+
+/**
+ * Generates (or replaces) a reusable, shareable workspace invitation link WITHOUT
+ * requiring any email address. Stores only the SHA-256 hash of a 32-byte random token
+ * in `workspaces.share_invite_token_hash`, never creates memberships, and never sends emails.
+ */
+export async function generateWorkspaceShareLinkAction(input: {
+  workspaceId: string;
+}): Promise<WorkspaceActionResult<{ url: string }>> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, formError: "Supabase backend is not configured." };
+  }
+
+  const parsed = z.object({ workspaceId: z.string().uuid() }).safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, formError: "Invalid workspace." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return {
+      ok: false,
+      formError: "Your session has expired. Please sign in again.",
+    };
+  }
+
+  const { data: membership } = await supabase
+    .from("workspace_members")
+    .select("role")
+    .eq("workspace_id", parsed.data.workspaceId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  const role = normalizeWorkspaceRole(membership?.role);
+  if (!canManageWorkspaceMembers(role)) {
+    return {
+      ok: false,
+      formError:
+        "Only workspace Owners or Admins can generate or replace invitation links.",
+    };
+  }
+
+  const rawToken = randomBytes(32).toString("base64url");
+  const tokenHash = hashWorkspaceInviteToken(rawToken);
+
+  const client = isServerSupabaseAdminConfigured()
+    ? createAdminClient()
+    : supabase;
+
+  const { data: updated, error } = await client
+    .from("workspaces")
+    .update({
+      share_invite_token_hash: tokenHash,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", parsed.data.workspaceId)
+    .eq("is_personal", false)
+    .select("id")
+    .maybeSingle();
+
+  if (error || !updated?.id) {
+    return {
+      ok: false,
+      formError:
+        missingWorkspacesTableNotice(error) ??
+        "Could not generate invitation link for this workspace.",
+    };
+  }
+
+  const siteUrl = (await resolveRequestSiteUrl()).replace(/\/+$/, "");
+  const url = `${siteUrl}/join-workspace/${encodeURIComponent(rawToken)}`;
+
+  revalidateWorkspaceViews();
+  return {
+    ok: true,
+    data: { url },
+    message:
+      "Invitation link generated. Anyone opening it must request access and wait for Owner or Admin approval.",
+  };
+}
+
+/**
+ * Revokes a workspace's active shareable invitation link immediately so it can
+ * no longer be used to submit new join requests.
+ */
+export async function revokeWorkspaceShareLinkAction(input: {
+  workspaceId: string;
+}): Promise<WorkspaceActionResult> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, formError: "Supabase backend is not configured." };
+  }
+
+  const parsed = z.object({ workspaceId: z.string().uuid() }).safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, formError: "Invalid workspace." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return {
+      ok: false,
+      formError: "Your session has expired. Please sign in again.",
+    };
+  }
+
+  const { data: membership } = await supabase
+    .from("workspace_members")
+    .select("role")
+    .eq("workspace_id", parsed.data.workspaceId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  const role = normalizeWorkspaceRole(membership?.role);
+  if (!canManageWorkspaceMembers(role)) {
+    return {
+      ok: false,
+      formError:
+        "Only workspace Owners or Admins can revoke invitation links.",
+    };
+  }
+
+  const client = isServerSupabaseAdminConfigured()
+    ? createAdminClient()
+    : supabase;
+
+  const { error } = await client
+    .from("workspaces")
+    .update({
+      share_invite_token_hash: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", parsed.data.workspaceId)
+    .eq("is_personal", false);
+
+  if (error) {
+    return {
+      ok: false,
+      formError: missingWorkspacesTableNotice(error) ?? error.message,
+    };
+  }
+
+  revalidateWorkspaceViews();
+  return {
+    ok: true,
+    message: "Invitation link revoked. It can no longer be used.",
+  };
+}
+
+/**
+ * Submits a pending join request for the workspace associated with an active
+ * shareable invitation token. Never grants automatic membership.
+ */
+export async function submitWorkspaceJoinRequestAction(input: {
+  token: string;
+  message?: string;
+}): Promise<WorkspaceActionResult<{ status: "pending" }>> {
+  if (!isPublicSupabaseConfigured() || !isServerSupabaseAdminConfigured()) {
+    return { ok: false, formError: "Supabase backend is not configured." };
+  }
+
+  const cleanToken = input.token.trim();
+  if (cleanToken.length < 24) {
+    return {
+      ok: false,
+      formError: "This invitation link is invalid or has been revoked.",
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return {
+      ok: false,
+      formError: "Please sign in or create an account before requesting access.",
+    };
+  }
+
+  const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+  if (!meta.onboarding_completed) {
+    return {
+      ok: false,
+      formError:
+        "Please complete your individual profile before requesting workspace access.",
+    };
+  }
+
+  const tokenHash = hashWorkspaceInviteToken(cleanToken);
+  const admin = createAdminClient();
+  const { data: wsRow } = await admin
+    .from("workspaces")
+    .select("id, name, status, archived_at, is_personal")
+    .eq("share_invite_token_hash", tokenHash)
+    .maybeSingle();
+
+  if (
+    !wsRow ||
+    wsRow.is_personal ||
+    wsRow.archived_at ||
+    (wsRow.status && wsRow.status !== "active")
+  ) {
+    return {
+      ok: false,
+      formError: "This invitation link is invalid or has been revoked.",
+    };
+  }
+
+  const { data: existingMember } = await admin
+    .from("workspace_members")
+    .select("id")
+    .eq("workspace_id", wsRow.id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (existingMember?.id) {
+    return {
+      ok: false,
+      formError: `You are already a member of ${wsRow.name}.`,
+    };
+  }
+
+  const { data: existingPending } = await admin
+    .from("workspace_join_requests")
+    .select("id")
+    .eq("workspace_id", wsRow.id)
+    .eq("user_id", user.id)
+    .eq("status", "pending")
+    .maybeSingle();
+
+  if (existingPending?.id) {
+    return {
+      ok: true,
+      data: { status: "pending" },
+      message:
+        "Your request has been sent to the workspace owner. You will get access once your request is approved.",
+    };
+  }
+
+  const cleanMessage = (input.message ?? "").trim().slice(0, 300) || null;
+  const { error: insertErr } = await admin
+    .from("workspace_join_requests")
+    .insert({
+      workspace_id: wsRow.id,
+      user_id: user.id,
+      requested_role: "member",
+      status: "pending",
+      message: cleanMessage,
+    });
+
+  if (insertErr) {
+    if (insertErr.code === "23505") {
+      return {
+        ok: true,
+        data: { status: "pending" },
+        message:
+          "Your request has been sent to the workspace owner. You will get access once your request is approved.",
+      };
+    }
+    return {
+      ok: false,
+      formError: "Unable to submit your join request right now.",
+    };
+  }
+
+  const applicantName =
+    (typeof meta.full_name === "string" && meta.full_name.trim()) ||
+    user.email ||
+    "An Avtive user";
+
+  await dispatchWorkspaceMembersNotification({
+    workspaceId: wsRow.id,
+    excludeUserId: user.id,
+    type: "workspace_member_joined",
+    title: "New Workspace Join Request",
+    body: `${applicantName} requested to join "${wsRow.name}". Review it under Workspaces → Invitations.`,
+  }).catch(() => {});
+
+  revalidateWorkspaceViews();
+  return {
+    ok: true,
+    data: { status: "pending" },
+    message:
+      "Your request has been sent to the workspace owner. You will get access once your request is approved.",
+  };
+}

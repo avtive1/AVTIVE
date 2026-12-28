@@ -2,6 +2,7 @@ import { getUserConnectionsAndMetrics } from "@/features/leads/leads.queries";
 import { getFullUserProfile } from "@/features/profile/profile.queries";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import { isFeatureComingSoon } from "./v1-features";
 import type {
   DashboardLinkedNoteSummary,
   DashboardOverview,
@@ -28,37 +29,50 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
     scopedWorkspaceId
   );
 
-  const supplementalPromise = isPublicSupabaseConfigured()
-    ? (async () => {
-        const supabase = await createClient();
-        const notesBase = supabase
-          .from("meeting_notes")
-          .select("id, connection_id, title, meeting_date, structured_notes")
-          .order("meeting_date", { ascending: false })
-          .limit(100);
-        const remBase = supabase
-          .from("reminders")
-          .select(
-            "id, connection_id, title, person_name, remind_at, status, reminder_type"
-          )
-          .in("status", ["scheduled", "sent"])
-          .order("remind_at", { ascending: true })
-          .limit(100);
+  // Skip querying Smart Notes and Auto-Reminder tables when paused in V1
+  const loadNotes = !isFeatureComingSoon("smartNotes");
+  const loadReminders = !isFeatureComingSoon("autoReminder");
 
-        return Promise.all([
-          scopedWorkspaceId
-            ? notesBase.eq("workspace_id", scopedWorkspaceId)
-            : notesBase.eq("user_id", profile.userId).is("workspace_id", null),
-          scopedWorkspaceId
-            ? remBase.eq("workspace_id", scopedWorkspaceId)
-            : remBase
-                .or(
-                  `user_id.eq.${profile.userId},assigned_to_user_id.eq.${profile.userId}`
+  const supplementalPromise =
+    isPublicSupabaseConfigured() && (loadNotes || loadReminders)
+      ? (async () => {
+          const supabase = await createClient();
+          const notesBase = loadNotes
+            ? supabase
+                .from("meeting_notes")
+                .select("id, connection_id, title, meeting_date, structured_notes")
+                .order("meeting_date", { ascending: false })
+                .limit(100)
+            : null;
+          const remBase = loadReminders
+            ? supabase
+                .from("reminders")
+                .select(
+                  "id, connection_id, title, person_name, remind_at, status, reminder_type"
                 )
-                .is("workspace_id", null),
-        ]);
-      })()
-    : Promise.resolve(null);
+                .in("status", ["scheduled", "sent"])
+                .order("remind_at", { ascending: true })
+                .limit(100)
+            : null;
+
+          return Promise.all([
+            notesBase
+              ? scopedWorkspaceId
+                ? notesBase.eq("workspace_id", scopedWorkspaceId)
+                : notesBase.eq("user_id", profile.userId).is("workspace_id", null)
+              : Promise.resolve({ data: null, error: null }),
+            remBase
+              ? scopedWorkspaceId
+                ? remBase.eq("workspace_id", scopedWorkspaceId)
+                : remBase
+                    .or(
+                      `user_id.eq.${profile.userId},assigned_to_user_id.eq.${profile.userId}`
+                    )
+                    .is("workspace_id", null)
+              : Promise.resolve({ data: null, error: null }),
+          ]);
+        })()
+      : Promise.resolve(null);
 
   const [{ connections, metrics, tablesReady }, supplemental] =
     await Promise.all([connectionsPromise, supplementalPromise]);

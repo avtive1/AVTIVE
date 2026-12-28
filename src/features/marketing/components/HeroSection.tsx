@@ -4,6 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { AlertCircle, BellRing } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { buildMarketingToAppHref } from "../marketing-links";
@@ -28,39 +29,27 @@ function ProblemOverlay({ closeModal }: { closeModal: () => void }) {
         </button>
         <div className="flex flex-col gap-y-4 py-8">
           <div className="mx-6 flex items-center justify-center text-center sm:mx-10">
-            <Image
-              src="/animate-icons/error3.png"
-              alt="Problem indicator"
-              width={36}
-              height={30}
-              priority
-              className="shrink-0 rotate-[-7.18deg] drop-shadow-[0px_6px_4px_rgba(0,0,0,0.25)] duration-1000"
+            <AlertCircle
+              aria-hidden="true"
+              className="size-6 shrink-0 text-[#E42B31]"
             />
             <p className="ml-2 text-center text-base font-semibold">
               Missed follow-ups &amp; poor contact management
             </p>
           </div>
           <div className="mx-6 flex items-center justify-center text-center sm:mx-10">
-            <Image
-              src="/animate-icons/error3.png"
-              alt="Problem indicator"
-              width={36}
-              height={30}
-              priority
-              className="shrink-0 rotate-[-7.18deg] drop-shadow-[0px_6px_4px_rgba(0,0,0,0.25)] duration-1000"
+            <AlertCircle
+              aria-hidden="true"
+              className="size-6 shrink-0 text-[#E42B31]"
             />
             <p className="ml-2 text-center text-base font-semibold">
               Limited networking and outdated contact methods
             </p>
           </div>
           <div className="mx-6 flex items-center justify-center text-center sm:mx-10">
-            <Image
-              src="/animate-icons/error3.png"
-              alt="Problem indicator"
-              width={36}
-              height={30}
-              priority
-              className="shrink-0 rotate-[-7.18deg] drop-shadow-[0px_6px_4px_rgba(0,0,0,0.25)] duration-1000"
+            <AlertCircle
+              aria-hidden="true"
+              className="size-6 shrink-0 text-[#E42B31]"
             />
             <p className="ml-2 text-center text-base font-semibold">
               Awkward interactions and social anxiety
@@ -149,13 +138,9 @@ function SolutionOverlay({ closeModal }: { closeModal: () => void }) {
                 AI-powered smart connections &amp; reminders
               </p>
               <div className="relative flex h-[27px] w-[58px] items-center justify-center rounded-full bg-white">
-                <Image
-                  src="/hero/icons/bell.svg"
-                  alt="AI reminder"
-                  width={20}
-                  height={19}
-                  className="h-fit"
-                  priority
+                <BellRing
+                  aria-hidden="true"
+                  className="size-4 text-[#0FB287]"
                 />
               </div>
             </div>
@@ -274,12 +259,9 @@ export function HeroSection({ currentHost = "" }: HeroSectionProps) {
                   AI-powered smart connections &amp; reminders
                 </p>
                 <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-white">
-                  <Image
-                    src="/hero/icons/bell.svg"
-                    alt="AI reminder"
-                    width={14}
-                    height={14}
-                    priority
+                  <BellRing
+                    aria-hidden="true"
+                    className="size-3.5 text-[#0FB287]"
                   />
                 </span>
               </div>
@@ -290,52 +272,36 @@ export function HeroSection({ currentHost = "" }: HeroSectionProps) {
           <div className="absolute hidden lg:top-1/2 lg:left-6 lg:block lg:-translate-y-1/2 xl:left-20 2xl:left-32">
             <div className="flex w-[250px] flex-col gap-2.5 xl:w-[275px]">
               <Card className="flex flex-row items-center gap-2.5 rounded-2xl border border-red-100 bg-white/90 px-3.5 py-2.5 shadow-sm backdrop-blur-xs">
-                <Image
-                  src="/animate-icons/error3.png"
-                  alt="Missed follow-up problem"
-                  width={26}
-                  height={24}
-                  priority
-                  className="shrink-0"
+                <AlertCircle
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-[#E42B31]"
                 />
                 <p className="text-left text-xs leading-snug font-semibold text-gray-900">
                   Missed follow-ups &amp; poor contact management
                 </p>
               </Card>
               <Card className="flex flex-row items-center gap-2.5 rounded-2xl border border-dashed border-[#E42B31]/60 bg-white/90 px-3.5 py-2.5 shadow-sm backdrop-blur-xs">
-                <Image
-                  src="/animate-icons/error3.png"
-                  alt="Time constraints warning"
-                  width={26}
-                  height={24}
-                  priority
-                  className="shrink-0"
+                <AlertCircle
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-[#E42B31]"
                 />
                 <p className="text-left text-xs leading-snug font-semibold text-gray-900">
                   Time constraints and weak online presence
                 </p>
               </Card>
               <Card className="flex flex-row items-center gap-2.5 rounded-2xl border border-red-100 bg-white/90 px-3.5 py-2.5 shadow-sm backdrop-blur-xs">
-                <Image
-                  src="/animate-icons/error3.png"
-                  alt="Outdated contact methods"
-                  width={26}
-                  height={24}
-                  priority
-                  className="shrink-0"
+                <AlertCircle
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-[#E42B31]"
                 />
                 <p className="text-left text-xs leading-snug font-semibold text-gray-900">
                   Limited networking and outdated contact methods
                 </p>
               </Card>
               <Card className="flex flex-row items-center gap-2.5 rounded-2xl border border-red-100 bg-white/90 px-3.5 py-2.5 shadow-sm backdrop-blur-xs">
-                <Image
-                  src="/animate-icons/error3.png"
-                  alt="Awkward interactions"
-                  width={26}
-                  height={24}
-                  priority
-                  className="shrink-0"
+                <AlertCircle
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-[#E42B31]"
                 />
                 <p className="text-left text-xs leading-snug font-semibold text-gray-900">
                   Awkward interactions and social anxiety

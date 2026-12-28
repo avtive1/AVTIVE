@@ -91,4 +91,23 @@ describe("V1 Onboarding Team Popup, Coming Soon Synchronization & Flags", () => 
       "getLanguageLocaleFlagIso"
     );
   });
+
+  it("applies high-impact loading-time optimizations (proxy fast-path, skipped paused queries, asset/bundle config)", () => {
+    const proxy = readSrc("src/lib/supabase/proxy.ts");
+    expect(proxy).toContain("hasSupabaseAuthCookie");
+    expect(proxy).toContain("if (!isProtected && !hasSupabaseAuthCookie)");
+
+    const dashQueries = readSrc("src/features/dashboard/dashboard.queries.ts");
+    expect(dashQueries).toContain('!isFeatureComingSoon("smartNotes")');
+    expect(dashQueries).toContain('!isFeatureComingSoon("autoReminder")');
+
+    const hero = readSrc("src/features/marketing/components/HeroSection.tsx");
+    expect(hero).not.toContain("/hero/icons/bell.svg");
+    expect(hero).not.toContain("/animate-icons/error3.png");
+
+    const nextCfg = readSrc("next.config.ts");
+    expect(nextCfg).toContain("optimizePackageImports");
+    expect(nextCfg).toContain("image/avif");
+    expect(nextCfg).toContain("immutable");
+  });
 });

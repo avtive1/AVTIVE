@@ -52,6 +52,7 @@ export type WorkspaceSummary = {
   scheduledPurgeAt?: string | null;
   archivedAt: string | null;
   allowMemberInviteSharing?: boolean;
+  hasShareInviteLink?: boolean;
   role: WorkspaceRole;
   departmentName?: string | null;
   modulePermissions?: WorkspaceModulePermissions;
@@ -108,6 +109,7 @@ export type WorkspaceJoinRequestRecord = {
   userId: string;
   applicantName: string;
   applicantEmail: string | null;
+  applicantAvatarUrl?: string | null;
   requestedRole: "member" | "viewer";
   status: WorkspaceJoinRequestStatus;
   message: string | null;
@@ -115,6 +117,23 @@ export type WorkspaceJoinRequestRecord = {
   expiresAt: string;
   createdAt: string;
 };
+
+export type WorkspaceShareJoinPreview =
+  | {
+      status: "not_found";
+    }
+  | {
+      status:
+        | "unauthenticated"
+        | "needs_profile"
+        | "eligible"
+        | "pending_request"
+        | "rejected_request"
+        | "already_member";
+      workspaceName: string;
+      workspaceDescription: string | null;
+      workspaceIconUrl: string | null;
+    };
 
 export type WorkspaceInvitationRecord = {
   id: string;

@@ -576,21 +576,18 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
           .maybeSingle()
       : Promise.resolve(null);
 
-  const recPromise = supabaseForScope
-    ? (() => {
-        const recQuery = supabaseForScope
-          .from("recommendations")
-          .select(
-            "id, recommender_name, recommender_position, relationship, rating, content, published_at"
-          )
-          .eq("status", "published_on_profile")
-          .order("published_at", { ascending: false })
-          .limit(12);
-        return !activeWorkspace.isPersonal
-          ? recQuery.eq("workspace_id", activeWorkspace.id)
-          : recQuery.eq("owner_user_id", user.id).is("workspace_id", null);
-      })()
-    : Promise.resolve(null);
+  const recPromise = Promise.resolve({
+    data: [] as Array<{
+      id: string;
+      recommender_name: string;
+      recommender_position: string | null;
+      relationship: string | null;
+      rating: number;
+      content: string;
+      published_at: string | null;
+    }>,
+    error: null,
+  });
 
   const [wsCardRes, recRes] = await Promise.all([wsCardPromise, recPromise]);
 
@@ -654,7 +651,7 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     hasPersistedSlug = Boolean(wsCard?.username_slug?.trim());
   }
 
-  if (recRes && !recRes.error && recRes.data) {
+  if (!recRes.error && recRes.data.length > 0) {
     recommendations = recRes.data.map((row) => ({
       id: row.id,
       recommenderName: row.recommender_name,

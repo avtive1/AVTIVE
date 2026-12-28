@@ -22,6 +22,7 @@ import type {
   WorkspaceModulePermissions,
   WorkspacePermissionAction,
   WorkspaceRole,
+  WorkspaceShareJoinPreview,
   WorkspaceSummary,
   WorkspaceType,
   WorkspaceViewerShareRecord,
@@ -219,7 +220,7 @@ export const getUserWorkspacesState = cache(async function getUserWorkspacesStat
   let { data: initialWorkspaceRows, error: wsError } = await supabase
     .from("workspaces")
     .select(
-      "id, owner_user_id, name, slug, workspace_type, description, icon_url, is_personal, status, deactivated_at, deletion_requested_at, scheduled_purge_at, archived_at, allow_member_invite_sharing, created_at"
+      "id, owner_user_id, name, slug, workspace_type, description, icon_url, is_personal, status, deactivated_at, deletion_requested_at, scheduled_purge_at, archived_at, allow_member_invite_sharing, share_invite_token_hash, created_at"
     )
     .order("is_personal", { ascending: false })
     .order("created_at", { ascending: true });
@@ -247,6 +248,7 @@ export const getUserWorkspacesState = cache(async function getUserWorkspacesStat
       deletion_requested_at: null,
       scheduled_purge_at: null,
       allow_member_invite_sharing: false,
+      share_invite_token_hash: null,
     }));
   }
 
@@ -334,7 +336,7 @@ export const getUserWorkspacesState = cache(async function getUserWorkspacesStat
       supabase
         .from("workspaces")
         .select(
-          "id, owner_user_id, name, slug, workspace_type, description, icon_url, is_personal, status, deactivated_at, deletion_requested_at, scheduled_purge_at, archived_at, allow_member_invite_sharing, created_at"
+          "id, owner_user_id, name, slug, workspace_type, description, icon_url, is_personal, status, deactivated_at, deletion_requested_at, scheduled_purge_at, archived_at, allow_member_invite_sharing, share_invite_token_hash, created_at"
         )
         .order("is_personal", { ascending: false })
         .order("created_at", { ascending: true }),
@@ -384,6 +386,7 @@ export const getUserWorkspacesState = cache(async function getUserWorkspacesStat
         scheduledPurgeAt: row.scheduled_purge_at ?? null,
         archivedAt: row.archived_at,
         allowMemberInviteSharing: Boolean(row.allow_member_invite_sharing),
+        hasShareInviteLink: Boolean(row.share_invite_token_hash),
         role,
         departmentName: mem.departmentName ?? null,
         modulePermissions: mem.modulePermissions ?? {},
@@ -735,14 +738,17 @@ export async function getWorkspaceCollaborationData(
 
   const rawJoinRequests = joinReqRes.error ? [] : joinReqRes.data ?? [];
   const applicantIds = Array.from(new Set(rawJoinRequests.map((r) => r.user_id)));
-  const applicantProfiles = new Map<string, { name: string; email: string | null }>();
+  const applicantProfiles = new Map<
+    string,
+    { name: string; email: string | null; avatarUrl: string | null }
+  >();
   if (applicantIds.length > 0 && isServerSupabaseAdminConfigured()) {
     try {
       const admin = createAdminClient();
       const [profilesRes, contactsRes] = await Promise.all([
         admin
           .from("profiles")
-          .select("id, name")
+          .select("id, name, avatar_url")
           .in("id", applicantIds),
         admin
           .from("contact_information")
@@ -757,6 +763,7 @@ export async function getWorkspaceCollaborationData(
         applicantProfiles.set(p.id, {
           name: p.name?.trim() || "Avtive User",
           email: emailByUser.get(p.id) ?? null,
+          avatarUrl: p.avatar_url?.trim() || null,
         });
       }
     } catch {
@@ -772,6 +779,7 @@ export async function getWorkspaceCollaborationData(
       userId: row.user_id,
       applicantName: info?.name || "Avtive User",
       applicantEmail: info?.email ?? null,
+      applicantAvatarUrl: info?.avatarUrl ?? null,
       requestedRole: row.requested_role === "viewer" ? "viewer" : "member",
       status: row.status as WorkspaceJoinRequestStatus,
       message: row.message ?? null,
@@ -963,4 +971,91 @@ export async function getPublicWorkspaceInvitePreviewByToken(
   } catch {
     return { status: "not_found" };
   }
+}
+
+/**
+ * Resolves a shareable email-less workspace invitation link (`workspaces.share_invite_token_hash`)
+ * into a safe public preview WITHOUT exposing internal workspace IDs, member lists,
+ * or private workspace data.
+ */
+export async function getWorkspaceShareJoinPreviewByToken(
+  rawToken: string
+): Promise<WorkspaceShareJoinPreview> {
+  if (!isPublicSupabaseConfigured() || !isServerSupabaseAdminConfigured()) {
+    return { status: "not_found" };
+  }
+
+  const clean = normalizeInviteToken(rawToken);
+  if (clean.length < 24) {
+    return { status: "not_found" };
+  }
+
+  const tokenHash = hashWorkspaceInviteToken(clean);
+  const admin = createAdminClient();
+  const { data: wsRow, error: wsErr } = await admin
+    .from("workspaces")
+    .select("id, name, description, icon_url, status, archived_at, is_personal")
+    .eq("share_invite_token_hash", tokenHash)
+    .maybeSingle();
+
+  if (
+    wsErr ||
+    !wsRow ||
+    wsRow.is_personal ||
+    wsRow.archived_at ||
+    (wsRow.status && wsRow.status !== "active")
+  ) {
+    return { status: "not_found" };
+  }
+
+  const baseMeta = {
+    workspaceName: wsRow.name,
+    workspaceDescription: wsRow.description ?? null,
+    workspaceIconUrl: wsRow.icon_url ?? null,
+  };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { status: "unauthenticated", ...baseMeta };
+  }
+
+  const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+  if (!meta.onboarding_completed) {
+    return { status: "needs_profile", ...baseMeta };
+  }
+
+  const [memberRes, joinReqRes] = await Promise.all([
+    admin
+      .from("workspace_members")
+      .select("id")
+      .eq("workspace_id", wsRow.id)
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    admin
+      .from("workspace_join_requests")
+      .select("status")
+      .eq("workspace_id", wsRow.id)
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  if (memberRes.data?.id) {
+    return { status: "already_member", ...baseMeta };
+  }
+
+  if (joinReqRes.data?.status === "pending") {
+    return { status: "pending_request", ...baseMeta };
+  }
+
+  if (joinReqRes.data?.status === "rejected") {
+    return { status: "rejected_request", ...baseMeta };
+  }
+
+  return { status: "eligible", ...baseMeta };
 }

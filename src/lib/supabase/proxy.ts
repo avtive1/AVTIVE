@@ -38,6 +38,18 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
+  const pathname = request.nextUrl.pathname;
+  const isProtected = isProtectedWorkspacePath(pathname);
+  const hasSupabaseAuthCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-"));
+
+  // Fast path: anonymous visitors with zero Supabase auth cookies skip creating
+  // a Supabase SSR client and avoid a blocking cross-region Auth network round-trip.
+  if (!isProtected && !hasSupabaseAuthCookie) {
+    return supabaseResponse;
+  }
+
   try {
     const { url, publishableKey } = getPublicSupabaseEnv();
 
@@ -72,8 +84,6 @@ export async function updateSession(request: NextRequest) {
       },
     });
 
-    const pathname = request.nextUrl.pathname;
-    const isProtected = isProtectedWorkspacePath(pathname);
     const isSessionAwareEntryRoute =
       pathname === "/" ||
       pathname === "/login" ||
@@ -87,7 +97,9 @@ export async function updateSession(request: NextRequest) {
         } = await supabase.auth.getUser();
         if (entryUser && entryUser.email_confirmed_at) {
           const nextParam = request.nextUrl.searchParams.get("next") ?? "";
-          const isInviteFlow = nextParam.startsWith("/workspaces/invite/");
+          const isInviteFlow =
+            nextParam.startsWith("/workspaces/invite/") ||
+            nextParam.startsWith("/join-workspace/");
           if (!isInviteFlow) {
             const redirectUrl = new URL("/dashboard", request.url);
             const redirectRes = NextResponse.redirect(redirectUrl);

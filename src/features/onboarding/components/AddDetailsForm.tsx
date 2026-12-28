@@ -876,6 +876,7 @@ export function AddDetailsForm({
         accountType === "team" &&
         !teamPromptCompleted &&
         !targetUrl.startsWith("/workspaces/invite/") &&
+        !targetUrl.startsWith("/join-workspace/") &&
         !hasLocalTeamPromptChoice(userId)
       ) {
         setLoading(false);

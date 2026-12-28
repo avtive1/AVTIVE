@@ -105,7 +105,10 @@ export function DigitalCardStep({
 
       setCompleted(true);
       const dest = customDestination || resolveDestination();
-      if (dest.startsWith("/workspaces/invite/")) {
+      if (
+        dest.startsWith("/workspaces/invite/") ||
+        dest.startsWith("/join-workspace/")
+      ) {
         try {
           window.sessionStorage.removeItem("avtive_pending_invite_next");
         } catch {
@@ -119,6 +122,7 @@ export function DigitalCardStep({
         !profile.teamPromptCompleted &&
         !customDestination &&
         !dest.startsWith("/workspaces/invite/") &&
+        !dest.startsWith("/join-workspace/") &&
         !hasLocalTeamPromptChoice(profile.userId)
       ) {
         setTeamPromptOpen(true);
@@ -135,7 +139,9 @@ export function DigitalCardStep({
   };
 
   const hasInviteReturn = Boolean(
-    nextPath && sanitizeRedirectPath(nextPath, "").startsWith("/workspaces/invite/")
+    nextPath &&
+      (sanitizeRedirectPath(nextPath, "").startsWith("/workspaces/invite/") ||
+        sanitizeRedirectPath(nextPath, "").startsWith("/join-workspace/"))
   );
   const isTeamSetupIntent = !hasInviteReturn && profile.accountType === "team";
 
