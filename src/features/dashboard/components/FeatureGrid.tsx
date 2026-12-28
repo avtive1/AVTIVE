@@ -76,25 +76,25 @@ const DASHBOARD_TILES: FeatureTile[] = [
 export function FeatureGrid() {
   return (
     <section aria-label="Workspace feature tiles">
-      <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-3 sm:gap-4 xl:gap-x-[22px] xl:gap-y-[25px]">
+      <div className="grid grid-cols-2 items-stretch gap-4 sm:grid-cols-3 xl:gap-5">
         {DASHBOARD_TILES.map((tile) => {
           const Icon = tile.icon;
           return (
             <Link
               key={tile.id}
               href={tile.href}
-              className="group flex h-full min-h-[132px] min-w-0 flex-col items-center justify-center rounded-2xl border border-gray-200 bg-white px-3 py-5 text-center shadow-2xs transition-all hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-sm sm:px-4 sm:py-6 xl:min-h-[158px]"
+              className="group flex h-full min-h-[144px] min-w-0 flex-col items-center justify-center rounded-[14px] border border-[#E6EAF0] bg-white px-4 py-6 text-center shadow-[0_1px_3px_rgba(16,24,40,0.04)] transition-colors hover:border-[#335CFF]/35 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#335CFF]/20 xl:min-h-[172px]"
             >
               <span
-                className={`mb-3 flex size-12 shrink-0 items-center justify-center rounded-xl transition-transform group-hover:scale-105 ${tile.accentClass}`}
+                className={`mb-3.5 flex size-11 shrink-0 items-center justify-center rounded-xl ${tile.accentClass}`}
               >
-                <Icon className="size-6" />
+                <Icon className="size-5" />
               </span>
-              <p className="max-w-full truncate text-sm font-medium text-gray-900 group-hover:text-[#335CFF]">
+              <p className="max-w-full truncate text-sm font-medium leading-5 text-[#1F2937] group-hover:text-[#335CFF]">
                 {tile.label}
               </p>
               {tile.subtitle ? (
-                <span className="mt-1 max-w-full truncate text-[11px] text-gray-400">
+                <span className="mt-1 max-w-full truncate text-[11px] leading-4 text-[#98A2B3]">
                   {tile.subtitle}
                 </span>
               ) : null}

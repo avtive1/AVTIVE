@@ -68,7 +68,7 @@ export function DashboardShell({ overview }: DashboardShellProps) {
   }, [handleSelectConnection]);
 
   return (
-    <div className="flex min-h-dvh w-full bg-[#F9FAFB]">
+    <div className="flex min-h-dvh w-full bg-[#F8FAFC]">
       <DashboardSidebar
         fullName={overview.personalUserName ?? overview.fullName}
         email={overview.email}
@@ -102,9 +102,9 @@ export function DashboardShell({ overview }: DashboardShellProps) {
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
-        {/* Matched to Avtive Figma Sign_in Dashboard (936:32785 — 1440x900):
-            272px sidebar + 29px pad + 731px left column (352+27+352; 229x158 tiles) + 28px gap + 351px Connection History + 29px pad */}
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-8 sm:p-5 xl:px-6 xl:pt-4 xl:pb-6">
+        {/* Matched to attached dashboard reference & Avtive Figma 1440×900:
+            272px sidebar + 24px pad + fluid left column (2 equal top cards + 3×2 tiles) + 24px gap + 352px Connection History + 24px pad */}
+        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-8 sm:p-5 xl:p-6">
           {overview.profileSetupSteps && overview.profileSetupSteps.length > 0 ? (
             <CompactProfileCompletionBar
               profileCompletionPercent={overview.profileCompletionPercent}
@@ -115,9 +115,9 @@ export function DashboardShell({ overview }: DashboardShellProps) {
               }
             />
           ) : null}
-          <div className="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-5">
-            <div className="flex min-w-0 flex-col gap-4 xl:gap-4">
-              <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:gap-4">
+          <div className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-[minmax(0,1fr)_352px] xl:gap-6">
+            <div className="flex min-w-0 flex-col gap-5 xl:gap-6">
+              <div className="grid grid-cols-1 items-stretch gap-5 md:grid-cols-2 xl:gap-6">
                 <MyCardsWidget
                   fullName={overview.fullName}
                   title={overview.title}

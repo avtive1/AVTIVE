@@ -127,10 +127,10 @@ export function DashboardSidebar({
             <Link
               href="/dashboard"
               onClick={onCloseMobile}
-              className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+              className={`relative flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                 activeNav === "dashboard"
-                  ? "bg-[#F3F4F6] text-gray-900"
-                  : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                  ? "bg-[#F3F4F6] text-[#1F2937] before:absolute before:top-2 before:bottom-2 before:-left-4 before:w-[3px] before:rounded-r-full before:bg-[#335CFF]"
+                  : "text-[#667085] hover:bg-gray-50 hover:text-[#1F2937]"
               }`}
             >
               <span className="flex items-center gap-2.5">
@@ -151,10 +151,10 @@ export function DashboardSidebar({
             <Link
               href="/profile"
               onClick={onCloseMobile}
-              className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+              className={`relative flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                 activeNav === "my-card"
-                  ? "bg-[#F3F4F6] text-gray-900"
-                  : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                  ? "bg-[#F3F4F6] text-[#1F2937] before:absolute before:top-2 before:bottom-2 before:-left-4 before:w-[3px] before:rounded-r-full before:bg-[#335CFF]"
+                  : "text-[#667085] hover:bg-gray-50 hover:text-[#1F2937]"
               }`}
             >
               <span className="flex items-center gap-2.5">
@@ -173,10 +173,10 @@ export function DashboardSidebar({
             <Link
               href="/contacts"
               onClick={onCloseMobile}
-              className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+              className={`relative flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                 activeNav === "contacts"
-                  ? "bg-[#F3F4F6] text-gray-900"
-                  : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                  ? "bg-[#F3F4F6] text-[#1F2937] before:absolute before:top-2 before:bottom-2 before:-left-4 before:w-[3px] before:rounded-r-full before:bg-[#335CFF]"
+                  : "text-[#667085] hover:bg-gray-50 hover:text-[#1F2937]"
               }`}
             >
               <span className="flex items-center gap-2.5">
@@ -195,10 +195,10 @@ export function DashboardSidebar({
             <Link
               href="/workspaces"
               onClick={onCloseMobile}
-              className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+              className={`relative flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                 activeNav === "workspaces"
-                  ? "bg-[#F3F4F6] text-gray-900"
-                  : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                  ? "bg-[#F3F4F6] text-[#1F2937] before:absolute before:top-2 before:bottom-2 before:-left-4 before:w-[3px] before:rounded-r-full before:bg-[#335CFF]"
+                  : "text-[#667085] hover:bg-gray-50 hover:text-[#1F2937]"
               }`}
             >
               <span className="flex items-center gap-2.5">
@@ -414,7 +414,7 @@ export function DashboardSidebar({
 
   return (
     <>
-      <aside className="hidden w-[248px] shrink-0 border-r border-gray-200 bg-white lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto">
+      <aside className="hidden w-[256px] shrink-0 border-r border-[#E6EAF0] bg-white lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto xl:w-[272px]">
         {sidebarContent}
       </aside>
 
