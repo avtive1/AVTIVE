@@ -43,8 +43,10 @@ describe("Avtive first-party design system", () => {
     expect(badgeVariants({ variant: "success" })).toContain("var(--avtive-success-bg)")
     expect(badgeVariants({ variant: "warning" })).toContain("var(--avtive-warning-bg)")
     expect(badgeVariants({ variant: "error" })).toContain("var(--avtive-error-bg)")
-    expect(alertVariants({ variant: "info" })).toContain("var(--avtive-info-bg)")
-    expect(alertVariants({ variant: "error" })).toContain("var(--avtive-error-bg)")
+    expect(alertVariants({ variant: "info" })).toContain("var(--avtive-text-muted)")
+    expect(alertVariants({ variant: "error" })).toContain("var(--avtive-error-text)")
+    expect(alertVariants({ variant: "success" })).toContain("bg-transparent")
+    expect(alertVariants({ variant: "loading" })).toContain("var(--avtive-text-muted)")
   })
 
   it("derives safe uppercase initials for avatars", () => {

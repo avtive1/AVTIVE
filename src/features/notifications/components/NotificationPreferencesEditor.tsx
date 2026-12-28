@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Bell, Info, Mail, Save } from "lucide-react";
+import { Bell, Mail, Save } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Switch } from "@/components/ui/switch";
 import { DashboardToolShell } from "@/features/dashboard/components/DashboardToolShell";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
@@ -51,20 +52,17 @@ export function NotificationPreferencesEditor({
     >
       <div className="max-w-3xl space-y-5">
         {!tablesReady ? (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          <Alert variant="warning">
             Notification preferences require applying the latest V1 database migration.
-          </div>
+          </Alert>
         ) : null}
 
         {!emailProviderConfigured ? (
-          <div className="flex items-start gap-2.5 rounded-xl border border-blue-100 bg-blue-50/70 p-4 text-xs text-blue-950">
-            <Info className="mt-0.5 size-4 shrink-0 text-[#335CFF]" />
-            <p>
-              <strong>Email delivery status:</strong> Your preferences are saved
-              persistently, while live transactional email dispatch requires{" "}
-              <code>RESEND_API_KEY</code> and <code>EMAIL_FROM</code> on the server.
-            </p>
-          </div>
+          <Alert variant="info">
+            <strong>Email delivery status:</strong> Your preferences are saved
+            persistently, while live transactional email dispatch requires{" "}
+            <code>RESEND_API_KEY</code> and <code>EMAIL_FROM</code> on the server.
+          </Alert>
         ) : null}
 
         <section className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs sm:p-6">
@@ -190,16 +188,9 @@ export function NotificationPreferencesEditor({
           </div>
 
           {feedback ? (
-            <p
-              role="status"
-              className={`rounded-lg border px-3 py-2 text-xs ${
-                feedback.type === "success"
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                  : "border-red-200 bg-red-50 text-red-700"
-              }`}
-            >
+            <Alert variant={feedback.type === "success" ? "success" : "error"}>
               {feedback.text}
-            </p>
+            </Alert>
           ) : null}
 
           <div className="flex justify-end pt-2">

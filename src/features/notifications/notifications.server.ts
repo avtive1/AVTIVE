@@ -26,9 +26,23 @@ export type NotificationEventType =
   | "verification_updated"
   | "commitment_reminder";
 
+export type NotificationDispatchResult = {
+  inAppSent: boolean;
+  emailSent: boolean;
+  emailMessageId?: string;
+  emailError?: string;
+  emailSkippedReason?:
+    | "missing_admin_config"
+    | "disabled_by_preference"
+    | "provider_unconfigured"
+    | "missing_recipient";
+  inAppError?: string;
+};
+
 /**
  * Multi-channel notification dispatcher supporting independent In-App and Email
- * preferences per user (NTF.01–NTF.02). Uses server-only admin client cleanly and
+ * preferences per user (NTF.01–NTF.02). Uses server-only admin client cleanly,
+ * returns structured delivery outcomes (never silently swallowing errors), and
  * never fakes email delivery when Resend is unconfigured.
  */
 export async function dispatchUserNotification(options: {
@@ -40,10 +54,19 @@ export async function dispatchUserNotification(options: {
   connectionId?: string | null;
   emailSubject?: string;
   emailText?: string;
+  emailHtml?: string;
   skipInApp?: boolean;
-}): Promise<{ inAppSent: boolean; emailSent: boolean; inAppError?: string }> {
+}): Promise<NotificationDispatchResult> {
   if (!isServerSupabaseAdminConfigured()) {
-    return { inAppSent: false, emailSent: false };
+    console.warn("[notifications] admin client unconfigured; skipping dispatch", {
+      type: options.type,
+      category: options.category,
+    });
+    return {
+      inAppSent: false,
+      emailSent: false,
+      emailSkippedReason: "missing_admin_config",
+    };
   }
 
   try {
@@ -71,6 +94,9 @@ export async function dispatchUserNotification(options: {
 
     let inAppSent = false;
     let emailSent = false;
+    let emailMessageId: string | undefined;
+    let emailError: string | undefined;
+    let emailSkippedReason: NotificationDispatchResult["emailSkippedReason"];
     let inAppError: string | undefined;
 
     if (inAppEnabled) {
@@ -84,30 +110,76 @@ export async function dispatchUserNotification(options: {
       inAppSent = !error;
       if (error) {
         inAppError = error.message;
+        console.error("[notifications] in-app insert failed", {
+          type: options.type,
+          error: error.message,
+        });
       }
     }
 
-    if (emailEnabled && isEmailProviderConfigured()) {
-      const { data: authUser } = await admin.auth.admin.getUserById(
+    if (!emailEnabled) {
+      emailSkippedReason = "disabled_by_preference";
+    } else if (!isEmailProviderConfigured()) {
+      emailSkippedReason = "provider_unconfigured";
+      console.warn("[notifications] email provider unconfigured", {
+        type: options.type,
+        category: options.category,
+      });
+    } else {
+      const { data: authUser, error: userErr } = await admin.auth.admin.getUserById(
         options.userId
       );
       const email = authUser?.user?.email?.trim();
-      if (email) {
+      if (userErr || !email) {
+        emailSkippedReason = "missing_recipient";
+        console.warn("[notifications] recipient email unavailable", {
+          type: options.type,
+          hasUserError: Boolean(userErr),
+        });
+      } else {
         const res = await sendTransactionalEmail({
           to: [email],
           subject: options.emailSubject ?? `Avtive — ${options.title}`,
           text: options.emailText ?? options.body,
-        }).catch(() => ({ ok: false as const }));
-        emailSent = res.ok;
+          ...(options.emailHtml ? { html: options.emailHtml } : {}),
+        });
+        if (res.ok) {
+          emailSent = true;
+          emailMessageId = res.messageId;
+          console.info("[notifications] email dispatched", {
+            type: options.type,
+            messageId: res.messageId,
+          });
+        } else {
+          emailError = res.error;
+          console.error("[notifications] email delivery failed", {
+            type: options.type,
+            unconfigured: res.unconfigured,
+            error: res.error,
+          });
+        }
       }
     }
 
-    return { inAppSent, emailSent, ...(inAppError ? { inAppError } : {}) };
+    return {
+      inAppSent,
+      emailSent,
+      ...(emailMessageId ? { emailMessageId } : {}),
+      ...(emailError ? { emailError } : {}),
+      ...(emailSkippedReason ? { emailSkippedReason } : {}),
+      ...(inAppError ? { inAppError } : {}),
+    };
   } catch (err) {
+    const message = err instanceof Error ? err.message : "unknown_error";
+    console.error("[notifications] unexpected dispatch exception", {
+      type: options.type,
+      error: message,
+    });
     return {
       inAppSent: false,
       emailSent: false,
-      inAppError: err instanceof Error ? err.message : undefined,
+      emailError: message,
+      inAppError: message,
     };
   }
 }

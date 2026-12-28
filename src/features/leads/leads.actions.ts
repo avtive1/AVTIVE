@@ -1,9 +1,19 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { buildConnectionAcceptedContactEmail } from "@/features/notifications/connection-emails";
 import { hasModulePermission } from "@/features/workspaces/permissions";
 import { resolveActiveWorkspaceContext } from "@/features/workspaces/workspaces.queries";
-import { isPublicSupabaseConfigured } from "@/lib/env";
+import {
+  isPublicSupabaseConfigured,
+  isServerSupabaseAdminConfigured,
+} from "@/lib/env";
+import {
+  isEmailProviderConfigured,
+  sendTransactionalEmail,
+} from "@/lib/providers/email";
+import { resolveRequestSiteUrl } from "@/lib/site-url";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database.types";
 import {
@@ -412,7 +422,9 @@ export async function updateConnectionStatusAction(input: {
 
   const connLookup = supabase
     .from("connections")
-    .select("id, user_id, workspace_id, department_name")
+    .select(
+      "id, user_id, workspace_id, department_name, status, contact_name, contact_email"
+    )
     .eq("id", parsed.data.connectionId);
 
   const { data: existingConn } = wsCtx.workspaceId
@@ -446,8 +458,11 @@ export async function updateConnectionStatusAction(input: {
     }
   }
 
+  const isPendingToAccepted =
+    existingConn.status === "pending" && parsed.data.status === "accepted";
+
   const now = new Date().toISOString();
-  const updateConn = supabase
+  let updateConn = supabase
     .from("connections")
     .update({
       status: parsed.data.status,
@@ -459,16 +474,29 @@ export async function updateConnectionStatusAction(input: {
     })
     .eq("id", parsed.data.connectionId);
 
-  const { error } = wsCtx.workspaceId
-    ? await updateConn.eq("workspace_id", wsCtx.workspaceId)
-    : await updateConn.eq("user_id", user.id).is("workspace_id", null);
+  // Guard pending -> accepted atomically so concurrent clicks cannot send duplicate emails
+  if (isPendingToAccepted) {
+    updateConn = updateConn.eq("status", "pending");
+  }
 
-  if (error) {
+  const updateRes = wsCtx.workspaceId
+    ? await updateConn.eq("workspace_id", wsCtx.workspaceId).select("id")
+    : await updateConn
+        .eq("user_id", user.id)
+        .is("workspace_id", null)
+        .select("id");
+
+  if (updateRes.error) {
     return {
       ok: false,
-      message: formatSchemaMissingNotice(error) ?? error.message,
+      message: formatSchemaMissingNotice(updateRes.error) ?? updateRes.error.message,
     };
   }
+
+  const didTransitionToAccepted =
+    isPendingToAccepted &&
+    Array.isArray(updateRes.data) &&
+    updateRes.data.length > 0;
 
   // Keep any linked contact record synchronized without deleting either record
   const contactSyncPatch =
@@ -511,12 +539,111 @@ export async function updateConnectionStatusAction(input: {
     ]);
   }
 
+  let emailNote = "";
+  if (didTransitionToAccepted) {
+    let recipientEmail = (existingConn.contact_email ?? "").trim().toLowerCase();
+    let communicationConsent = true;
+
+    const subClient = isServerSupabaseAdminConfigured()
+      ? createAdminClient()
+      : supabase;
+    const { data: subRow } = await subClient
+      .from("lead_submissions")
+      .select("visitor_email, communication_consent, opted_out_at")
+      .eq("connection_id", existingConn.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (subRow) {
+      if (!recipientEmail && subRow.visitor_email?.trim()) {
+        recipientEmail = subRow.visitor_email.trim().toLowerCase();
+      }
+      if (subRow.communication_consent === false || subRow.opted_out_at) {
+        communicationConsent = false;
+      }
+    }
+
+    if (!recipientEmail) {
+      console.info("[leads/accept] acceptance email skipped: no contact email", {
+        connectionId: existingConn.id,
+      });
+    } else if (!communicationConsent) {
+      console.info(
+        "[leads/accept] acceptance email skipped: consent not granted",
+        { connectionId: existingConn.id }
+      );
+    } else if (!isEmailProviderConfigured()) {
+      console.warn(
+        "[leads/accept] acceptance email skipped: provider unconfigured",
+        { connectionId: existingConn.id }
+      );
+      emailNote = " Email delivery is not configured on the server.";
+    } else {
+      const [{ data: wsCardRow }, { data: profileRow }] = await Promise.all([
+        wsCtx.workspaceId
+          ? supabase
+              .from("workspace_cards")
+              .select("name, username_slug")
+              .eq("workspace_id", wsCtx.workspaceId)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+        supabase
+          .from("profiles")
+          .select("name, username_slug")
+          .eq("id", existingConn.user_id)
+          .maybeSingle(),
+      ]);
+
+      const ownerName =
+        wsCardRow?.name?.trim() ||
+        profileRow?.name?.trim() ||
+        (typeof user.user_metadata?.full_name === "string" &&
+          user.user_metadata.full_name.trim()) ||
+        "An Avtive member";
+      const publicSlug =
+        wsCardRow?.username_slug?.trim() ||
+        profileRow?.username_slug?.trim() ||
+        null;
+
+      const siteUrl = await resolveRequestSiteUrl();
+      const emailPayload = buildConnectionAcceptedContactEmail({
+        contactName: existingConn.contact_name || "there",
+        ownerName,
+        publicSlug,
+        siteUrl,
+      });
+
+      const sendRes = await sendTransactionalEmail({
+        to: [recipientEmail],
+        subject: emailPayload.subject,
+        text: emailPayload.text,
+        html: emailPayload.html,
+      });
+
+      if (sendRes.ok) {
+        console.info("[leads/accept] acceptance email dispatched", {
+          connectionId: existingConn.id,
+          messageId: sendRes.messageId,
+        });
+        emailNote = " Acceptance email sent.";
+      } else {
+        console.error("[leads/accept] acceptance email delivery failed", {
+          connectionId: existingConn.id,
+          unconfigured: sendRes.unconfigured,
+          error: sendRes.error,
+        });
+        emailNote = " Acceptance email could not be delivered right now.";
+      }
+    }
+  }
+
   revalidatePath("/dashboard");
   revalidatePath("/contacts");
   revalidatePath("/dashboard/reminders");
   return {
     ok: true,
-    message: `Connection marked as ${parsed.data.status}.`,
+    message: `Connection marked as ${parsed.data.status}.${emailNote}`,
   };
 }
 
