@@ -3,9 +3,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCardShareEligibilityBySlug } from "@/features/cards/share-eligibility";
 import { publicLeadSubmitSchema } from "@/features/leads/leads.schemas";
 import { normalizePublicLeadSource } from "@/features/leads/leads.types";
+import { buildNewConnectionOwnerEmail } from "@/features/notifications/connection-emails";
 import { dispatchUserNotification } from "@/features/notifications/notifications.server";
 import { isServerSupabaseAdminConfigured } from "@/lib/env";
 import { extractTrustedClientIp } from "@/lib/security/client-ip";
+import { resolveRequestSiteUrl } from "@/lib/site-url";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   classifySupabaseRpcError,
@@ -159,19 +161,41 @@ export async function POST(request: NextRequest) {
     };
 
     switch (result.status) {
-      case "created":
+      case "created": {
+        let notificationEmailSent = false;
         if (result.owner_user_id) {
+          const siteUrl = await resolveRequestSiteUrl();
+          const emailPayload = buildNewConnectionOwnerEmail({
+            visitorName: data.visitorName,
+            visitorEmail: data.visitorEmail || null,
+            visitorPhone: data.visitorPhone || null,
+            connectionDate: new Date(),
+            source: normalizedSource,
+            connectionId: result.connection_id ?? null,
+            siteUrl,
+          });
           // In-app notification is inserted atomically inside `submit_public_lead`
-          // honoring `notification_preferences`; trigger optional email channel here.
-          await dispatchUserNotification({
+          // honoring `notification_preferences`; send email notification here and
+          // inspect delivery outcome instead of swallowing errors.
+          const dispatchResult = await dispatchUserNotification({
             userId: result.owner_user_id,
             category: "networking",
             type: "lead_captured",
             title: "New Connection Received",
             body: `${data.visitorName} shared their contact details with you via your Avtive digital card.`,
             connectionId: result.connection_id ?? null,
+            emailSubject: emailPayload.subject,
+            emailText: emailPayload.text,
+            emailHtml: emailPayload.html,
             skipInApp: true,
-          }).catch(() => {});
+          });
+          notificationEmailSent = dispatchResult.emailSent;
+          if (!dispatchResult.emailSent) {
+            console.warn("[public/leads] owner notification email not sent", {
+              reason: dispatchResult.emailSkippedReason ?? "provider_error",
+              hasError: Boolean(dispatchResult.emailError),
+            });
+          }
         }
         return NextResponse.json(
           {
@@ -179,10 +203,12 @@ export async function POST(request: NextRequest) {
             submissionId: result.submission_id ?? null,
             connectionId: result.connection_id ?? null,
             followUpScheduled: Boolean(result.follow_up_scheduled),
+            notificationEmailSent,
             responseUrl: `/c/${responseToken}`,
           },
           { status: 201 }
         );
+      }
       case "duplicate":
         return NextResponse.json(
           {

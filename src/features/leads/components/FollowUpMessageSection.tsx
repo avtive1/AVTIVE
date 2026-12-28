@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { ChevronDown, Clock, Info, Plus, X } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Switch } from "@/components/ui/switch";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import {
@@ -606,15 +607,9 @@ export function FollowUpMessageSection({
         </div>
 
         {feedback ? (
-          <div
-            role="status"
-            className={`rounded-lg border px-3 py-2 text-xs ${feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-red-200 bg-red-50 text-red-700"
-              }`}
-          >
+          <Alert variant={feedback.type === "success" ? "success" : "error"}>
             {feedback.text}
-          </div>
+          </Alert>
         ) : null}
 
         {/* Cancel / Update Actions */}
