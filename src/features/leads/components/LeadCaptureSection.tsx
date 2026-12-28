@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import {
     AlertCircle,
     ArrowDown,
@@ -15,9 +15,11 @@ import {
     User,
     X,
 } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 import { saveLeadCaptureConfigAction } from "../leads.actions";
 import {
     getRequiredLeadFieldsForFollowUp,
@@ -78,7 +80,19 @@ export function LeadCaptureSection({
         type: "success" | "error";
         text: string;
     } | null>(null);
-    const [isPending, startTransition] = useTransition();
+    const formSignature = useMemo(
+        () =>
+            JSON.stringify({
+                enabled,
+                headerText,
+                disclaimerText,
+                buttonText,
+                fields,
+            }),
+        [enabled, headerText, disclaimerText, buttonText, fields]
+    );
+    const saveFeedback = useActionFeedback(formSignature);
+    const isPending = saveFeedback.isPending;
 
     const [prevInitialConfig, setPrevInitialConfig] = useState(initialConfig);
     if (prevInitialConfig !== initialConfig) {
@@ -170,6 +184,7 @@ export function LeadCaptureSection({
     };
 
     const handleDiscard = () => {
+        saveFeedback.reset();
         setEnabled(saved.enabled);
         setHeaderText(saved.headerText);
         setDisclaimerText(saved.disclaimerText);
@@ -179,38 +194,50 @@ export function LeadCaptureSection({
         setFeedback(null);
     };
 
-    const handleSave = () => {
+    const handleSave = async () => {
+        if (isPending) return;
         setFeedback(null);
-        startTransition(async () => {
-            try {
-                const result = await saveLeadCaptureConfigAction({
+        saveFeedback.start();
+        try {
+            const nextFields = fields.map((f, index) => ({ ...f, order: index }));
+            const result = await saveLeadCaptureConfigAction({
+                enabled,
+                headerText: headerText.trim(),
+                disclaimerText: disclaimerText.trim(),
+                buttonText: buttonText.trim(),
+                fields: nextFields,
+            });
+
+            if (result.ok) {
+                const nextSaved: LeadCaptureConfig = {
                     enabled,
                     headerText: headerText.trim(),
                     disclaimerText: disclaimerText.trim(),
                     buttonText: buttonText.trim(),
-                    fields: fields.map((f, index) => ({ ...f, order: index })),
-                });
-
-                if (result.ok) {
-                    const nextSaved: LeadCaptureConfig = {
-                        enabled,
-                        headerText: headerText.trim(),
-                        disclaimerText: disclaimerText.trim(),
-                        buttonText: buttonText.trim(),
-                        fields: fields.map((f, index) => ({ ...f, order: index })),
-                    };
-                    setSaved(nextSaved);
-                    setFeedback({ type: "success", text: result.message });
-                } else {
-                    setFeedback({ type: "error", text: result.message });
-                }
-            } catch {
-                setFeedback({
-                    type: "error",
-                    text: "Could not save lead capture settings. Please try again.",
-                });
+                    fields: nextFields,
+                };
+                setSaved(nextSaved);
+                saveFeedback.succeed(
+                    JSON.stringify({
+                        enabled: nextSaved.enabled,
+                        headerText: nextSaved.headerText,
+                        disclaimerText: nextSaved.disclaimerText,
+                        buttonText: nextSaved.buttonText,
+                        fields: nextSaved.fields,
+                    })
+                );
+                setFeedback({ type: "success", text: result.message });
+            } else {
+                saveFeedback.fail();
+                setFeedback({ type: "error", text: result.message });
             }
-        });
+        } catch {
+            saveFeedback.fail();
+            setFeedback({
+                type: "error",
+                text: "Could not save lead capture settings. Please try again.",
+            });
+        }
     };
 
     const enabledFields = fields.filter((field) => field.enabled);
@@ -594,15 +621,9 @@ export function LeadCaptureSection({
                 </div>
 
                 {feedback ? (
-                    <div
-                        role="status"
-                        className={`rounded-lg border px-3 py-2 text-xs ${feedback.type === "success"
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                            : "border-red-200 bg-red-50 text-red-700"
-                            }`}
-                    >
+                    <Alert variant={feedback.type === "success" ? "success" : "error"}>
                         {feedback.text}
-                    </div>
+                    </Alert>
                 ) : null}
 
                 <div className="grid grid-cols-2 gap-3 pt-1">
@@ -616,11 +637,16 @@ export function LeadCaptureSection({
                     </button>
                     <button
                         type="button"
-                        onClick={handleSave}
+                        onClick={() => void handleSave()}
                         disabled={isPending}
                         className="inline-flex h-10 items-center justify-center rounded-lg bg-[#335CFF] text-sm font-medium text-white transition-colors hover:bg-[#294EE0] disabled:opacity-60"
                     >
-                        {isPending ? "Updating..." : "Update"}
+                        {saveFeedback.getLabel({
+                            idle: "Update",
+                            pending: "Updating...",
+                            saved: "Updated ✓",
+                            error: "Try Again",
+                        })}
                     </button>
                 </div>
             </div>

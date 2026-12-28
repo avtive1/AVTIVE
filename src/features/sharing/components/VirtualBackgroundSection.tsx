@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Download, Loader2, Pipette, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 import { exportVirtualBackgroundPng } from "../canvas-exporters";
 import { saveSharingConfigAction } from "../sharing.actions";
 import {
@@ -42,7 +43,18 @@ export function VirtualBackgroundSection({
   const [savedConfig, setSavedConfig] = useState<SharingConfig>(bundle.config);
   const [config, setConfig] = useState<SharingConfig>(bundle.config);
   const [uploading, setUploading] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const configSignature = useMemo(
+    () =>
+      JSON.stringify({
+        vbColor: config.vbColor,
+        vbFields: config.vbFields,
+        vbSource: config.vbSource,
+        vbImageUrl: config.vbImageUrl,
+      }),
+    [config.vbColor, config.vbFields, config.vbSource, config.vbImageUrl]
+  );
+  const saveFeedback = useActionFeedback(configSignature);
+  const saving = saveFeedback.isPending;
   const [downloading, setDownloading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
@@ -103,7 +115,8 @@ export function VirtualBackgroundSection({
   };
 
   const handleSave = async () => {
-    setSaving(true);
+    if (saving) return;
+    saveFeedback.start();
     setErrorMessage("");
     setStatusMessage("");
     try {
@@ -115,14 +128,15 @@ export function VirtualBackgroundSection({
       });
       if (!res.ok) {
         setErrorMessage(res.formError);
+        saveFeedback.fail();
         return;
       }
       setSavedConfig(config);
+      saveFeedback.succeed(configSignature);
       setStatusMessage("Virtual background settings saved.");
     } catch {
       setErrorMessage("Network error while saving virtual background settings.");
-    } finally {
-      setSaving(false);
+      saveFeedback.fail();
     }
   };
 
@@ -412,6 +426,7 @@ export function VirtualBackgroundSection({
             variant="outline"
             disabled={saving}
             onClick={() => {
+              saveFeedback.reset();
               setConfig(savedConfig);
               setErrorMessage("");
               setStatusMessage("Restored saved virtual background settings.");
@@ -426,7 +441,12 @@ export function VirtualBackgroundSection({
             onClick={() => void handleSave()}
             className="h-11 rounded-xl bg-[#335CFF] text-sm font-medium text-white hover:bg-[#294EE0]"
           >
-            {saving ? "Saving..." : "Update"}
+            {saveFeedback.getLabel({
+              idle: "Update",
+              pending: "Updating...",
+              saved: "Updated ✓",
+              error: "Try Again",
+            })}
           </Button>
         </div>
       </div>

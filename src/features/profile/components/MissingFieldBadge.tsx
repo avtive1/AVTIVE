@@ -4,7 +4,7 @@ import { AlertCircle, CheckCircle2 } from "lucide-react";
 import type { ProfileSectionState } from "@/features/dashboard/dashboard.utils";
 
 export const MISSING_FIELD_INPUT_CLASS =
-  "border-amber-300 bg-amber-50/40 focus:border-[#335CFF] focus:bg-white";
+  "border-gray-200 bg-white focus:border-[#335CFF] focus:bg-white";
 
 export function MissingFieldBadge({ label = "Missing" }: { label?: string }) {
   return (

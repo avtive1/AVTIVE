@@ -37,6 +37,8 @@ export type Database = {
           username_slug: string | null;
           is_public: boolean;
           organization: string | null;
+          city: string | null;
+          country: string | null;
           location: string | null;
           visibility_config: Json;
           created_at: string;
@@ -52,6 +54,8 @@ export type Database = {
           username_slug?: string | null;
           is_public?: boolean;
           organization?: string | null;
+          city?: string | null;
+          country?: string | null;
           location?: string | null;
           visibility_config?: Json;
           created_at?: string;
@@ -67,6 +71,8 @@ export type Database = {
           username_slug?: string | null;
           is_public?: boolean;
           organization?: string | null;
+          city?: string | null;
+          country?: string | null;
           location?: string | null;
           visibility_config?: Json;
           created_at?: string;
@@ -1128,6 +1134,8 @@ export type Database = {
           name: string | null;
           title: string | null;
           organization: string | null;
+          city: string | null;
+          country: string | null;
           location: string | null;
           about: string | null;
           avatar_url: string | null;
@@ -1157,6 +1165,8 @@ export type Database = {
           name?: string | null;
           title?: string | null;
           organization?: string | null;
+          city?: string | null;
+          country?: string | null;
           location?: string | null;
           about?: string | null;
           avatar_url?: string | null;
@@ -1186,6 +1196,8 @@ export type Database = {
           name?: string | null;
           title?: string | null;
           organization?: string | null;
+          city?: string | null;
+          country?: string | null;
           location?: string | null;
           about?: string | null;
           avatar_url?: string | null;

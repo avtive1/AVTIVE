@@ -1,3 +1,4 @@
+import { formatCityCountry } from "@/lib/location/location-utils";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import type {
@@ -23,6 +24,8 @@ type RawPublicCardJson = {
   name?: string | null;
   title?: string | null;
   organization?: string | null;
+  city?: string | null;
+  country?: string | null;
   location?: string | null;
   about?: string | null;
   avatar_url?: string | null;
@@ -283,7 +286,13 @@ export async function lookupPublicCardBySlug(
         name: ownerName,
         title: payload.title?.trim() || "",
         organization: payload.organization?.trim() || "",
-        location: payload.location?.trim() || "",
+        city: payload.city?.trim() || "",
+        country: payload.country?.trim() || "",
+        location: formatCityCountry(
+          payload.city,
+          payload.country,
+          payload.location
+        ),
         about: payload.about?.trim() || "",
         avatarUrl: payload.avatar_url?.trim() || null,
         coverUrl: payload.cover_url?.trim() || null,

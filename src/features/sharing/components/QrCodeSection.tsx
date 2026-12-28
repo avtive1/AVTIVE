@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Check, Copy, Download, Loader2, Lock, Pipette, Trash2, Upload, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 import { renderQrToDataUrl, triggerPngDownload } from "../qr-renderer";
 import { saveSharingConfigAction } from "../sharing.actions";
 import {
@@ -29,7 +30,17 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
   const [config, setConfig] = useState<SharingConfig>(bundle.config);
 
   const [uploading, setUploading] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const configSignature = useMemo(
+    () =>
+      JSON.stringify({
+        qrColor: config.qrColor,
+        qrStyle: config.qrStyle,
+        qrLogoUrl: config.qrLogoUrl,
+      }),
+    [config.qrColor, config.qrStyle, config.qrLogoUrl]
+  );
+  const saveFeedback = useActionFeedback(configSignature);
+  const saving = saveFeedback.isPending;
   const [downloading, setDownloading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -123,13 +134,15 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
   };
 
   const handleDiscard = () => {
+    saveFeedback.reset();
     setConfig(savedConfig);
     setErrorMessage("");
     setStatusMessage("Restored last saved QR settings.");
   };
 
   const handleSave = async () => {
-    setSaving(true);
+    if (saving) return;
+    saveFeedback.start();
     setErrorMessage("");
     setStatusMessage("");
     try {
@@ -140,14 +153,15 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
       });
       if (!res.ok) {
         setErrorMessage(res.formError);
+        saveFeedback.fail();
         return;
       }
       setSavedConfig(config);
+      saveFeedback.succeed(configSignature);
       setStatusMessage(res.message);
     } catch {
       setErrorMessage("Network error while saving QR settings.");
-    } finally {
-      setSaving(false);
+      saveFeedback.fail();
     }
   };
 
@@ -443,7 +457,12 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
             onClick={() => void handleSave()}
             className="h-11 rounded-xl bg-[#335CFF] text-sm font-medium text-white hover:bg-[#294EE0]"
           >
-            {saving ? "Saving..." : "Update"}
+            {saveFeedback.getLabel({
+              idle: "Update",
+              pending: "Updating...",
+              saved: "Updated ✓",
+              error: "Try Again",
+            })}
           </Button>
         </div>
       </div>

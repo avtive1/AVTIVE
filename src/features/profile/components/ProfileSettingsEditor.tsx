@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Award, Contact, Share2, UserCircle2 } from "lucide-react";
+import { formatCityCountry } from "@/lib/location/location-utils";
 import type { CardPreviewData } from "@/features/cards/cards.types";
 import {
   calculateProfileCompletion,
@@ -83,6 +84,8 @@ export function ProfileSettingsEditor({
     name: initialProfile.card.name,
     title: initialProfile.card.title,
     organization: initialProfile.card.organization,
+    city: initialProfile.card.city ?? "",
+    country: initialProfile.card.country ?? "",
     location: initialProfile.card.location,
     about: initialProfile.card.about,
     usernameSlug: initialProfile.card.usernameSlug,
@@ -116,6 +119,8 @@ export function ProfileSettingsEditor({
       name: initialProfile.card.name,
       title: initialProfile.card.title,
       organization: initialProfile.card.organization,
+      city: initialProfile.card.city ?? "",
+      country: initialProfile.card.country ?? "",
       location: initialProfile.card.location,
       about: initialProfile.card.about,
       usernameSlug: initialProfile.card.usernameSlug,
@@ -140,7 +145,13 @@ export function ProfileSettingsEditor({
       name: userInfo.name,
       title: userInfo.title,
       organization: userInfo.organization,
-      location: userInfo.location,
+      city: userInfo.city,
+      country: userInfo.country,
+      location: formatCityCountry(
+        userInfo.city,
+        userInfo.country,
+        userInfo.location
+      ),
       about: userInfo.about,
       avatarUrl: userInfo.avatarUrl,
       coverUrl: userInfo.coverUrl,

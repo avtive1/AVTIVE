@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useSyncExternalStore, useTransition } from "react";
+import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { ChevronDown, Clock, Info, Plus, X } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Switch } from "@/components/ui/switch";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 import {
   cancelScheduledJobAction,
   saveFollowUpMessageAction,
@@ -114,7 +115,22 @@ export function FollowUpMessageSection({
     () => true,
     () => false
   );
-  const [isPending, startTransition] = useTransition();
+  const formSignature = useMemo(
+    () =>
+      JSON.stringify({
+        enabled,
+        platform,
+        fromHeader,
+        messageBody,
+        cta,
+        delayMinutes,
+        extraFields,
+      }),
+    [enabled, platform, fromHeader, messageBody, cta, delayMinutes, extraFields]
+  );
+  const saveFeedback = useActionFeedback(formSignature);
+  const [isCancelPending, startCancelTransition] = useTransition();
+  const isPending = saveFeedback.isPending || isCancelPending;
 
   const [prevInitialConfig, setPrevInitialConfig] = useState(initialConfig);
   if (prevInitialConfig !== initialConfig) {
@@ -159,6 +175,7 @@ export function FollowUpMessageSection({
   };
 
   const handleDiscard = () => {
+    saveFeedback.reset();
     setEnabled(saved.messageEnabled);
     setPlatform(saved.messagePlatform);
     setFromHeader(saved.messageFromHeader);
@@ -169,47 +186,61 @@ export function FollowUpMessageSection({
     setFeedback(null);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (saveFeedback.isPending) return;
     setFeedback(null);
-    startTransition(async () => {
-      try {
-        const result = await saveFollowUpMessageAction({
+    saveFeedback.start();
+    try {
+      const nextFromHeader = fromHeader.trim() || profile.card.name;
+      const result = await saveFollowUpMessageAction({
+        messageEnabled: enabled,
+        messagePlatform: platform,
+        messageFromHeader: nextFromHeader,
+        messageBody,
+        messageCta: cta,
+        messageDelayMinutes: delayMinutes,
+        messageExtraFields: extraFields,
+      });
+
+      if (result.ok) {
+        setSaved((prev) => ({
+          ...prev,
           messageEnabled: enabled,
           messagePlatform: platform,
-          messageFromHeader: fromHeader.trim() || profile.card.name,
+          messageFromHeader: nextFromHeader,
           messageBody,
           messageCta: cta,
           messageDelayMinutes: delayMinutes,
           messageExtraFields: extraFields,
-        });
-
-        if (result.ok) {
-          setSaved((prev) => ({
-            ...prev,
-            messageEnabled: enabled,
-            messagePlatform: platform,
-            messageFromHeader: fromHeader.trim() || profile.card.name,
+        }));
+        saveFeedback.succeed(
+          JSON.stringify({
+            enabled,
+            platform,
+            fromHeader,
             messageBody,
-            messageCta: cta,
-            messageDelayMinutes: delayMinutes,
-            messageExtraFields: extraFields,
-          }));
-          setFeedback({ type: "success", text: result.message });
-        } else {
-          setFeedback({ type: "error", text: result.message });
-        }
-      } catch {
-        setFeedback({
-          type: "error",
-          text: "Could not save follow-up message settings. Please try again.",
-        });
+            cta,
+            delayMinutes,
+            extraFields,
+          })
+        );
+        setFeedback({ type: "success", text: result.message });
+      } else {
+        saveFeedback.fail();
+        setFeedback({ type: "error", text: result.message });
       }
-    });
+    } catch {
+      saveFeedback.fail();
+      setFeedback({
+        type: "error",
+        text: "Could not save follow-up message settings. Please try again.",
+      });
+    }
   };
 
   const handleCancelJob = (jobId: string) => {
     setFeedback(null);
-    startTransition(async () => {
+    startCancelTransition(async () => {
       try {
         const result = await cancelScheduledJobAction(jobId);
         if (result.ok) {
@@ -624,11 +655,16 @@ export function FollowUpMessageSection({
           </button>
           <button
             type="button"
-            onClick={handleSave}
+            onClick={() => void handleSave()}
             disabled={isPending}
             className="inline-flex h-10 items-center justify-center rounded-lg bg-[#335CFF] text-sm font-medium text-white transition-colors hover:bg-[#294EE0] disabled:opacity-60"
           >
-            {isPending ? "Updating..." : "Update"}
+            {saveFeedback.getLabel({
+              idle: "Update",
+              pending: "Updating...",
+              saved: "Updated ✓",
+              error: "Try Again",
+            })}
           </button>
         </div>
       </div>

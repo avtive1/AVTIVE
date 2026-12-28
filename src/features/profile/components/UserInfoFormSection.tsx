@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { Check, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { ProfileMissingFields } from "@/features/dashboard/dashboard.utils";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
+import { formatCityCountry } from "@/lib/location/location-utils";
 import { saveUserInfoAction } from "../profile.actions";
 import {
   MAX_PROFILE_MEDIA_BYTES,
@@ -17,15 +19,15 @@ import {
   sanitizeSlugWhileTyping,
   type UserInfoInput,
 } from "../profile.schemas";
-import {
-  MISSING_FIELD_INPUT_CLASS,
-  MissingFieldBadge,
-} from "./MissingFieldBadge";
+import { CityCountryFields } from "./CityCountryFields";
+import { MissingFieldBadge } from "./MissingFieldBadge";
 
 export type UserInfoFormValues = {
   name: string;
   title: string;
   organization: string;
+  city: string;
+  country: string;
   location: string;
   about: string;
   usernameSlug: string;
@@ -93,11 +95,31 @@ export function UserInfoFormSection({
   const [uploadingKind, setUploadingKind] = useState<"avatar" | "cover" | null>(
     null
   );
+  const [avatarUploaded, setAvatarUploaded] = useState(false);
+  const [coverUploaded, setCoverUploaded] = useState(false);
   const [uploadedPaths, setUploadedPaths] = useState<{
     avatar?: string;
     cover?: string;
   }>({});
-  const [saving, setSaving] = useState(false);
+  const formSignature = useMemo(
+    () =>
+      JSON.stringify({
+        name: values.name,
+        title: values.title,
+        organization: values.organization,
+        city: values.city,
+        country: values.country,
+        location: values.location,
+        about: values.about,
+        usernameSlug: values.usernameSlug,
+        isPublic: values.isPublic,
+        avatarUrl: values.avatarUrl,
+        coverUrl: values.coverUrl,
+      }),
+    [values]
+  );
+  const saveFeedback = useActionFeedback(formSignature);
+  const saving = saveFeedback.isPending;
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
@@ -172,6 +194,8 @@ export function UserInfoFormSection({
       }
 
       setUploadedPaths((prev) => ({ ...prev, [kind]: json.path }));
+      if (kind === "avatar") setAvatarUploaded(true);
+      if (kind === "cover") setCoverUploaded(true);
       onChange({
         ...latestValuesRef.current,
         [fieldKey]: json.url,
@@ -202,6 +226,8 @@ export function UserInfoFormSection({
       setUploadedPaths((prev) => ({ ...prev, [kind]: undefined }));
     }
 
+    if (kind === "avatar") setAvatarUploaded(false);
+    if (kind === "cover") setCoverUploaded(false);
     onChange({
       ...values,
       [kind === "avatar" ? "avatarUrl" : "coverUrl"]: null,
@@ -222,6 +248,9 @@ export function UserInfoFormSection({
       }
     }
     setUploadedPaths({});
+    setAvatarUploaded(false);
+    setCoverUploaded(false);
+    saveFeedback.reset();
     onChange(savedValues);
     setFieldErrors({});
     setFormError("");
@@ -230,17 +259,22 @@ export function UserInfoFormSection({
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (saving) return;
     setFieldErrors({});
     setFormError("");
     setStatusMessage("");
-    setSaving(true);
+    saveFeedback.start();
 
     try {
+      const composedLocation =
+        formatCityCountry(values.city, values.country) || values.location;
       const payload: UserInfoInput = {
         name: values.name,
         title: values.title,
         organization: values.organization,
-        location: values.location,
+        city: values.city,
+        country: values.country,
+        location: composedLocation,
         about: values.about,
         usernameSlug: values.usernameSlug,
         isPublic: values.isPublic,
@@ -251,20 +285,37 @@ export function UserInfoFormSection({
       if (!result.ok) {
         setFieldErrors(result.fieldErrors ?? {});
         setFormError(result.formError);
+        saveFeedback.fail();
         return;
       }
 
       const finalSaved: UserInfoFormValues = {
         ...values,
+        location: composedLocation,
         usernameSlug: result.data?.usernameSlug ?? values.usernameSlug,
       };
+      const finalSig = JSON.stringify({
+        name: finalSaved.name,
+        title: finalSaved.title,
+        organization: finalSaved.organization,
+        city: finalSaved.city,
+        country: finalSaved.country,
+        location: finalSaved.location,
+        about: finalSaved.about,
+        usernameSlug: finalSaved.usernameSlug,
+        isPublic: finalSaved.isPublic,
+        avatarUrl: finalSaved.avatarUrl,
+        coverUrl: finalSaved.coverUrl,
+      });
       setUploadedPaths({});
+      setAvatarUploaded(false);
+      setCoverUploaded(false);
       onSaved(finalSaved);
+      saveFeedback.succeed(finalSig);
       setStatusMessage(result.message);
     } catch {
       setFormError("Network error while saving profile information. Please try again.");
-    } finally {
-      setSaving(false);
+      saveFeedback.fail();
     }
   };
 
@@ -310,14 +361,24 @@ export function UserInfoFormSection({
               variant="outline"
               disabled={uploadingKind !== null}
               onClick={() => avatarInputRef.current?.click()}
-              className="h-8 gap-1.5 rounded-lg border-gray-200 px-3 text-xs font-medium text-gray-700"
+              className="h-8 gap-1.5 rounded-lg border-gray-200 bg-white px-3 text-xs font-medium text-gray-700"
             >
               {uploadingKind === "avatar" ? (
                 <Loader2 className="size-3.5 animate-spin" />
+              ) : avatarUploaded ? (
+                <Check className="size-3.5" />
               ) : (
                 <Upload className="size-3.5" />
               )}
-              <span>{values.avatarUrl ? "Replace" : "Upload"}</span>
+              <span>
+                {uploadingKind === "avatar"
+                  ? "Uploading..."
+                  : avatarUploaded
+                    ? "Uploaded ✓"
+                    : values.avatarUrl
+                      ? "Replace"
+                      : "Upload"}
+              </span>
             </Button>
 
             {values.avatarUrl ? (
@@ -364,7 +425,11 @@ export function UserInfoFormSection({
                   onClick={() => coverInputRef.current?.click()}
                   className="h-8 rounded-lg border-white/60 bg-white/95 px-3 text-xs font-medium text-gray-800 shadow-xs"
                 >
-                  Replace Cover
+                  {uploadingKind === "cover"
+                    ? "Uploading..."
+                    : coverUploaded
+                      ? "Uploaded ✓"
+                      : "Replace Cover"}
                 </Button>
                 <Button
                   type="button"
@@ -393,10 +458,18 @@ export function UserInfoFormSection({
               >
                 {uploadingKind === "cover" ? (
                   <Loader2 className="size-3.5 animate-spin" />
+                ) : coverUploaded ? (
+                  <Check className="size-3.5" />
                 ) : (
                   <Upload className="size-3.5" />
                 )}
-                <span>Upload</span>
+                <span>
+                  {uploadingKind === "cover"
+                    ? "Uploading..."
+                    : coverUploaded
+                      ? "Uploaded ✓"
+                      : "Upload"}
+                </span>
               </Button>
             </div>
           )}
@@ -423,14 +496,12 @@ export function UserInfoFormSection({
             value={values.name}
             onChange={(e) => onChange({ ...values, name: e.target.value })}
             placeholder="Enter your full name"
-            aria-invalid={Boolean(fieldErrors.name) || showMissingName}
+            aria-invalid={Boolean(fieldErrors.name)}
             aria-required="true"
-            className={`h-11 rounded-xl text-sm ${
-              showMissingName ? MISSING_FIELD_INPUT_CLASS : "border-gray-200 bg-white"
-            }`}
+            className="h-11 rounded-xl border-gray-200 bg-white text-sm"
           />
           {showMissingName && !fieldErrors.name ? (
-            <p className="text-[11px] text-amber-800">
+            <p className="text-[11px] text-gray-500">
               Add your full name so contacts recognize you.
             </p>
           ) : null}
@@ -459,14 +530,12 @@ export function UserInfoFormSection({
             value={values.title}
             onChange={(e) => onChange({ ...values, title: e.target.value })}
             placeholder="Add your job title"
-            aria-invalid={Boolean(fieldErrors.title) || showMissingTitle}
+            aria-invalid={Boolean(fieldErrors.title)}
             aria-required="true"
-            className={`h-11 rounded-xl text-sm ${
-              showMissingTitle ? MISSING_FIELD_INPUT_CLASS : "border-gray-200 bg-white"
-            }`}
+            className="h-11 rounded-xl border-gray-200 bg-white text-sm"
           />
           {showMissingTitle && !fieldErrors.title ? (
-            <p className="text-[11px] text-amber-800">
+            <p className="text-[11px] text-gray-500">
               Add your role or designation to complete your profile.
             </p>
           ) : null}
@@ -477,65 +546,54 @@ export function UserInfoFormSection({
           ) : null}
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Label
-                  htmlFor="profile-organization"
-                  className="text-xs font-medium text-gray-800"
-                >
-                  Organization
-                </Label>
-                {showMissingOrg ? <MissingFieldBadge /> : null}
-              </div>
-              <span className="text-[11px] text-gray-400">
-                {values.organization.length}/120
-              </span>
-            </div>
-            <Input
-              id="profile-organization"
-              maxLength={120}
-              value={values.organization}
-              onChange={(e) =>
-                onChange({ ...values, organization: e.target.value })
-              }
-              placeholder="Add your organization"
-              className={`h-11 rounded-xl text-sm ${
-                showMissingOrg ? MISSING_FIELD_INPUT_CLASS : "border-gray-200 bg-white"
-              }`}
-            />
-            {showMissingOrg ? (
-              <p className="text-[11px] text-amber-800">
-                Add your company or organization for 100% completion.
-              </p>
-            ) : null}
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
               <Label
-                htmlFor="profile-location"
+                htmlFor="profile-organization"
                 className="text-xs font-medium text-gray-800"
               >
-                Location <span className="text-gray-400">(Optional)</span>
+                Organization
               </Label>
-              <span className="text-[11px] text-gray-400">
-                {values.location.length}/120
-              </span>
+              {showMissingOrg ? <MissingFieldBadge /> : null}
             </div>
-            <Input
-              id="profile-location"
-              maxLength={120}
-              value={values.location}
-              onChange={(e) =>
-                onChange({ ...values, location: e.target.value })
-              }
-              placeholder="City, Country"
-              className="h-11 rounded-xl border-gray-200 bg-white text-sm"
-            />
+            <span className="text-[11px] text-gray-400">
+              {values.organization.length}/120
+            </span>
           </div>
+          <Input
+            id="profile-organization"
+            maxLength={120}
+            value={values.organization}
+            onChange={(e) =>
+              onChange({ ...values, organization: e.target.value })
+            }
+            placeholder="Add your organization"
+            className="h-11 rounded-xl border-gray-200 bg-white text-sm"
+          />
+          {showMissingOrg ? (
+            <p className="text-[11px] text-gray-500">
+              Add your company or organization for 100% completion.
+            </p>
+          ) : null}
         </div>
+
+        <CityCountryFields
+          city={values.city}
+          country={values.country}
+          legacyLocation={values.location}
+          disabled={saving}
+          cityError={fieldErrors.city}
+          countryError={fieldErrors.country}
+          onChange={({ city, country }) =>
+            onChange({
+              ...values,
+              city,
+              country,
+              location: formatCityCountry(city, country),
+            })
+          }
+        />
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
@@ -561,11 +619,9 @@ export function UserInfoFormSection({
               onChange({ ...values, about: e.target.value.slice(0, 200) })
             }
             placeholder="Add your professional summary..."
-            className={`rounded-xl text-sm ${
-              showMissingAbout ? MISSING_FIELD_INPUT_CLASS : "border-gray-200 bg-white"
-            }`}
+            className="rounded-xl border-gray-200 bg-white text-sm"
           />
-          <p className={`text-[11px] ${showMissingAbout ? "text-amber-800" : "text-gray-500"}`}>
+          <p className="text-[11px] text-gray-500">
             {showMissingAbout
               ? "Add a short professional summary to complete your profile."
               : "Please briefly explain your background here."}
@@ -586,7 +642,7 @@ export function UserInfoFormSection({
             >
               Public Profile URL Handle
             </Label>
-            <div className="flex min-w-0 items-center overflow-hidden rounded-lg border border-gray-200 bg-white">
+            <div className="flex min-w-0 items-center overflow-hidden rounded-xl border border-gray-200 bg-white focus-within:border-[#335CFF] focus-within:ring-3 focus-within:ring-[#335CFF]/20">
               <span className="shrink-0 border-r border-gray-200 bg-gray-50 px-3 py-2.5 text-xs text-gray-500">
                 /p/
               </span>
@@ -659,7 +715,12 @@ export function UserInfoFormSection({
           loading={saving}
           disabled={uploadingKind !== null}
         >
-          {saving ? "Updating..." : "Update"}
+          {saveFeedback.getLabel({
+            idle: "Update",
+            pending: "Updating...",
+            saved: "Updated ✓",
+            error: "Try Again",
+          })}
         </Button>
       </div>
     </form>

@@ -173,6 +173,8 @@ export type CardPreviewData = {
   name: string;
   title: string;
   organization: string;
+  city?: string;
+  country?: string;
   location: string;
   about: string;
   avatarUrl: string | null;
@@ -264,8 +266,13 @@ export function generateVCardString(
       lines.push(`TEL;TYPE=VOICE:${combined}`);
     }
   }
-  if (card.contact.address.trim()) {
-    lines.push(`ADR;TYPE=WORK:;;${escapeVCardText(card.contact.address)};;;;`);
+  const vcardStreet = card.contact.address.trim();
+  const vcardCity = (card.city ?? "").trim();
+  const vcardCountry = (card.country ?? "").trim();
+  if (vcardStreet || vcardCity || vcardCountry) {
+    lines.push(
+      `ADR;TYPE=WORK:;;${escapeVCardText(vcardStreet)};${escapeVCardText(vcardCity)};;;${escapeVCardText(vcardCountry)}`
+    );
   }
   const cleanWebsite = stripVCardControlChars(card.contact.website);
   const cleanProfileUrl = profileUrl ? stripVCardControlChars(profileUrl) : "";

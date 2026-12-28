@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Download, Mail, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 import { exportEventBadgePng } from "../canvas-exporters";
 import { saveSharingConfigAction } from "../sharing.actions";
 import type {
@@ -45,7 +46,17 @@ type EventBadgeSectionProps = {
 export function EventBadgeSection({ bundle }: EventBadgeSectionProps) {
   const [savedConfig, setSavedConfig] = useState<SharingConfig>(bundle.config);
   const [config, setConfig] = useState<SharingConfig>(bundle.config);
-  const [saving, setSaving] = useState(false);
+  const configSignature = useMemo(
+    () =>
+      JSON.stringify({
+        badgeType: config.badgeType,
+        badgeFields: config.badgeFields,
+        badgeCta: config.badgeCta,
+      }),
+    [config.badgeType, config.badgeFields, config.badgeCta]
+  );
+  const saveFeedback = useActionFeedback(configSignature);
+  const saving = saveFeedback.isPending;
   const [downloading, setDownloading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
@@ -71,7 +82,8 @@ export function EventBadgeSection({ bundle }: EventBadgeSectionProps) {
   };
 
   const handleSave = async () => {
-    setSaving(true);
+    if (saving) return;
+    saveFeedback.start();
     setErrorMessage("");
     setStatusMessage("");
     try {
@@ -82,14 +94,15 @@ export function EventBadgeSection({ bundle }: EventBadgeSectionProps) {
       });
       if (!res.ok) {
         setErrorMessage(res.formError);
+        saveFeedback.fail();
         return;
       }
       setSavedConfig(config);
+      saveFeedback.succeed(configSignature);
       setStatusMessage("Event badge preferences saved.");
     } catch {
       setErrorMessage("Network error while saving badge preferences.");
-    } finally {
-      setSaving(false);
+      saveFeedback.fail();
     }
   };
 
@@ -400,6 +413,7 @@ export function EventBadgeSection({ bundle }: EventBadgeSectionProps) {
             type="button"
             variant="outline"
             onClick={() => {
+              saveFeedback.reset();
               setConfig(savedConfig);
               setErrorMessage("");
               setStatusMessage("Restored saved badge layout.");
@@ -415,7 +429,12 @@ export function EventBadgeSection({ bundle }: EventBadgeSectionProps) {
             onClick={() => void handleSave()}
             className="h-11 rounded-xl border-blue-200 bg-blue-50/50 text-xs font-semibold text-[#335CFF] hover:bg-blue-100/60"
           >
-            {saving ? "Saving..." : "Save"}
+            {saveFeedback.getLabel({
+              idle: "Save",
+              pending: "Saving...",
+              saved: "Saved ✓",
+              error: "Try Again",
+            })}
           </Button>
           <Button
             type="button"

@@ -51,7 +51,7 @@ const nextConfig: NextConfig = {
       "font-src 'self' data: https://fonts.gstatic.com",
       "media-src 'self' blob: https://*.supabase.co",
       "worker-src 'self' blob:",
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://dns.google https://cloudflare-dns.com https://accounts.google.com/gsi/",
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://dns.google https://cloudflare-dns.com https://accounts.google.com/gsi/ https://cdn.jsdelivr.net/npm/@countrystatecity/",
       ...(isHttpsSite ? ["upgrade-insecure-requests"] : []),
     ].join("; ");
 

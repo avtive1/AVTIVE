@@ -27,6 +27,7 @@ import type {
   ExtractedSocialLink,
 } from "@/features/onboarding/onboarding.types";
 import { getUserWorkspacesState } from "@/features/workspaces/workspaces.queries";
+import { formatCityCountry } from "@/lib/location/location-utils";
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { sanitizeSlugInput } from "./profile.schemas";
@@ -136,6 +137,8 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
   let title = typeof meta.title === "string" ? meta.title.trim() : "";
   let organization =
     typeof meta.organization === "string" ? meta.organization.trim() : "";
+  let city = "";
+  let country = "";
   let location = "";
   let about = "";
   let avatarUrl =
@@ -215,7 +218,7 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
       supabase
         .from("profiles")
         .select(
-          "name, title, about, avatar_url, cover_url, username_slug, is_public, organization, location, visibility_config"
+          "name, title, about, avatar_url, cover_url, username_slug, is_public, organization, city, country, location, visibility_config"
         )
         .eq("id", user.id)
         .maybeSingle(),
@@ -285,7 +288,7 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
       const stage2ProfileRes = await supabase
         .from("profiles")
         .select(
-          "name, title, about, avatar_url, cover_url, username_slug, is_public, organization, location"
+          "name, title, about, avatar_url, cover_url, username_slug, is_public, organization, location, visibility_config"
         )
         .eq("id", user.id)
         .maybeSingle();
@@ -318,6 +321,9 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
           persistedPersonalOrg = organization;
         }
         if (stage2ProfileRes.data.location?.trim()) location = stage2ProfileRes.data.location.trim();
+        visibilityConfig = normalizeCardVisibilityConfig(
+          stage2ProfileRes.data.visibility_config
+        );
       } else {
         profileExtensionsReady = false;
         const baseProfileRes = await supabase
@@ -372,7 +378,10 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
         organization = extProfileRes.data.organization.trim();
         persistedPersonalOrg = organization;
       }
+      if (extProfileRes.data.city?.trim()) city = extProfileRes.data.city.trim();
+      if (extProfileRes.data.country?.trim()) country = extProfileRes.data.country.trim();
       if (extProfileRes.data.location?.trim()) location = extProfileRes.data.location.trim();
+      location = formatCityCountry(city, country, location);
       visibilityConfig = normalizeCardVisibilityConfig(
         extProfileRes.data.visibility_config
       );
@@ -593,7 +602,9 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     name = wsCard?.name?.trim() || activeWorkspace.name;
     title = wsCard?.title?.trim() || "";
     organization = wsCard?.organization?.trim() || "";
-    location = wsCard?.location?.trim() || "";
+    city = wsCard?.city?.trim() || "";
+    country = wsCard?.country?.trim() || "";
+    location = formatCityCountry(city, country, wsCard?.location);
     about = wsCard?.about?.trim() || "";
     avatarUrl = wsCard?.avatar_url?.trim() || activeWorkspace.iconUrl || null;
     coverUrl = wsCard?.cover_url?.trim() || null;
@@ -691,7 +702,9 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
       name,
       title,
       organization,
-      location,
+      city,
+      country,
+      location: formatCityCountry(city, country, location),
       about,
       avatarUrl,
       coverUrl,
