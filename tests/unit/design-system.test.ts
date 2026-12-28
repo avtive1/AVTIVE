@@ -62,4 +62,44 @@ describe("Avtive first-party design system", () => {
     expect(clampProgressValue(140)).toBe(100)
     expect(clampProgressValue(Number.NaN)).toBe(0)
   })
+
+  it("defines every --avtive-* CSS variable referenced across src/", () => {
+    const tokensCss = fs.readFileSync(
+      path.resolve(process.cwd(), "src/styles/design-tokens.css"),
+      "utf8"
+    )
+    const defined = new Set(
+      [...tokensCss.matchAll(/(--avtive-[a-z0-9-]+)\s*:/g)].map((m) => m[1])
+    )
+    const missing: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) walk(full)
+        else if (/\.(tsx?|css)$/.test(entry.name)) {
+          const text = fs.readFileSync(full, "utf8")
+          for (const match of text.matchAll(/var\((--avtive-[a-z0-9-]+)\)/g)) {
+            if (!defined.has(match[1])) {
+              missing.push(`${match[1]} in ${path.relative(process.cwd(), full)}`)
+            }
+          }
+        }
+      }
+    }
+    walk(path.resolve(process.cwd(), "src"))
+    expect(missing).toEqual([])
+  })
+
+  it("keeps primary CTA buttons on brand #335CFF instead of off-brand purple #5B47FB", () => {
+    const capture = fs.readFileSync(
+      path.resolve(process.cwd(), "src/features/leads/components/LeadCaptureSection.tsx"),
+      "utf8"
+    )
+    const modal = fs.readFileSync(
+      path.resolve(process.cwd(), "src/features/leads/components/PublicLeadCaptureModal.tsx"),
+      "utf8"
+    )
+    expect(capture).not.toContain("#5B47FB")
+    expect(modal).not.toContain("#5B47FB")
+  })
 })

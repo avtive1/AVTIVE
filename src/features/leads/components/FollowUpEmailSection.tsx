@@ -519,7 +519,7 @@ export function FollowUpEmailSection({
             value={emailTo}
             onChange={(event) => setEmailTo(event.target.value)}
             placeholder="{{lead_email}}"
-            className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+            className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-800 focus:border-[#335CFF] focus:ring-3 focus:ring-[#335CFF]/20 focus:outline-none"
           />
         </div>
 
@@ -538,7 +538,7 @@ export function FollowUpEmailSection({
             value={emailCc}
             onChange={(event) => setEmailCc(event.target.value)}
             placeholder="name@example.com"
-            className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+            className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-800 focus:border-[#335CFF] focus:ring-3 focus:ring-[#335CFF]/20 focus:outline-none"
           />
         </div>
 
@@ -557,7 +557,7 @@ export function FollowUpEmailSection({
             value={subject}
             onChange={(event) => setSubject(event.target.value)}
             placeholder="{{owner_name}} <> {{lead_name}} | Avtive"
-            className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+            className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-800 focus:border-[#335CFF] focus:ring-3 focus:ring-[#335CFF]/20 focus:outline-none"
           />
         </div>
 
@@ -577,7 +577,7 @@ export function FollowUpEmailSection({
               value={body}
               onChange={(event) => setBody(event.target.value)}
               placeholder="Write your message"
-              className="w-full resize-none rounded-lg border border-gray-200 bg-white px-3 py-2.5 pb-6 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+              className="w-full resize-none rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 pb-6 text-sm text-gray-800 focus:border-[#335CFF] focus:ring-3 focus:ring-[#335CFF]/20 focus:outline-none"
             />
             <span className="pointer-events-none absolute right-3 bottom-2 text-[11px] text-gray-400">
               {body.length}/200
@@ -784,7 +784,7 @@ export function FollowUpEmailSection({
             type="button"
             onClick={handleDiscard}
             disabled={isPending}
-            className="inline-flex h-10 items-center justify-center rounded-lg border border-gray-200 bg-white text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
+            className="inline-flex h-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
           >
             Cancel
           </button>
@@ -792,7 +792,7 @@ export function FollowUpEmailSection({
             type="button"
             onClick={() => void handleSave()}
             disabled={isPending}
-            className="inline-flex h-10 items-center justify-center rounded-lg bg-[#335CFF] text-sm font-medium text-white transition-colors hover:bg-[#294EE0] disabled:opacity-60"
+            className="inline-flex h-11 items-center justify-center rounded-xl bg-[#335CFF] text-sm font-semibold text-white transition-colors hover:bg-[#294EE0] disabled:opacity-60"
           >
             {saveFeedback.getLabel({
               idle: "Update",

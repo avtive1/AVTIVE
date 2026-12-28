@@ -438,7 +438,7 @@ export function FollowUpMessageSection({
               const meta = FOLLOW_UP_PLATFORMS.find((p) => p.id === next);
               if (meta) setCta(meta.defaultCta);
             }}
-            className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+            className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-800 focus:border-[#335CFF] focus:ring-3 focus:ring-[#335CFF]/20 focus:outline-none"
           >
             {FOLLOW_UP_PLATFORMS.map((item) => (
               <option key={item.id} value={item.id}>
@@ -463,7 +463,7 @@ export function FollowUpMessageSection({
             maxLength={80}
             onChange={(event) => setFromHeader(event.target.value)}
             placeholder={profile.card.name}
-            className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+            className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-800 focus:border-[#335CFF] focus:ring-3 focus:ring-[#335CFF]/20 focus:outline-none"
           />
         </div>
 
@@ -483,7 +483,7 @@ export function FollowUpMessageSection({
               value={messageBody}
               onChange={(event) => setMessageBody(event.target.value)}
               placeholder="Write your message"
-              className="w-full resize-none rounded-lg border border-gray-200 bg-white px-3 py-2.5 pb-6 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+              className="w-full resize-none rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 pb-6 text-sm text-gray-800 focus:border-[#335CFF] focus:ring-3 focus:ring-[#335CFF]/20 focus:outline-none"
             />
             <span className="pointer-events-none absolute right-3 bottom-2 text-[11px] text-gray-400">
               {messageBody.length}/200
@@ -503,7 +503,7 @@ export function FollowUpMessageSection({
             id="followup-cta"
             value={cta}
             onChange={(event) => setCta(event.target.value)}
-            className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+            className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-800 focus:border-[#335CFF] focus:ring-3 focus:ring-[#335CFF]/20 focus:outline-none"
           >
             {!FOLLOW_UP_CTA_OPTIONS.includes(
               cta as (typeof FOLLOW_UP_CTA_OPTIONS)[number]
@@ -649,7 +649,7 @@ export function FollowUpMessageSection({
             type="button"
             onClick={handleDiscard}
             disabled={isPending}
-            className="inline-flex h-10 items-center justify-center rounded-lg border border-gray-200 bg-white text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
+            className="inline-flex h-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
           >
             Cancel
           </button>
@@ -657,7 +657,7 @@ export function FollowUpMessageSection({
             type="button"
             onClick={() => void handleSave()}
             disabled={isPending}
-            className="inline-flex h-10 items-center justify-center rounded-lg bg-[#335CFF] text-sm font-medium text-white transition-colors hover:bg-[#294EE0] disabled:opacity-60"
+            className="inline-flex h-11 items-center justify-center rounded-xl bg-[#335CFF] text-sm font-semibold text-white transition-colors hover:bg-[#294EE0] disabled:opacity-60"
           >
             {saveFeedback.getLabel({
               idle: "Update",

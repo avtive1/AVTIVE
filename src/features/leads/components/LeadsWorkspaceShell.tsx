@@ -116,7 +116,7 @@ export function LeadsWorkspaceShell({
           </nav>
         </div>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 pb-10 sm:px-6 sm:py-6 sm:pb-12">
           {!tablesReady ? (
             <Alert variant="warning" className="mb-5 text-xs">
               Lead capture and follow-up tables are not available in Supabase yet.

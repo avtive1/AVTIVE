@@ -345,7 +345,7 @@ export function LeadCaptureSection({
                 })}
 
                 <div className="pt-2">
-                    <div className="flex h-11 w-full items-center justify-center rounded-xl bg-[#5B47FB] text-sm font-semibold text-white shadow-xs">
+                    <div className="flex h-11 w-full items-center justify-center rounded-xl bg-[#335CFF] text-sm font-semibold text-white shadow-xs">
                         {buttonText.trim() || "Connect"}
                     </div>
                     <p className="mt-3 text-center text-[11px] text-gray-500">
@@ -421,7 +421,7 @@ export function LeadCaptureSection({
                         value={headerText}
                         onChange={(event) => setHeaderText(event.target.value)}
                         placeholder={`Share your info back with ${profile.firstName}`}
-                        className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+                        className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-800 focus:border-[#335CFF] focus:ring-3 focus:ring-[#335CFF]/20 focus:outline-none"
                     />
                 </div>
 
@@ -439,7 +439,7 @@ export function LeadCaptureSection({
                         value={disclaimerText}
                         onChange={(event) => setDisclaimerText(event.target.value)}
                         placeholder="Avtive does not share or sell your data"
-                        className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+                        className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-800 focus:border-[#335CFF] focus:ring-3 focus:ring-[#335CFF]/20 focus:outline-none"
                     />
                 </div>
 
@@ -457,7 +457,7 @@ export function LeadCaptureSection({
                         value={buttonText}
                         onChange={(event) => setButtonText(event.target.value)}
                         placeholder="Connect"
-                        className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+                        className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-800 focus:border-[#335CFF] focus:ring-3 focus:ring-[#335CFF]/20 focus:outline-none"
                     />
                 </div>
 
@@ -558,7 +558,7 @@ export function LeadCaptureSection({
                                 maxLength={60}
                                 onChange={(event) => setNewFieldLabel(event.target.value)}
                                 placeholder="Field label (e.g. Company, Job Title, Notes)..."
-                                className="h-10 w-full rounded-lg border border-gray-200 px-3 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
+                                className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-800 focus:border-[#335CFF] focus:ring-3 focus:ring-[#335CFF]/20 focus:outline-none"
                             />
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <select
@@ -631,7 +631,7 @@ export function LeadCaptureSection({
                         type="button"
                         onClick={handleDiscard}
                         disabled={isPending}
-                        className="inline-flex h-10 items-center justify-center rounded-lg border border-gray-200 bg-white text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
+                        className="inline-flex h-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
                     >
                         Cancel
                     </button>
@@ -639,7 +639,7 @@ export function LeadCaptureSection({
                         type="button"
                         onClick={() => void handleSave()}
                         disabled={isPending}
-                        className="inline-flex h-10 items-center justify-center rounded-lg bg-[#335CFF] text-sm font-medium text-white transition-colors hover:bg-[#294EE0] disabled:opacity-60"
+                        className="inline-flex h-11 items-center justify-center rounded-xl bg-[#335CFF] text-sm font-semibold text-white transition-colors hover:bg-[#294EE0] disabled:opacity-60"
                     >
                         {saveFeedback.getLabel({
                             idle: "Update",

@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Check, Copy, Download, Loader2, Lock, Pipette, Trash2, Upload, User } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useActionFeedback } from "@/hooks/useActionFeedback";
 import { renderQrToDataUrl, triggerPngDownload } from "../qr-renderer";
@@ -424,21 +425,15 @@ export function QrCodeSection({ bundle }: QrCodeSectionProps) {
         </div>
 
         {errorMessage ? (
-          <div
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700"
-          >
+          <Alert variant="error" className="text-xs">
             {errorMessage}
-          </div>
+          </Alert>
         ) : null}
 
         {statusMessage ? (
-          <div
-            role="status"
-            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-700"
-          >
+          <Alert variant="success" className="text-xs">
             {statusMessage}
-          </div>
+          </Alert>
         ) : null}
 
         <div className="grid grid-cols-2 gap-3 border-t border-gray-100 pt-5">

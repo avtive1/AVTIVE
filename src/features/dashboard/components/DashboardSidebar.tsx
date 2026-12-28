@@ -173,7 +173,7 @@ export function DashboardSidebar({
             <Link
               href="/contacts"
               onClick={onCloseMobile}
-              className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+              className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                 activeNav === "contacts"
                   ? "bg-[#F3F4F6] text-gray-900"
                   : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
@@ -195,7 +195,7 @@ export function DashboardSidebar({
             <Link
               href="/workspaces"
               onClick={onCloseMobile}
-              className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+              className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                 activeNav === "workspaces"
                   ? "bg-[#F3F4F6] text-gray-900"
                   : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
@@ -217,7 +217,7 @@ export function DashboardSidebar({
             <Link
               href="/recommendations"
               onClick={onCloseMobile}
-              className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+              className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                 activeNav === "recommendations"
                   ? "bg-[#F3F4F6] text-gray-900"
                   : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
@@ -241,7 +241,7 @@ export function DashboardSidebar({
             <Link
               href="/verification"
               onClick={onCloseMobile}
-              className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+              className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                 activeNav === "verification"
                   ? "bg-[#F3F4F6] text-gray-900"
                   : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
@@ -265,7 +265,7 @@ export function DashboardSidebar({
             <Link
               href="/exports"
               onClick={onCloseMobile}
-              className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+              className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                 activeNav === "exports"
                   ? "bg-[#F3F4F6] text-gray-900"
                   : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
@@ -287,7 +287,7 @@ export function DashboardSidebar({
             <Link
               href="/support"
               onClick={onCloseMobile}
-              className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+              className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                 activeNav === "support"
                   ? "bg-[#F3F4F6] text-gray-900"
                   : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
@@ -310,7 +310,7 @@ export function DashboardSidebar({
               <Link
                 href="/admin"
                 onClick={onCloseMobile}
-                className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   activeNav === "admin"
                     ? "bg-[#F3F4F6] text-gray-900"
                     : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
@@ -333,7 +333,7 @@ export function DashboardSidebar({
             <Link
               href="/onboarding/details"
               onClick={onCloseMobile}
-              className="flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
+              className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
             >
               <span className="flex items-center gap-2.5">
                 <UserCog className="size-4 text-gray-400" />
@@ -344,24 +344,24 @@ export function DashboardSidebar({
         </div>
       </div>
 
-      <div className="space-y-1.5 border-t border-gray-100 pt-4">
+      <div className="space-y-1 border-t border-gray-100 pt-4">
         <Link
           href="/settings/notifications"
           onClick={onCloseMobile}
-          className="flex items-center justify-between rounded-lg px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
+          className="flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
         >
           <span className="flex items-center gap-2.5">
-            <Bell className="size-3.5 text-gray-400" />
+            <Bell className="size-4 text-gray-400" />
             <span>{tNav("notificationPrefs")}</span>
           </span>
         </Link>
         <Link
           href="/account"
           onClick={onCloseMobile}
-          className="flex items-center justify-between rounded-lg px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
+          className="flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
         >
           <span className="flex items-center gap-2.5">
-            <UserCog className="size-3.5 text-gray-400" />
+            <UserCog className="size-4 text-gray-400" />
             <span>{tNav("accountSecurity")}</span>
           </span>
         </Link>
@@ -414,7 +414,7 @@ export function DashboardSidebar({
 
   return (
     <>
-      <aside className="hidden w-[236px] shrink-0 border-r border-gray-200 bg-white lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto xl:w-[272px]">
+      <aside className="hidden w-[248px] shrink-0 border-r border-gray-200 bg-white lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto">
         {sidebarContent}
       </aside>
 
