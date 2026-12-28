@@ -330,6 +330,7 @@ export async function getOnboardingState(): Promise<OnboardingProfileState> {
     socialLinks,
     portfolioLinks,
     onboardingCompleted: Boolean(meta.onboarding_completed),
+    teamPromptCompleted: Boolean(meta.team_prompt_completed),
     serverDraft,
   };
 }

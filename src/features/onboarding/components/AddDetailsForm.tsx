@@ -18,6 +18,11 @@ import { Label } from "@/components/ui/label";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { SkillsPicker } from "@/components/ui/skills-picker";
 import { sanitizeRedirectPath } from "@/features/auth/auth.schemas";
+import type { AccountType } from "@/features/auth/auth.types";
+import {
+  hasLocalTeamPromptChoice,
+  TeamCreationPromptModal,
+} from "@/features/workspaces/components/TeamCreationPromptModal";
 import { saveReviewedOnboardingDetails } from "../onboarding.actions";
 import { reviewedOnboardingSchema } from "../onboarding.schemas";
 import type {
@@ -38,6 +43,8 @@ type AddDetailsFormProps = {
   userId: string;
   fullName: string;
   initialEmail: string;
+  accountType?: AccountType;
+  teamPromptCompleted?: boolean;
   initial: string;
   avatarUrl?: string | null;
   initialTitle?: string;
@@ -494,6 +501,8 @@ export function AddDetailsForm({
   userId,
   fullName: initialFullName,
   initialEmail,
+  accountType = "self",
+  teamPromptCompleted = false,
   initial,
   avatarUrl,
   initialTitle = "",
@@ -752,6 +761,7 @@ export function AddDetailsForm({
   const [formError, setFormError] = useState("");
   const [loading, setLoading] = useState(false);
   const [goingBack, setGoingBack] = useState(false);
+  const [teamPromptOpen, setTeamPromptOpen] = useState(false);
 
   const handleDiscardDraft = () => {
     setServerDraftDismissed(true);
@@ -862,6 +872,17 @@ export function AddDetailsForm({
       }
 
       const targetUrl = resolvedNext || result.redirectTo;
+      if (
+        accountType === "team" &&
+        !teamPromptCompleted &&
+        !targetUrl.startsWith("/workspaces/invite/") &&
+        !hasLocalTeamPromptChoice(userId)
+      ) {
+        setLoading(false);
+        setTeamPromptOpen(true);
+        return;
+      }
+
       router.push(targetUrl);
       router.refresh();
       window.setTimeout(() => setLoading(false), 4500);
@@ -1204,6 +1225,7 @@ export function AddDetailsForm({
           </div>
         </form>
       </div>
+      <TeamCreationPromptModal open={teamPromptOpen} userId={userId} />
     </OnboardingShell>
   );
 }

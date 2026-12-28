@@ -44,6 +44,7 @@ export type DashboardOverview = {
   vcardTheme: VCardThemeId;
   entitledTier: SubscriptionTier;
   onboardingCompleted: boolean;
+  teamPromptCompleted?: boolean;
   activeCardReady?: boolean;
   isVerified?: boolean;
   personalUserName?: string;

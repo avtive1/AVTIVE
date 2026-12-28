@@ -1,21 +1,40 @@
-import { AutoReminderWorkspace } from "@/features/dashboard/components/AutoReminderWorkspace";
-import { getAutoReminderBundle } from "@/features/dashboard/integrations.queries";
+import Link from "next/link";
+import { ArrowLeft, BellRing } from "lucide-react";
+import { DashboardToolShell } from "@/features/dashboard/components/DashboardToolShell";
+import { getFullUserProfile } from "@/features/profile/profile.queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardAutoReminderPage() {
-  const bundle = await getAutoReminderBundle();
+  const profile = await getFullUserProfile();
 
   return (
-    <AutoReminderWorkspace
-      profile={bundle.profile}
-      initialReminders={bundle.reminders}
-      pendingConnections={bundle.pendingConnections}
-      initialPendingEnabled={bundle.pendingEnabled}
-      initialPendingDelayMinutes={bundle.pendingDelayMinutes}
-      cronConfigured={bundle.cronConfigured}
-      tablesReady={bundle.tablesReady}
-      notifications={bundle.notifications}
-    />
+    <DashboardToolShell
+      profile={profile}
+      notifications={profile.notifications ?? []}
+      title="Auto-Reminder"
+      subtitle="Automated reminder scheduling is paused for Avtive V1."
+      badge="Coming Soon"
+    >
+      <div className="mx-auto max-w-lg rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-2xs">
+        <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-xl bg-gray-100 text-gray-500">
+          <BellRing className="size-5" />
+        </div>
+        <h2 className="text-base font-semibold text-gray-900">
+          Auto-Reminder — Coming Soon
+        </h2>
+        <p className="mt-2 text-sm text-gray-500">
+          This feature is paused for V1 until automated background scheduling is
+          active. No reminder jobs will be triggered.
+        </p>
+        <Link
+          href="/dashboard"
+          className="mt-5 inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#335CFF] px-4 text-sm font-medium text-white hover:bg-[#294EE0]"
+        >
+          <ArrowLeft className="size-4" />
+          <span>Back to Dashboard</span>
+        </Link>
+      </div>
+    </DashboardToolShell>
   );
 }

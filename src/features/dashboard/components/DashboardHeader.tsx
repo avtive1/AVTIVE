@@ -431,14 +431,16 @@ export function DashboardHeader({
                   </div>
                 )}
 
-                <div className="mt-2 border-t border-gray-100 pt-2 text-center">
-                  <Link
-                    href="/dashboard/reminders"
-                    onClick={() => setNotifOpen(false)}
-                    className="text-[11px] font-medium text-[#335CFF] hover:underline"
+                <div className="mt-2 flex items-center justify-center gap-1.5 border-t border-gray-100 pt-2 text-center">
+                  <span
+                    aria-disabled="true"
+                    className="cursor-not-allowed text-[11px] font-medium text-gray-400"
                   >
-                    Manage Auto-Reminders
-                  </Link>
+                    Auto-Reminders
+                  </span>
+                  <span className="rounded-full border border-gray-200 bg-gray-100 px-1.5 py-0.5 text-[9px] font-semibold text-gray-500">
+                    Coming Soon
+                  </span>
                 </div>
               </div>
             ) : null}

@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { setBrowserSessionMode } from "@/lib/supabase/session-persistence";
 import {
   clearPendingAccountType,
+  readPendingAccountType,
   savePendingAccountType,
 } from "./account-type-intent";
 import {
@@ -456,6 +457,13 @@ export async function verifyEmailOtp(input: {
       };
     }
 
+    const pendingAtVerify = readPendingAccountType();
+    if (pendingAtVerify === "team") {
+      await supabase.auth
+        .updateUser({ data: { account_type: "team" } })
+        .catch(() => {});
+    }
+
     clearOtpResendCooldown(email);
     clearPendingAccountType();
     const safeNext = input.next ? sanitizeRedirectPath(input.next, "") : "";
@@ -713,7 +721,7 @@ export async function signInWithGoogleIdToken(input: {
     const requestedAccountType =
       input.accountType === "team" || input.accountType === "self"
         ? input.accountType
-        : null;
+        : readPendingAccountType();
 
     // Never allow an unverified Google identity to bypass email verification.
     if (!data.user.email_confirmed_at && data.user.email) {

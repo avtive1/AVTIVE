@@ -32,9 +32,9 @@ import {
 } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { ComingSoonBadge } from "@/components/ui/coming-soon-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
-  schedulePendingReminderAction,
   updateConnectionStatusAction,
 } from "@/features/leads/leads.actions";
 import {
@@ -433,21 +433,6 @@ export function ConnectionHistoryWidget({
     });
   };
 
-  const handleScheduleReminder = (connectionId: string) => {
-    setActionMessage(null);
-    startTransition(async () => {
-      try {
-        const result = await schedulePendingReminderAction({ connectionId });
-        if (result.ok) {
-          onConnectionUpdated?.();
-        }
-        setActionMessage(result.message);
-      } catch {
-        setActionMessage("Could not schedule reminder. Please try again.");
-      }
-    });
-  };
-
   const renderConnectionCard = (
     conn: ConnectionRecord,
     options?: { externalBanner?: boolean }
@@ -702,16 +687,11 @@ export function ConnectionHistoryWidget({
                     if (connNotes.length === 0) return null;
                     return (
                       <div className="mt-2 rounded-lg border border-indigo-100 bg-indigo-50/50 p-2.5">
-                        <div className="mb-1 flex items-center justify-between">
-                          <p className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
+                        <div className="mb-1 flex items-center justify-between gap-2">
+                          <p className="text-[10px] font-semibold tracking-wider text-gray-500 uppercase">
                             Linked Smart Notes ({connNotes.length})
                           </p>
-                          <Link
-                            href="/dashboard/notes"
-                            className="text-[10px] font-medium text-[#335CFF] hover:underline"
-                          >
-                            View
-                          </Link>
+                          <ComingSoonBadge className="text-[9px]" />
                         </div>
                         <ul className="space-y-1">
                           {connNotes.slice(0, 2).map((note) => (
@@ -758,12 +738,16 @@ export function ConnectionHistoryWidget({
                 </button>
                 <button
                   type="button"
-                  disabled={isPending}
-                  onClick={() => handleScheduleReminder(conn.id)}
-                  className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-[#335CFF] hover:bg-blue-100 disabled:opacity-50"
+                  disabled
+                  aria-disabled="true"
+                  title="Auto-Reminder is coming soon in a future update"
+                  className="inline-flex cursor-not-allowed items-center gap-1 rounded-md border border-gray-200 bg-gray-100 px-2.5 py-1 text-[11px] font-medium text-gray-400"
                 >
                   <BellRing className="size-3" />
                   <span>Remind</span>
+                  <span className="text-[9px] font-semibold text-gray-500">
+                    (Soon)
+                  </span>
                 </button>
               </div>
             ) : null}
@@ -935,19 +919,14 @@ export function ConnectionHistoryWidget({
           data-testid="scheduled-date-reminders"
           className="mt-3 space-y-1.5 rounded-xl border border-blue-100 bg-blue-50/50 p-3"
         >
-          <div className="flex items-center justify-between">
-            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#335CFF]">
-              <BellRing className="size-3.5" />
+          <div className="flex items-center justify-between gap-2">
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-gray-600">
+              <BellRing className="size-3.5 text-gray-400" />
               <span>
                 Scheduled Reminders ({remindersForSelectedDate.length})
               </span>
             </p>
-            <Link
-              href="/dashboard/reminders"
-              className="text-[10px] font-medium text-[#335CFF] hover:underline"
-            >
-              Manage
-            </Link>
+            <ComingSoonBadge className="text-[9px]" />
           </div>
           <ul className="space-y-1">
             {remindersForSelectedDate.map((rem) => (
@@ -964,6 +943,31 @@ export function ConnectionHistoryWidget({
                 </span>
               </li>
             ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {activeTab === "follow-up" ? (
+        <div
+          aria-label="Follow-up tool availability"
+          className="mt-3 rounded-xl border border-gray-200 bg-[#F9FAFB] p-3"
+        >
+          <p className="mb-2 text-[11px] font-semibold text-gray-700">
+            Follow-Up Automation Status
+          </p>
+          <ul className="space-y-1.5 text-[11px] text-gray-600">
+            <li className="flex items-center justify-between gap-2">
+              <span>Auto-Reminders</span>
+              <ComingSoonBadge className="text-[9px]" />
+            </li>
+            <li className="flex items-center justify-between gap-2">
+              <span>Smart Notes</span>
+              <ComingSoonBadge className="text-[9px]" />
+            </li>
+            <li className="flex items-center justify-between gap-2">
+              <span>Linked Accounts</span>
+              <ComingSoonBadge className="text-[9px]" />
+            </li>
           </ul>
         </div>
       ) : null}

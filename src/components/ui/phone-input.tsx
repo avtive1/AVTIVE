@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js";
+import { CountryFlag } from "@/components/ui/country-flag";
 import { Input } from "@/components/ui/input";
 import {
   findCountryOptionByDialCode,
@@ -149,9 +150,7 @@ export function PhoneInput({
           aria-label={`Country calling code ${selectedOption.name} ${selectedOption.dialCode}`}
           className={`inline-flex ${heightClass} shrink-0 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-800 transition-colors hover:border-gray-300 focus:border-[#335CFF] focus:outline-none disabled:opacity-60`}
         >
-          <span aria-hidden="true" className="text-sm leading-none">
-            {selectedOption.flag}
-          </span>
+          <CountryFlag iso={selectedOption.iso} />
           <span className="tabular-nums">{selectedOption.dialCode}</span>
           <ChevronDown className="size-3.5 text-gray-400" />
         </button>
@@ -206,13 +205,11 @@ export function PhoneInput({
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <span aria-hidden="true" className="text-sm leading-none">
-                        {opt.flag}
-                      </span>
+                      <CountryFlag iso={opt.iso} />
                       <span className="truncate">{opt.name}</span>
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5 tabular-nums text-gray-500">
-                      <span>{opt.dialCode}</span>
+                      <span>({opt.dialCode})</span>
                       {isSelected ? (
                         <Check className="size-3.5 text-[#335CFF]" />
                       ) : null}

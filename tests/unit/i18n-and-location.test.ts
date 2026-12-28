@@ -36,10 +36,11 @@ describe("next-intl configuration & message catalog parity", () => {
 
   it("exposes ONLY genuinely translated UI languages in the UI selector list", () => {
     const uiLangs = getUiTranslatedLanguageOptions();
-    expect(uiLangs.length).toBe(5);
+    expect(uiLangs.length).toBe(6);
     expect(uiLangs.every((l) => l.uiTranslated)).toBe(true);
     expect(uiLangs.map((l) => l.code).sort()).toEqual([
       "en-GB",
+      "en-PK",
       "en-US",
       "es-ES",
       "es-MX",

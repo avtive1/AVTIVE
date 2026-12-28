@@ -141,12 +141,24 @@ describe("AVTIVE V1 — Complete Product Flows", () => {
     }
   });
 
-  it("shows the one-time team workspace creation popup after individual onboarding completion", () => {
-    const step = readSrc("src/features/onboarding/components/DigitalCardStep.tsx");
-    expect(step).toContain("Would you like to create a team workspace?");
-    expect(step).toContain("Create Team");
-    expect(step).toContain("Continue with Personal Account");
-    expect(step).toContain("avtive_team_prompt_choice:");
+  it("shows the one-time team workspace creation popup ONLY for My Team users after individual onboarding completion", () => {
+    const modal = readSrc("src/features/workspaces/components/TeamCreationPromptModal.tsx");
+    const addDetails = readSrc("src/features/onboarding/components/AddDetailsForm.tsx");
+    const cardStep = readSrc("src/features/onboarding/components/DigitalCardStep.tsx");
+    const dashShell = readSrc("src/features/dashboard/components/DashboardShell.tsx");
+    const wsActions = readSrc("src/features/workspaces/workspaces.actions.ts");
+
+    expect(modal).toContain("Would you like to create a team workspace?");
+    expect(modal).toContain("Create Team");
+    expect(modal).toContain("Continue with Personal Account");
+    expect(modal).toContain("recordTeamPromptChoiceAction");
+    expect(wsActions).toContain("team_prompt_completed: true");
+    expect(addDetails).toContain('accountType === "team"');
+    expect(addDetails).toContain("TeamCreationPromptModal");
+    expect(cardStep).toContain("isTeamSetupIntent &&");
+    expect(cardStep).toContain("TeamCreationPromptModal");
+    expect(dashShell).toContain('overview.accountType === "team"');
+    expect(dashShell).toContain("TeamCreationPromptModal");
   });
 
   it("displays only the three V1 verification requirements in VerificationWorkspace", () => {

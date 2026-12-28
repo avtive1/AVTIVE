@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
+import { CountryFlag } from "@/components/ui/country-flag";
 import { Input } from "@/components/ui/input";
 import {
   findLanguageOption,
   getAllLanguageOptions,
+  getLanguageLocaleFlagIso,
   getUiTranslatedLanguageOptions,
   type LanguageOption,
 } from "@/lib/validation/languages";
@@ -97,9 +99,7 @@ export function LanguageCombobox({
         className="flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-900 transition-colors hover:border-gray-300 focus:border-[#335CFF] focus:outline-none disabled:opacity-60"
       >
         <span className="flex min-w-0 items-center gap-2.5">
-          <span className="inline-flex h-5 shrink-0 items-center rounded bg-blue-50 px-1.5 text-[10px] font-bold text-[#335CFF]">
-            {selectedLanguage.regionTag}
-          </span>
+          <CountryFlag iso={getLanguageLocaleFlagIso(selectedLanguage.code)} />
           <span className="truncate font-medium">
             {selectedLanguage.label}
           </span>
@@ -147,9 +147,7 @@ export function LanguageCombobox({
                     }`}
                   >
                     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <span className="inline-flex min-w-10 shrink-0 justify-center rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold text-gray-600">
-                        {entry.regionTag}
-                      </span>
+                      <CountryFlag iso={getLanguageLocaleFlagIso(entry.code)} />
                       <span className="break-words">{entry.label}</span>
                       {entry.nativeName !== entry.label ? (
                         <span className="break-words text-gray-400">

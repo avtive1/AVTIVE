@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -12,8 +12,6 @@ import {
   Pencil,
   QrCode,
   Sparkles,
-  Users,
-  X,
 } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -26,7 +24,10 @@ import {
 } from "@/features/cards/cards.types";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import { sanitizeRedirectPath } from "@/features/auth/auth.schemas";
-import { useModalFocusTrap } from "@/lib/accessibility/use-modal-focus";
+import {
+  hasLocalTeamPromptChoice,
+  TeamCreationPromptModal,
+} from "@/features/workspaces/components/TeamCreationPromptModal";
 import { completeOnboardingCard } from "../onboarding.actions";
 import { OnboardingShell } from "./OnboardingShell";
 
@@ -53,31 +54,6 @@ export function DigitalCardStep({
   const [copied, setCopied] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [teamPromptOpen, setTeamPromptOpen] = useState(false);
-  const teamPromptRef = useRef<HTMLDivElement | null>(null);
-  const teamPromptStorageKey = `avtive_team_prompt_choice:${profile.userId}`;
-
-  const hasSavedTeamPromptChoice = (): boolean => {
-    try {
-      return Boolean(window.localStorage.getItem(teamPromptStorageKey));
-    } catch {
-      return false;
-    }
-  };
-
-  const handleChooseTeamPrompt = (choice: "team" | "personal") => {
-    try {
-      window.localStorage.setItem(teamPromptStorageKey, choice);
-    } catch {
-      // Ignore storage errors in restricted environments
-    }
-    setTeamPromptOpen(false);
-    router.push(choice === "team" ? "/workspaces?create=1" : "/dashboard");
-    router.refresh();
-  };
-
-  useModalFocusTrap(teamPromptOpen, teamPromptRef, () => {
-    handleChooseTeamPrompt("personal");
-  });
 
   const liveCard = useMemo(
     () => ({
@@ -137,11 +113,13 @@ export function DigitalCardStep({
         }
       }
 
-      // Show one-time team workspace creation popup after individual profile completion
+      // Show one-time team workspace creation popup ONLY for users on the My Team path
       if (
+        isTeamSetupIntent &&
+        !profile.teamPromptCompleted &&
         !customDestination &&
         !dest.startsWith("/workspaces/invite/") &&
-        !hasSavedTeamPromptChoice()
+        !hasLocalTeamPromptChoice(profile.userId)
       ) {
         setTeamPromptOpen(true);
         return;
@@ -413,64 +391,11 @@ export function DigitalCardStep({
         </div>
       </div>
 
-      {teamPromptOpen ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="team-workspace-prompt-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[2px]"
-        >
-          <div
-            ref={teamPromptRef}
-            tabIndex={-1}
-            className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-xl focus:outline-none"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#335CFF]">
-                <Users className="size-5" />
-              </div>
-              <button
-                type="button"
-                aria-label="Continue with personal account"
-                onClick={() => handleChooseTeamPrompt("personal")}
-                className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-
-            <h2
-              id="team-workspace-prompt-title"
-              className="mt-4 text-lg font-semibold text-gray-900"
-            >
-              Would you like to create a team workspace?
-            </h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-gray-500">
-              Your personal profile and digital card are saved. Create a shared
-              workspace to invite teammates with owner approval, or continue
-              with your personal account.
-            </p>
-
-            <div className="mt-6 flex flex-col gap-2.5">
-              <Button
-                type="button"
-                onClick={() => handleChooseTeamPrompt("team")}
-                className="h-11 w-full rounded-xl bg-[#335CFF] text-sm font-semibold text-white hover:bg-[#294EE0]"
-              >
-                Create Team
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => handleChooseTeamPrompt("personal")}
-                className="h-11 w-full rounded-xl border-gray-200 bg-white text-sm font-medium text-gray-800 hover:bg-gray-50"
-              >
-                Continue with Personal Account
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <TeamCreationPromptModal
+        open={teamPromptOpen}
+        userId={profile.userId}
+        onDismissed={() => setTeamPromptOpen(false)}
+      />
     </OnboardingShell>
   );
 }

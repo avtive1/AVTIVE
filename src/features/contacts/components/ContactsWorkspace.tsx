@@ -697,12 +697,9 @@ export function ContactsWorkspace({
                           <FileText className="size-3.5 text-[#335CFF]" />
                           <span>Linked Smart Notes</span>
                         </p>
-                        <Link
-                          href="/dashboard/notes"
-                          className="text-[11px] font-medium text-[#335CFF] hover:underline"
-                        >
-                          Open Notes
-                        </Link>
+                        <span className="rounded-full border border-gray-200 bg-gray-100 px-2 py-0.5 text-[9px] font-semibold text-gray-500">
+                          Coming Soon
+                        </span>
                       </div>
                       {selectedContact.linkedNotes.length === 0 ? (
                         <p className="rounded-lg bg-[#F9FAFB] px-3 py-2 text-[11px] text-gray-500">
@@ -735,12 +732,9 @@ export function ContactsWorkspace({
                           <BellRing className="size-3.5 text-[#335CFF]" />
                           <span>Reminders &amp; Follow-Ups</span>
                         </p>
-                        <Link
-                          href="/dashboard/reminders"
-                          className="text-[11px] font-medium text-[#335CFF] hover:underline"
-                        >
-                          Manage
-                        </Link>
+                        <span className="rounded-full border border-gray-200 bg-gray-100 px-2 py-0.5 text-[9px] font-semibold text-gray-500">
+                          Coming Soon
+                        </span>
                       </div>
                       {selectedContact.linkedReminders.length === 0 ? (
                         <p className="rounded-lg bg-[#F9FAFB] px-3 py-2 text-[11px] text-gray-500">

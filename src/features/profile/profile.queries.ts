@@ -750,6 +750,7 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     activeCardReady,
     hasPersistedSlug,
     onboardingCompleted: Boolean(meta.onboarding_completed),
+    teamPromptCompleted: Boolean(meta.team_prompt_completed),
     isPlatformAdmin,
     notifications,
     schemaReady: {

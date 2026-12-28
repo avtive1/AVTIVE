@@ -1913,3 +1913,55 @@ export async function reviewWorkspaceJoinRequestAction(input: {
         : "Join request declined.",
   };
 }
+
+/**
+ * Persists the user's one-time decision on the "Would you like to create a
+ * team workspace?" onboarding modal inside Supabase `user_metadata` so the
+ * popup never reappears on refresh or across devices after a choice.
+ */
+export async function recordTeamPromptChoiceAction(input: {
+  choice: "team" | "personal";
+}): Promise<WorkspaceActionResult<{ choice: "team" | "personal" }>> {
+  if (!isPublicSupabaseConfigured()) {
+    return { ok: false, formError: "Supabase backend is not configured." };
+  }
+
+  const parsed = z
+    .object({ choice: z.enum(["team", "personal"]) })
+    .safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, formError: "Invalid choice." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return {
+      ok: false,
+      formError: "Your session has expired. Please sign in again.",
+    };
+  }
+
+  const { error } = await supabase.auth.updateUser({
+    data: {
+      team_prompt_completed: true,
+      team_prompt_choice: parsed.data.choice,
+    },
+  });
+
+  if (error) {
+    return { ok: false, formError: error.message };
+  }
+
+  revalidateWorkspaceViews();
+  return {
+    ok: true,
+    data: { choice: parsed.data.choice },
+    message:
+      parsed.data.choice === "team"
+        ? "Opening team workspace setup."
+        : "Continuing with your personal account.",
+  };
+}

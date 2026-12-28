@@ -51,6 +51,7 @@ export type UserProfileBundle = {
   activeCardReady?: boolean;
   hasPersistedSlug?: boolean;
   onboardingCompleted: boolean;
+  teamPromptCompleted?: boolean;
   isPlatformAdmin?: boolean;
   notifications?: NotificationRecord[];
   schemaReady: {

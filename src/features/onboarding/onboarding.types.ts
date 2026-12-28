@@ -24,6 +24,7 @@ export type OnboardingProfileState = {
   socialLinks: ExtractedSocialLink[];
   portfolioLinks: ExtractedPortfolioLink[];
   onboardingCompleted: boolean;
+  teamPromptCompleted?: boolean;
   serverDraft: PendingResumeDraft | null;
 };
 

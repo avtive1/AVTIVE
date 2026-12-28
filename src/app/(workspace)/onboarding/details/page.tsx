@@ -21,6 +21,8 @@ export default async function OnboardingDetailsPage({
       userId={state.userId}
       fullName={state.fullName}
       initialEmail={state.contactEmail || state.email}
+      accountType={state.accountType}
+      teamPromptCompleted={Boolean(state.teamPromptCompleted)}
       initial={state.initial}
       avatarUrl={state.avatarUrl}
       initialTitle={state.title}

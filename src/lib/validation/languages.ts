@@ -18,6 +18,7 @@ export type LanguageOption = {
 const PRIORITY_REGIONAL_LOCALES: LanguageOption[] = [
   { code: "en-US", label: "English (United States)", nativeName: "English", regionTag: "EN-US", uiTranslated: true },
   { code: "en-GB", label: "English (United Kingdom)", nativeName: "English", regionTag: "EN-GB", uiTranslated: true },
+  { code: "en-PK", label: "English (Pakistan)", nativeName: "English", regionTag: "EN-PK", uiTranslated: true },
   { code: "ar-AE", label: "Arabic (UAE)", nativeName: "العربية", regionTag: "AR-AE", uiTranslated: false },
   { code: "ar-SA", label: "Arabic (Saudi Arabia)", nativeName: "العربية", regionTag: "AR-SA", uiTranslated: false },
   { code: "ur-PK", label: "Urdu (Pakistan)", nativeName: "اردو", regionTag: "UR-PK", uiTranslated: true },
@@ -197,4 +198,18 @@ export function findLanguageOption(code: string | null | undefined): LanguageOpt
   const normalized = normalizeIsoLanguageCode(code);
   const all = getAllLanguageOptions();
   return all.find((entry) => entry.code === normalized) ?? all[0];
+}
+
+/**
+ * Extracts an explicit ISO-3166 country code from a regional BCP-47 locale tag
+ * (e.g. "en-PK" -> "PK", "en-US" -> "US", "ur-PK" -> "PK"). Returns `null` for
+ * generic language codes without a region so callers render a neutral globe icon
+ * instead of assigning an arbitrary country flag.
+ */
+export function getLanguageLocaleFlagIso(
+  code: string | null | undefined
+): string | null {
+  const trimmed = (code ?? "").trim();
+  const match = trimmed.match(/^[a-zA-Z]{2,3}-([a-zA-Z]{2})$/);
+  return match ? match[1].toUpperCase() : null;
 }

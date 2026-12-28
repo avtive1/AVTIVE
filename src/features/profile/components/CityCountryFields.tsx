@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Loader2, MapPin, Search, X } from "lucide-react";
+import { CountryFlag } from "@/components/ui/country-flag";
 import { Label } from "@/components/ui/label";
 import {
   loadCitiesForCountry,
@@ -301,10 +302,8 @@ export function CityCountryFields({
             className="flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3.5 text-left text-sm text-gray-900 transition-colors focus:border-[#335CFF] focus:ring-3 focus:ring-[#335CFF]/20 focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-50 disabled:opacity-60"
           >
             <span className="flex min-w-0 items-center gap-2">
-              {selectedCountry?.emoji ? (
-                <span aria-hidden="true" className="shrink-0 text-sm">
-                  {selectedCountry.emoji}
-                </span>
+              {selectedCountry?.iso2 ? (
+                <CountryFlag iso={selectedCountry.iso2} />
               ) : (
                 <MapPin className="size-3.5 shrink-0 text-gray-400" />
               )}
@@ -399,9 +398,7 @@ export function CityCountryFields({
                           }`}
                         >
                           <span className="flex min-w-0 items-center gap-2">
-                            <span aria-hidden="true" className="shrink-0">
-                              {option.emoji}
-                            </span>
+                            <CountryFlag iso={option.iso2} />
                             <span className="truncate">{option.name}</span>
                           </span>
                           {isSelected ? (

@@ -1,6 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import {
+  hasLocalTeamPromptChoice,
+  TeamCreationPromptModal,
+} from "@/features/workspaces/components/TeamCreationPromptModal";
 import type { DashboardOverview } from "../dashboard.types";
 import { useIncomingConnectionsSync } from "../useIncomingConnectionsSync";
 import { CompactProfileCompletionBar } from "./CompactProfileCompletionBar";
@@ -24,6 +28,29 @@ export function DashboardShell({ overview }: DashboardShellProps) {
   const [focusedConnectionId, setFocusedConnectionId] = useState<string | null>(
     null
   );
+  const [teamPromptOpen, setTeamPromptOpen] = useState(false);
+
+  // Safety net: if a My Team user completed their individual profile and reached
+  // /dashboard without deciding yet (e.g. after refresh/OAuth), display the modal once.
+  useEffect(() => {
+    if (
+      overview.accountType === "team" &&
+      overview.onboardingCompleted &&
+      !overview.teamPromptCompleted &&
+      !hasLocalTeamPromptChoice(overview.userId) &&
+      overview.workspaces.every((w) => w.isPersonal)
+    ) {
+      const frame = window.requestAnimationFrame(() => setTeamPromptOpen(true));
+      return () => window.cancelAnimationFrame(frame);
+    }
+    return undefined;
+  }, [
+    overview.accountType,
+    overview.onboardingCompleted,
+    overview.teamPromptCompleted,
+    overview.userId,
+    overview.workspaces,
+  ]);
 
   const {
     connections,
@@ -159,6 +186,11 @@ export function DashboardShell({ overview }: DashboardShellProps) {
           </div>
         </main>
       </div>
+      <TeamCreationPromptModal
+        open={teamPromptOpen}
+        userId={overview.userId}
+        onDismissed={() => setTeamPromptOpen(false)}
+      />
     </div>
   );
 }

@@ -116,6 +116,7 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
     vcardTheme: profile.card.vcardTheme,
     entitledTier: profile.entitledTier,
     onboardingCompleted: profile.onboardingCompleted,
+    teamPromptCompleted: Boolean(profile.teamPromptCompleted),
     activeCardReady: profile.activeCardReady ?? profile.onboardingCompleted,
     isVerified: profile.card.isVerified,
     personalUserName: profile.personalUserName ?? profile.card.name,

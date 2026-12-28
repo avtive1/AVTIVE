@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { Check, ChevronDown, Globe, Search } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
+import { CountryFlag } from "@/components/ui/country-flag";
 import { isRtlLocale, LOCALE_COOKIE_NAME, resolveUiLocale } from "@/i18n/config";
 import {
   findLanguageOption,
+  getLanguageLocaleFlagIso,
   getUiTranslatedLanguageOptions,
   normalizeIsoLanguageCode,
 } from "@/lib/validation/languages";
@@ -164,7 +166,7 @@ export function LanguageSelector() {
         aria-label={`Select language (current: ${selectedOption.nativeName})`}
         className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-800"
       >
-        <Globe className="size-3.5 text-gray-400" />
+        <CountryFlag iso={getLanguageLocaleFlagIso(selectedOption.code)} />
         <span>{selectedOption.nativeName}</span>
         <ChevronDown className="size-3.5 text-gray-400" />
       </button>
@@ -208,11 +210,14 @@ export function LanguageSelector() {
                           : "text-gray-700"
                       }`}
                     >
-                      <span
-                        className="min-w-0 truncate"
-                        dir={isRtlLocale(resolveUiLocale(lang.code)) ? "rtl" : "ltr"}
-                      >
-                        {lang.nativeName}
+                      <span className="flex min-w-0 items-center gap-2">
+                        <CountryFlag iso={getLanguageLocaleFlagIso(lang.code)} />
+                        <span
+                          className="min-w-0 truncate"
+                          dir={isRtlLocale(resolveUiLocale(lang.code)) ? "rtl" : "ltr"}
+                        >
+                          {lang.nativeName}
+                        </span>
                       </span>
                       {isSelected ? (
                         <Check className="size-3.5 shrink-0 text-[#335CFF]" />
