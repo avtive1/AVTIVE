@@ -60,6 +60,69 @@ import type { WorkspaceActionResult, WorkspaceRole } from "./workspaces.types";
 
 const INVITE_TTL_DAYS = 7;
 
+function escapeEmailHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function buildWorkspaceInviteEmailHtml(params: {
+  inviterName: string;
+  workspaceName: string;
+  role: string;
+  inviteeEmail: string;
+  inviteUrl: string;
+  isReminder?: boolean;
+}): string {
+  const safeInviter = escapeEmailHtml(params.inviterName);
+  const safeWorkspace = escapeEmailHtml(params.workspaceName);
+  const safeRole = escapeEmailHtml(params.role);
+  const safeEmail = escapeEmailHtml(params.inviteeEmail);
+  const safeUrl = escapeEmailHtml(params.inviteUrl);
+  const heading = params.isReminder
+    ? `Reminder: Join ${safeWorkspace} on Avtive`
+    : `You're invited to join ${safeWorkspace}`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+  <body style="margin:0;padding:0;background-color:#F9FAFB;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#111827;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:16px;padding:32px;">
+            <tr>
+              <td style="font-size:20px;font-weight:700;color:#111827;padding-bottom:12px;">${heading}</td>
+            </tr>
+            <tr>
+              <td style="font-size:14px;line-height:1.6;color:#374151;padding-bottom:20px;">
+                <strong>${safeInviter}</strong> invited you to join the <strong>${safeWorkspace}</strong> workspace on Avtive as <strong style="text-transform:capitalize;">${safeRole}</strong>.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding-bottom:24px;">
+                <a href="${safeUrl}" style="display:inline-block;background-color:#335CFF;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;padding:12px 24px;border-radius:10px;">
+                  View Invitation
+                </a>
+              </td>
+            </tr>
+            <tr>
+              <td style="font-size:12px;line-height:1.6;color:#6B7280;border-top:1px solid #F3F4F6;padding-top:16px;">
+                Sign in or create an Avtive account using <strong>${safeEmail}</strong>. If the button does not work, copy and paste this link into your browser:<br />
+                <a href="${safeUrl}" style="color:#335CFF;word-break:break-all;">${safeUrl}</a><br /><br />
+                This invitation expires in ${INVITE_TTL_DAYS} days.
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+}
+
 function missingWorkspacesTableNotice(
   error: { code?: string; message?: string } | null | undefined
 ): string | null {
@@ -933,6 +996,13 @@ export async function inviteWorkspaceMemberAction(
         "",
         `This invitation expires in ${INVITE_TTL_DAYS} days.`,
       ].join("\n"),
+      html: buildWorkspaceInviteEmailHtml({
+        inviterName,
+        workspaceName: workspace.name,
+        role: parsed.data.role,
+        inviteeEmail: normalizedEmail,
+        inviteUrl,
+      }),
     }).catch(() => ({ ok: false as const }));
     emailSent = sendRes.ok;
   }
@@ -1061,6 +1131,14 @@ export async function resendWorkspaceInvitationAction(
         `Open this secure link to accept or decline (valid for ${INVITE_TTL_DAYS} days):`,
         inviteUrl,
       ].join("\n"),
+      html: buildWorkspaceInviteEmailHtml({
+        inviterName,
+        workspaceName: workspace.name,
+        role: inv.role,
+        inviteeEmail: inv.email,
+        inviteUrl,
+        isReminder: true,
+      }),
     }).catch(() => ({ ok: false as const }));
     emailSent = sendRes.ok;
   }

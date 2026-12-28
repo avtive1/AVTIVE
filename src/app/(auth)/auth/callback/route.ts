@@ -120,6 +120,18 @@ export async function GET(request: NextRequest) {
             .updateUser({ data: { account_type: requestedAccountType } })
             .catch(() => {});
         }
+        // Never grant direct protected access if the provider returned an unverified email.
+        if (typeParam !== "recovery" && data.user && !data.user.email_confirmed_at && data.user.email) {
+          const verifyParams = new URLSearchParams({
+            email: data.user.email.trim().toLowerCase(),
+            flow: "email",
+          });
+          if (nextPath) verifyParams.set("next", nextPath);
+          if (requestedAccountType === "team") {
+            verifyParams.set("accountType", "team");
+          }
+          return NextResponse.redirect(`${origin}/verify-email?${verifyParams.toString()}`);
+        }
         const resolvedNext = resolvePostAuthDestination(nextPath, meta, defaultNext);
         const redirectResponse = NextResponse.redirect(`${origin}${resolvedNext}`);
 

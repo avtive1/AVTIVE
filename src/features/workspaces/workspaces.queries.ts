@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { cache } from "react";
 import {
   isPublicSupabaseConfigured,
   isServerSupabaseAdminConfigured,
@@ -26,8 +27,18 @@ import type {
 
 export const PERSONAL_FALLBACK_WORKSPACE_ID = "personal-default";
 
+export function normalizeInviteToken(rawToken: string): string {
+  const trimmed = rawToken.trim();
+  if (!trimmed.includes("%")) return trimmed;
+  try {
+    return decodeURIComponent(trimmed).trim();
+  } catch {
+    return trimmed;
+  }
+}
+
 export function hashWorkspaceInviteToken(rawToken: string): string {
-  return createHash("sha256").update(rawToken.trim()).digest("hex");
+  return createHash("sha256").update(normalizeInviteToken(rawToken)).digest("hex");
 }
 
 function isMissingWorkspacesSchemaError(
@@ -95,7 +106,7 @@ function buildSyntheticPersonalWorkspace(
  * Loads all active workspaces accessible to the authenticated user and resolves the
  * active workspace from `user_settings.active_workspace_id` with membership & active-status checks.
  */
-export async function getUserWorkspacesState(
+export const getUserWorkspacesState = cache(async function getUserWorkspacesState(
   userId: string,
   defaultWorkspaceName: string
 ): Promise<{
@@ -417,7 +428,7 @@ export async function getUserWorkspacesState(
     ownedWorkspaceCount,
     tablesReady: true,
   };
-}
+});
 
 /**
  * Lightweight server helper resolving the authenticated caller's active workspace,

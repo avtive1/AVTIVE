@@ -98,7 +98,7 @@ export function BetaAccessSection({
               letterSpacing="12"
               className="font-extrabold"
               style={{
-                fontFamily: "var(--font-lufga), var(--font-sans), sans-serif",
+                fontFamily: "var(--font-sans), sans-serif",
                 fontSize: "176px",
               }}
             >

@@ -102,6 +102,16 @@ export async function requireAuthenticatedUser(options?: {
     redirect("/login");
   }
 
+  // Enforce email verification on all protected workspace routes (Google accounts with
+  // verified email claims already have email_confirmed_at populated by Supabase).
+  if (!user.email_confirmed_at && user.email) {
+    const verifyParams = new URLSearchParams({
+      email: user.email.trim().toLowerCase(),
+      flow: "email",
+    });
+    redirect(`/verify-email?${verifyParams.toString()}`);
+  }
+
   if (!options?.allowSuspended) {
     const suspension = await getActiveAccountSuspension(user.id);
     if (suspension.suspended) {

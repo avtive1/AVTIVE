@@ -284,7 +284,7 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
     const search = page.getByRole("searchbox", { name: /Search languages/i });
     await expect(search).toBeVisible();
     await search.fill("Urdu");
-    await expect(page.getByRole("option", { name: /Urdu/i }).first()).toBeVisible();
+    await expect(page.getByRole("option", { name: /اردو|Urdu/i }).first()).toBeVisible();
   });
 
   test("public workspace invite link renders gracefully without forcing immediate login redirect", async ({

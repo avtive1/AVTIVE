@@ -715,6 +715,31 @@ export async function signInWithGoogleIdToken(input: {
         ? input.accountType
         : null;
 
+    // Never allow an unverified Google identity to bypass email verification.
+    if (!data.user.email_confirmed_at && data.user.email) {
+      const normalizedEmail = data.user.email.trim().toLowerCase();
+      await supabase.auth
+        .signInWithOtp({
+          email: normalizedEmail,
+          options: { shouldCreateUser: false },
+        })
+        .catch(() => {});
+      const verifyParams = new URLSearchParams({
+        email: normalizedEmail,
+        flow: "email",
+      });
+      if (input.next) {
+        verifyParams.set("next", sanitizeRedirectPath(input.next, "/onboarding/photo"));
+      }
+      if (requestedAccountType === "team") {
+        verifyParams.set("accountType", "team");
+      }
+      return {
+        ok: true,
+        redirectTo: `/verify-email?${verifyParams.toString()}`,
+      };
+    }
+
     // Persist onboarding intent ("self" | "team") only for accounts that have
     // not completed onboarding yet; never overwrite completed accounts.
     if (requestedAccountType && !meta.onboarding_completed) {

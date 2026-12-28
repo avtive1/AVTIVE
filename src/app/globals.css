@@ -311,7 +311,7 @@ html[data-text-dir="rtl"] :is(input[type="email"], input[type="url"], input[type
 .avtive-marketing h1,
 .avtive-marketing h2,
 .avtive-marketing h3 {
-  font-family: var(--font-lufga), var(--font-sans), sans-serif;
+  font-family: var(--font-sans), "Inter", sans-serif;
 }
 
 .avtive-marketing .gradient-border {
