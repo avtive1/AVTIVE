@@ -72,10 +72,34 @@ export async function updateSession(request: NextRequest) {
       },
     });
 
-    const isProtected = isProtectedWorkspacePath(request.nextUrl.pathname);
+    const pathname = request.nextUrl.pathname;
+    const isProtected = isProtectedWorkspacePath(pathname);
+    const isSessionAwareEntryRoute =
+      pathname === "/" ||
+      pathname === "/login" ||
+      pathname === "/signup" ||
+      pathname === "/register";
 
     if (!isProtected) {
-      await supabase.auth.getClaims();
+      if (isSessionAwareEntryRoute) {
+        const {
+          data: { user: entryUser },
+        } = await supabase.auth.getUser();
+        if (entryUser && entryUser.email_confirmed_at) {
+          const nextParam = request.nextUrl.searchParams.get("next") ?? "";
+          const isInviteFlow = nextParam.startsWith("/workspaces/invite/");
+          if (!isInviteFlow) {
+            const redirectUrl = new URL("/dashboard", request.url);
+            const redirectRes = NextResponse.redirect(redirectUrl);
+            for (const cookie of supabaseResponse.cookies.getAll()) {
+              redirectRes.cookies.set(cookie);
+            }
+            return redirectRes;
+          }
+        }
+      } else {
+        await supabase.auth.getClaims();
+      }
       return supabaseResponse;
     }
 
@@ -139,6 +163,14 @@ export async function updateSession(request: NextRequest) {
       }
       return redirectResponse;
     }
+
+    // Always disable browser/CDN caching on protected workspace routes so
+    // back/forward navigation after sign-out never reveals protected content.
+    supabaseResponse.headers.set(
+      "Cache-Control",
+      "no-store, no-cache, must-revalidate, private"
+    );
+    supabaseResponse.headers.set("Pragma", "no-cache");
 
     // Seed signed activity cookie on first protected navigation after deploy/OAuth
     if (verifiedTs === null) {

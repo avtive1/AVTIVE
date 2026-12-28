@@ -36,6 +36,7 @@ export default async function WorkspacesPage({
       members={collab.members}
       invitations={collab.invitations}
       viewerShares={collab.viewerShares}
+      joinRequests={collab.joinRequests}
       inactiveOwnedWorkspaces={wsState.inactiveOwnedWorkspaces}
       ownedWorkspaceCount={wsState.ownedWorkspaceCount}
       openCreateInitially={params.create === "1"}

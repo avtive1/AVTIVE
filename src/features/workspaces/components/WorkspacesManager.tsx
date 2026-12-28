@@ -57,8 +57,10 @@ import {
   inviteWorkspaceMemberAction,
   removeWorkspaceMemberAction,
   resendWorkspaceInvitationAction,
+  reviewWorkspaceJoinRequestAction,
   revokeViewerShareAction,
   revokeWorkspaceInvitationAction,
+  setWorkspaceInviteSharingAction,
   setWorkspaceLifecycleAction,
   shareWithViewerAction,
   switchActiveWorkspaceAction,
@@ -69,6 +71,7 @@ import {
 import { canEditWorkspace, canManageWorkspaceMembers } from "../workspaces.schemas";
 import type {
   WorkspaceInvitationRecord,
+  WorkspaceJoinRequestRecord,
   WorkspaceMemberRecord,
   WorkspaceModuleKey,
   WorkspaceModulePermissions,
@@ -85,6 +88,7 @@ type WorkspacesManagerProps = {
   members: WorkspaceMemberRecord[];
   invitations: WorkspaceInvitationRecord[];
   viewerShares?: WorkspaceViewerShareRecord[];
+  joinRequests?: WorkspaceJoinRequestRecord[];
   inactiveOwnedWorkspaces?: WorkspaceSummary[];
   ownedWorkspaceCount?: number;
   openCreateInitially?: boolean;
@@ -139,6 +143,7 @@ export function WorkspacesManager({
   members,
   invitations,
   viewerShares = [],
+  joinRequests = [],
   inactiveOwnedWorkspaces = [],
   ownedWorkspaceCount = 1,
   openCreateInitially = false,
@@ -257,6 +262,61 @@ export function WorkspacesManager({
   >(null);
   const [transferTargetUserId, setTransferTargetUserId] = useState("");
   const [confirmTransfer, setConfirmTransfer] = useState(false);
+
+  const [allowInviteSharing, setAllowInviteSharing] = useState(
+    Boolean(activeWs.allowMemberInviteSharing)
+  );
+  const [savingInviteSharing, setSavingInviteSharing] = useState(false);
+  const [prevInviteSharingWsId, setPrevInviteSharingWsId] = useState(
+    activeWs.id
+  );
+  if (prevInviteSharingWsId !== activeWs.id) {
+    setPrevInviteSharingWsId(activeWs.id);
+    setAllowInviteSharing(Boolean(activeWs.allowMemberInviteSharing));
+  }
+
+  const handleToggleInviteSharing = async () => {
+    const nextValue = !allowInviteSharing;
+    setSavingInviteSharing(true);
+    setFeedback(null);
+    try {
+      const res = await setWorkspaceInviteSharingAction({
+        workspaceId: activeWs.id,
+        allowMemberInviteSharing: nextValue,
+      });
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.formError });
+        return;
+      }
+      setAllowInviteSharing(nextValue);
+      setFeedback({ type: "success", text: res.message });
+      router.refresh();
+    } finally {
+      setSavingInviteSharing(false);
+    }
+  };
+
+  const handleReviewJoinRequest = async (
+    requestId: string,
+    decision: "accepted" | "rejected"
+  ) => {
+    setBusyId(requestId);
+    setFeedback(null);
+    try {
+      const res = await reviewWorkspaceJoinRequestAction({
+        requestId,
+        decision,
+      });
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.formError });
+        return;
+      }
+      setFeedback({ type: "success", text: res.message });
+      router.refresh();
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const createLogoInputRef = useRef<HTMLInputElement | null>(null);
   const editLogoInputRef = useRef<HTMLInputElement | null>(null);
@@ -1069,6 +1129,120 @@ export function WorkspacesManager({
               ) : null}
             </div>
 
+            {canManageMembers && !activeWs.isPersonal ? (
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-[#F9FAFB] p-4">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-gray-900">
+                    Member Invite-Link Sharing
+                  </p>
+                  <p className="mt-0.5 text-xs text-gray-500">
+                    Allow authorized team members to share workspace invitation
+                    links. Receiving a link never grants automatic access —
+                    Owner or Admin approval is always required.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={allowInviteSharing}
+                  disabled={savingInviteSharing}
+                  onClick={() => void handleToggleInviteSharing()}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-60 ${
+                    allowInviteSharing ? "bg-[#335CFF]" : "bg-gray-300"
+                  }`}
+                >
+                  <span
+                    className={`inline-block size-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                      allowInviteSharing ? "translate-x-6" : "translate-x-1"
+                    }`}
+                  />
+                </button>
+              </div>
+            ) : null}
+
+            {canManageMembers && !activeWs.isPersonal && joinRequests.length > 0 ? (
+              <div className="mb-5 rounded-xl border border-gray-200 bg-white p-4">
+                <div className="mb-3">
+                  <h3 className="text-sm font-semibold text-gray-900">
+                    Join Requests (Approval Required)
+                  </h3>
+                  <p className="text-xs text-gray-500">
+                    Review prospective members before granting access to{" "}
+                    {activeWs.name}.
+                  </p>
+                </div>
+                <div className="divide-y divide-gray-100">
+                  {joinRequests.map((req) => {
+                    const isBusy = busyId === req.id;
+                    return (
+                      <div
+                        key={req.id}
+                        className="flex flex-col justify-between gap-3 py-3 sm:flex-row sm:items-center"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate text-sm font-semibold text-gray-900">
+                              {req.applicantName}
+                            </p>
+                            <Badge variant="default" size="sm" className="capitalize">
+                              {req.requestedRole}
+                            </Badge>
+                            <Badge
+                              variant={
+                                req.status === "pending"
+                                  ? "warning"
+                                  : req.status === "accepted"
+                                    ? "success"
+                                    : "default"
+                              }
+                              size="sm"
+                              className="capitalize"
+                            >
+                              {req.status}
+                            </Badge>
+                          </div>
+                          <p className="mt-0.5 text-xs text-gray-500">
+                            {req.applicantEmail ?? "No email listed"}
+                            {req.message ? ` · "${req.message}"` : ""}
+                          </p>
+                        </div>
+
+                        {req.status === "pending" ? (
+                          <div className="flex shrink-0 items-center gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() =>
+                                void handleReviewJoinRequest(req.id, "accepted")
+                              }
+                              className="h-8 gap-1 rounded-lg bg-[#335CFF] text-xs font-medium text-white hover:bg-[#294EE0]"
+                            >
+                              <Check className="size-3.5" />
+                              <span>Approve</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={isBusy}
+                              onClick={() =>
+                                void handleReviewJoinRequest(req.id, "rejected")
+                              }
+                              className="h-8 gap-1 rounded-lg border-red-200 bg-red-50/50 text-xs text-red-700 hover:bg-red-50"
+                            >
+                              <X className="size-3.5" />
+                              <span>Reject</span>
+                            </Button>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
             {activeWs.isPersonal ? (
               <div className="rounded-xl border border-dashed border-gray-200 bg-[#F9FAFB] p-6 text-center text-xs text-gray-500">
                 Personal Workspaces do not include additional members. To
@@ -1190,6 +1364,120 @@ export function WorkspacesManager({
                 </Button>
               ) : null}
             </div>
+
+            {canManageMembers && !activeWs.isPersonal ? (
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-[#F9FAFB] p-4">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-gray-900">
+                    Member Invite-Link Sharing
+                  </p>
+                  <p className="mt-0.5 text-xs text-gray-500">
+                    Allow authorized team members to share workspace invitation
+                    links. Receiving a link never grants automatic access —
+                    Owner or Admin approval is always required.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={allowInviteSharing}
+                  disabled={savingInviteSharing}
+                  onClick={() => void handleToggleInviteSharing()}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-60 ${
+                    allowInviteSharing ? "bg-[#335CFF]" : "bg-gray-300"
+                  }`}
+                >
+                  <span
+                    className={`inline-block size-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                      allowInviteSharing ? "translate-x-6" : "translate-x-1"
+                    }`}
+                  />
+                </button>
+              </div>
+            ) : null}
+
+            {canManageMembers && !activeWs.isPersonal && joinRequests.length > 0 ? (
+              <div className="mb-5 rounded-xl border border-gray-200 bg-white p-4">
+                <div className="mb-3">
+                  <h3 className="text-sm font-semibold text-gray-900">
+                    Join Requests (Approval Required)
+                  </h3>
+                  <p className="text-xs text-gray-500">
+                    Review prospective members before granting access to{" "}
+                    {activeWs.name}.
+                  </p>
+                </div>
+                <div className="divide-y divide-gray-100">
+                  {joinRequests.map((req) => {
+                    const isBusy = busyId === req.id;
+                    return (
+                      <div
+                        key={req.id}
+                        className="flex flex-col justify-between gap-3 py-3 sm:flex-row sm:items-center"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate text-sm font-semibold text-gray-900">
+                              {req.applicantName}
+                            </p>
+                            <Badge variant="default" size="sm" className="capitalize">
+                              {req.requestedRole}
+                            </Badge>
+                            <Badge
+                              variant={
+                                req.status === "pending"
+                                  ? "warning"
+                                  : req.status === "accepted"
+                                    ? "success"
+                                    : "default"
+                              }
+                              size="sm"
+                              className="capitalize"
+                            >
+                              {req.status}
+                            </Badge>
+                          </div>
+                          <p className="mt-0.5 text-xs text-gray-500">
+                            {req.applicantEmail ?? "No email listed"}
+                            {req.message ? ` · "${req.message}"` : ""}
+                          </p>
+                        </div>
+
+                        {req.status === "pending" ? (
+                          <div className="flex shrink-0 items-center gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() =>
+                                void handleReviewJoinRequest(req.id, "accepted")
+                              }
+                              className="h-8 gap-1 rounded-lg bg-[#335CFF] text-xs font-medium text-white hover:bg-[#294EE0]"
+                            >
+                              <Check className="size-3.5" />
+                              <span>Approve</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={isBusy}
+                              onClick={() =>
+                                void handleReviewJoinRequest(req.id, "rejected")
+                              }
+                              className="h-8 gap-1 rounded-lg border-red-200 bg-red-50/50 text-xs text-red-700 hover:bg-red-50"
+                            >
+                              <X className="size-3.5" />
+                              <span>Reject</span>
+                            </Button>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
 
             {activeWs.isPersonal ? (
               <div className="rounded-xl border border-dashed border-gray-200 bg-[#F9FAFB] p-6 text-center text-xs text-gray-500">

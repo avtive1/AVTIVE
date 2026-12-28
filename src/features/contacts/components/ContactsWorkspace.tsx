@@ -5,8 +5,6 @@ import Link from "next/link";
 import {
   BellRing,
   Building2,
-  Check,
-  CheckCircle2,
   Download,
   Edit3,
   FileText,
@@ -16,7 +14,6 @@ import {
   Phone,
   Plus,
   Search,
-  Tag,
   Trash2,
   Unlink,
   UserCheck,
@@ -33,17 +30,12 @@ import {
   validateAndNormalizePhone,
 } from "@/lib/validation/phone";
 import {
-  createContactTagAction,
   deleteContactAction,
-  deleteContactTagAction,
   disconnectContactAction,
-  renameContactTagAction,
   saveContactAction,
-  toggleContactTagAction,
 } from "../contacts.actions";
 import {
   CONTACT_CATEGORIES,
-  TAG_COLORS,
   type ContactRecord,
   type ContactRelationshipType,
   type ContactTag,
@@ -97,15 +89,12 @@ const EMPTY_FORM: ContactFormState = {
 export function ContactsWorkspace({
   profile,
   initialContacts,
-  initialTags,
   tablesReady,
   permissions,
 }: ContactsWorkspaceProps) {
   const [contacts, setContacts] = useState<ContactRecord[]>(initialContacts);
-  const [tags, setTags] = useState<ContactTag[]>(initialTags);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
-  const [tagFilter, setTagFilter] = useState<string>("all");
   const [relationshipFilter, setRelationshipFilter] = useState<string>("all");
   const [showDisconnected, setShowDisconnected] = useState(false);
 
@@ -117,13 +106,17 @@ export function ContactsWorkspace({
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
 
-  useModalFocusTrap(formOpen, modalRef, () => setFormOpen(false));
+  const [disconnectTarget, setDisconnectTarget] =
+    useState<ContactRecord | null>(null);
+  const disconnectModalRef = useRef<HTMLDivElement | null>(null);
 
-  const [newTagName, setNewTagName] = useState("");
-  const [newTagColor, setNewTagColor] = useState<string>(TAG_COLORS[0]);
-  const [editingTagId, setEditingTagId] = useState<string | null>(null);
-  const [editingTagName, setEditingTagName] = useState("");
-  const [editingTagColor, setEditingTagColor] = useState<string>(TAG_COLORS[0]);
+  useModalFocusTrap(formOpen, modalRef, () => setFormOpen(false));
+  useModalFocusTrap(
+    Boolean(disconnectTarget),
+    disconnectModalRef,
+    () => setDisconnectTarget(null)
+  );
+
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
@@ -133,20 +126,16 @@ export function ContactsWorkspace({
   const [syncedInputs, setSyncedInputs] = useState({
     wsId: profile.activeWorkspace.id,
     initialContacts,
-    initialTags,
   });
   if (
     syncedInputs.wsId !== profile.activeWorkspace.id ||
-    syncedInputs.initialContacts !== initialContacts ||
-    syncedInputs.initialTags !== initialTags
+    syncedInputs.initialContacts !== initialContacts
   ) {
     setSyncedInputs({
       wsId: profile.activeWorkspace.id,
       initialContacts,
-      initialTags,
     });
     setContacts(initialContacts);
-    setTags(initialTags);
     setSelectedId(initialContacts[0]?.id ?? null);
     setFeedback(null);
   }
@@ -164,9 +153,6 @@ export function ContactsWorkspace({
       ) {
         return false;
       }
-      if (tagFilter !== "all" && !c.tags.some((t) => t.id === tagFilter)) {
-        return false;
-      }
       if (q) {
         const haystack = [
           c.fullName,
@@ -177,7 +163,6 @@ export function ContactsWorkspace({
           c.location,
           c.category,
           c.notes,
-          ...c.tags.map((t) => t.name),
         ]
           .join(" ")
           .toLowerCase();
@@ -189,7 +174,6 @@ export function ContactsWorkspace({
     contacts,
     search,
     categoryFilter,
-    tagFilter,
     relationshipFilter,
     showDisconnected,
   ]);
@@ -343,7 +327,17 @@ export function ContactsWorkspace({
   };
 
   const handleToggleDisconnect = (contact: ContactRecord) => {
-    const nextState = !contact.isDisconnected;
+    if (!contact.isDisconnected) {
+      setDisconnectTarget(contact);
+      return;
+    }
+    executeToggleDisconnect(contact, false);
+  };
+
+  const executeToggleDisconnect = (
+    contact: ContactRecord,
+    nextState: boolean
+  ) => {
     setFeedback(null);
     startTransition(async () => {
       const result = await disconnectContactAction(contact.id, nextState);
@@ -367,129 +361,8 @@ export function ContactsWorkspace({
             : c
         )
       );
+      setDisconnectTarget(null);
       setFeedback({ type: "success", text: result.message });
-    });
-  };
-
-  const handleCreateTag = () => {
-    if (!newTagName.trim()) return;
-    setFeedback(null);
-    startTransition(async () => {
-      const res = await createContactTagAction({
-        name: newTagName.trim(),
-        color: newTagColor,
-      });
-      if (!res.ok) {
-        setFeedback({ type: "error", text: res.message });
-        return;
-      }
-      if (res.data) {
-        setTags((prev) => [
-          ...prev,
-          {
-            id: res.data!.id,
-            workspaceId: profile.activeWorkspace.isPersonal
-              ? null
-              : profile.activeWorkspace.id,
-            name: res.data!.name,
-            color: res.data!.color,
-          },
-        ]);
-      }
-      setNewTagName("");
-      setFeedback({ type: "success", text: res.message });
-    });
-  };
-
-  const handleStartEditTag = (tag: ContactTag) => {
-    setEditingTagId(tag.id);
-    setEditingTagName(tag.name);
-    setEditingTagColor(tag.color);
-    setFeedback(null);
-  };
-
-  const handleSaveTagEdit = (tagId: string) => {
-    const trimmed = editingTagName.trim();
-    if (!trimmed) return;
-    setFeedback(null);
-    startTransition(async () => {
-      const res = await renameContactTagAction({
-        tagId,
-        name: trimmed,
-        color: editingTagColor,
-      });
-      if (!res.ok) {
-        setFeedback({ type: "error", text: res.message });
-        return;
-      }
-      const nextName = res.data?.name ?? trimmed;
-      const nextColor = res.data?.color ?? editingTagColor;
-      setTags((prev) =>
-        prev.map((t) =>
-          t.id === tagId ? { ...t, name: nextName, color: nextColor } : t
-        )
-      );
-      setContacts((prev) =>
-        prev.map((c) => ({
-          ...c,
-          tags: c.tags.map((t) =>
-            t.id === tagId ? { ...t, name: nextName, color: nextColor } : t
-          ),
-        }))
-      );
-      setEditingTagId(null);
-      setFeedback({ type: "success", text: res.message });
-    });
-  };
-
-  const handleDeleteTag = (tag: ContactTag) => {
-    setFeedback(null);
-    startTransition(async () => {
-      const res = await deleteContactTagAction(tag.id);
-      if (!res.ok) {
-        setFeedback({ type: "error", text: res.message });
-        return;
-      }
-      setTags((prev) => prev.filter((t) => t.id !== tag.id));
-      setContacts((prev) =>
-        prev.map((c) => ({
-          ...c,
-          tags: c.tags.filter((t) => t.id !== tag.id),
-        }))
-      );
-      if (tagFilter === tag.id) {
-        setTagFilter("all");
-      }
-      if (editingTagId === tag.id) {
-        setEditingTagId(null);
-      }
-      setFeedback({ type: "success", text: res.message });
-    });
-  };
-
-  const handleToggleTagOnContact = (contact: ContactRecord, tag: ContactTag) => {
-    const hasTag = contact.tags.some((t) => t.id === tag.id);
-    startTransition(async () => {
-      const res = await toggleContactTagAction({
-        contactId: contact.id,
-        tagId: tag.id,
-        assign: !hasTag,
-      });
-      if (!res.ok) {
-        setFeedback({ type: "error", text: res.message });
-        return;
-      }
-      setContacts((prev) =>
-        prev.map((c) => {
-          if (c.id !== contact.id) return c;
-          return {
-            ...c,
-            tags: hasTag
-              ? c.tags.filter((t) => t.id !== tag.id)
-              : [...c.tags, tag],
-          };
-        })
-      );
     });
   };
 
@@ -538,7 +411,7 @@ export function ContactsWorkspace({
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search by name, company, email, phone, or tag..."
+                  placeholder="Search by name, company, or email..."
                   className="h-9 w-full rounded-lg border border-gray-200 bg-[#F9FAFB] pr-3 pl-9 text-xs text-gray-800 focus:border-[#335CFF] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -569,22 +442,6 @@ export function ContactsWorkspace({
                   </option>
                 ))}
               </select>
-
-              {tags.length > 0 ? (
-                <select
-                  aria-label="Filter by tag"
-                  value={tagFilter}
-                  onChange={(e) => setTagFilter(e.target.value)}
-                  className="h-9 rounded-lg border border-gray-200 bg-white px-2.5 text-xs text-gray-700"
-                >
-                  <option value="all">All Tags</option>
-                  {tags.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
 
               <label className="inline-flex items-center gap-1.5 text-xs text-gray-600">
                 <input
@@ -619,133 +476,6 @@ export function ContactsWorkspace({
               ) : null}
             </div>
           </div>
-
-          {/* Tag Bar */}
-          {permissions.canCreate ? (
-            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-2xs">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700">
-                <Tag className="size-3.5 text-[#335CFF]" />
-                <span>Workspace Tags:</span>
-              </span>
-              {tags.map((tag) =>
-                editingTagId === tag.id ? (
-                  <div
-                    key={tag.id}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#335CFF] bg-blue-50/50 px-2 py-0.5"
-                  >
-                    <input
-                      type="text"
-                      value={editingTagName}
-                      maxLength={40}
-                      aria-label="Edit tag name"
-                      onChange={(e) => setEditingTagName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          handleSaveTagEdit(tag.id);
-                        } else if (e.key === "Escape") {
-                          setEditingTagId(null);
-                        }
-                      }}
-                      className="h-5 w-24 rounded border border-gray-200 bg-white px-1.5 text-[11px] text-gray-800 focus:border-[#335CFF] focus:outline-none"
-                    />
-                    <select
-                      aria-label="Edit tag color"
-                      value={editingTagColor}
-                      onChange={(e) => setEditingTagColor(e.target.value)}
-                      className="h-5 rounded border border-gray-200 bg-white px-1 text-[10px]"
-                    >
-                      {TAG_COLORS.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      disabled={isPending || !editingTagName.trim()}
-                      onClick={() => handleSaveTagEdit(tag.id)}
-                      aria-label={`Save tag ${tag.name}`}
-                      className="inline-flex size-5 items-center justify-center rounded-full bg-[#335CFF] text-white hover:bg-[#294EE0] disabled:opacity-50"
-                    >
-                      <Check className="size-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingTagId(null)}
-                      aria-label="Cancel tag rename"
-                      className="inline-flex size-5 items-center justify-center rounded-full text-gray-500 hover:bg-gray-200"
-                    >
-                      <X className="size-3" />
-                    </button>
-                  </div>
-                ) : (
-                  <span
-                    key={tag.id}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-gray-50 px-2.5 py-0.5 text-[11px] font-medium text-gray-700"
-                  >
-                    <span
-                      className="size-2 rounded-full"
-                      style={{ backgroundColor: tag.color }}
-                    />
-                    <span>{tag.name}</span>
-                    {permissions.canEdit ? (
-                      <button
-                        type="button"
-                        disabled={isPending}
-                        onClick={() => handleStartEditTag(tag)}
-                        aria-label={`Rename tag ${tag.name}`}
-                        className="text-gray-400 hover:text-[#335CFF]"
-                      >
-                        <Edit3 className="size-2.5" />
-                      </button>
-                    ) : null}
-                    {permissions.canDelete ? (
-                      <button
-                        type="button"
-                        disabled={isPending}
-                        onClick={() => handleDeleteTag(tag)}
-                        aria-label={`Delete tag ${tag.name}`}
-                        className="text-gray-400 hover:text-red-600"
-                      >
-                        <X className="size-2.5" />
-                      </button>
-                    ) : null}
-                  </span>
-                )
-              )}
-              <div className="ml-auto flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={newTagName}
-                  maxLength={40}
-                  onChange={(e) => setNewTagName(e.target.value)}
-                  placeholder="New tag..."
-                  className="h-7 w-32 rounded-md border border-gray-200 px-2 text-xs text-gray-800 focus:border-[#335CFF] focus:outline-none"
-                />
-                <select
-                  aria-label="Tag color"
-                  value={newTagColor}
-                  onChange={(e) => setNewTagColor(e.target.value)}
-                  className="h-7 rounded-md border border-gray-200 bg-white px-1.5 text-xs"
-                >
-                  {TAG_COLORS.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={isPending || !newTagName.trim()}
-                  onClick={handleCreateTag}
-                  className="h-7 rounded-md bg-gray-900 px-2.5 text-[11px] font-medium text-white hover:bg-gray-800 disabled:opacity-50"
-                >
-                  Add Tag
-                </button>
-              </div>
-            </div>
-          ) : null}
 
           {/* Contact Directory + Detail Split */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -815,18 +545,6 @@ export function ContactsWorkspace({
                             {c.category}
                           </span>
                         ) : null}
-                        {c.tags.map((t) => (
-                          <span
-                            key={t.id}
-                            className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[10px] text-gray-700"
-                          >
-                            <span
-                              className="size-1.5 rounded-full"
-                              style={{ backgroundColor: t.color }}
-                            />
-                            {t.name}
-                          </span>
-                        ))}
                       </div>
                     </button>
                   );
@@ -959,46 +677,6 @@ export function ContactsWorkspace({
                     ) : null}
                   </div>
 
-                  {/* Tag Assignment */}
-                  {tags.length > 0 && permissions.canEdit ? (
-                    <div className="space-y-2 border-t border-gray-100 pt-4">
-                      <p className="text-xs font-semibold text-gray-700">
-                        Assign Tags
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {tags.map((tag) => {
-                          const assigned = selectedContact.tags.some(
-                            (t) => t.id === tag.id
-                          );
-                          return (
-                            <button
-                              key={tag.id}
-                              type="button"
-                              disabled={isPending}
-                              onClick={() =>
-                                handleToggleTagOnContact(selectedContact, tag)
-                              }
-                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                                assigned
-                                  ? "border-[#335CFF] bg-blue-50 text-[#335CFF]"
-                                  : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
-                              }`}
-                            >
-                              <span
-                                className="size-2 rounded-full"
-                                style={{ backgroundColor: tag.color }}
-                              />
-                              <span>{tag.name}</span>
-                              {assigned ? (
-                                <CheckCircle2 className="size-3" />
-                              ) : null}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : null}
-
                   {/* Notes */}
                   {selectedContact.notes ? (
                     <div className="space-y-1.5 border-t border-gray-100 pt-4">
@@ -1091,12 +769,77 @@ export function ContactsWorkspace({
                 </div>
               ) : (
                 <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-10 text-center text-xs text-gray-500">
-                  Select a contact from the list to view full details, tags,
-                  Smart Notes, and follow-up history.
+                  Select a contact from the list to view full details, Smart
+                  Notes, and follow-up history.
                 </div>
               )}
             </div>
           </div>
+
+          {/* Disconnect Confirmation Modal */}
+          {disconnectTarget ? (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="disconnect-contact-title"
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+              onClick={() => setDisconnectTarget(null)}
+            >
+              <div
+                ref={disconnectModalRef}
+                tabIndex={-1}
+                className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-5 shadow-xl focus:outline-none"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3
+                      id="disconnect-contact-title"
+                      className="text-base font-semibold text-gray-900"
+                    >
+                      Disconnect contact?
+                    </h3>
+                    <p className="mt-1.5 text-xs leading-relaxed text-gray-600">
+                      Are you sure you want to disconnect{" "}
+                      <span className="font-semibold text-gray-900">
+                        {disconnectTarget.fullName}
+                      </span>
+                      ? You can reconnect later from the disconnected contacts
+                      filter.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close disconnect dialog"
+                    onClick={() => setDisconnectTarget(null)}
+                    className="text-gray-400 hover:text-gray-700"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+
+                <div className="mt-5 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDisconnectTarget(null)}
+                    className="h-9 rounded-lg border border-gray-200 px-3.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() =>
+                      executeToggleDisconnect(disconnectTarget, true)
+                    }
+                    className="h-9 rounded-lg bg-amber-600 px-3.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    {isPending ? "Disconnecting..." : "Disconnect"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
 
           {/* Add/Edit Contact Modal */}
           {formOpen ? (

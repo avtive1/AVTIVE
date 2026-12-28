@@ -41,7 +41,12 @@ export function BetaAccessSection({
   );
   const isMobile = viewportWidth > 0 && viewportWidth < 640;
 
-  const authEntryHref = buildMarketingToAppHref("/signup", {
+  const signupHref = buildMarketingToAppHref("/signup", {
+    source: "marketing_beta_access",
+    incomingParams: searchParams,
+    currentHost,
+  });
+  const loginHref = buildMarketingToAppHref("/login", {
     source: "marketing_beta_access",
     incomingParams: searchParams,
     currentHost,
@@ -197,12 +202,18 @@ export function BetaAccessSection({
           to transform the way you connect.
         </p>
 
-        <div className="flex items-center justify-center">
+        <div className="flex flex-wrap items-center justify-center gap-3">
           <Link
-            href={authEntryHref}
+            href={signupHref}
             className="inline-flex h-12 items-center justify-center rounded-[12px] bg-[#335CFF] px-8 text-base font-semibold text-white shadow-xs transition-colors hover:bg-[#294EE0]"
           >
-            Login / Sign Up
+            Sign Up
+          </Link>
+          <Link
+            href={loginHref}
+            className="inline-flex h-12 items-center justify-center rounded-[12px] border border-gray-200 bg-white px-8 text-base font-semibold text-gray-800 shadow-2xs transition-colors hover:border-gray-300 hover:bg-gray-50"
+          >
+            Log In
           </Link>
         </div>
       </div>

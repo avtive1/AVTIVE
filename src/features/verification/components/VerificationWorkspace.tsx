@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import {
+  AlertCircle,
   BadgeCheck,
   CheckCircle2,
   Clock,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { DashboardToolShell } from "@/features/dashboard/components/DashboardToolShell";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
+import { validateAndNormalizePhone } from "@/lib/validation/phone";
 import { submitIdentityVerificationAction } from "../verification.actions";
 import {
   VERIFICATION_METHODS,
@@ -179,15 +181,118 @@ export function VerificationWorkspace({
     });
   };
 
+  const completionPercent =
+    profile.personalProfileCompletionPercent ??
+    profile.profileCompletionPercent;
+  const isProfileComplete = completionPercent >= 100;
+  const rawPhone = (profile.card.contact.phone ?? "").trim();
+  const rawCountryCode = (profile.card.contact.countryCode ?? "+1").trim();
+  const phoneCheck = rawPhone
+    ? validateAndNormalizePhone({ countryCode: rawCountryCode, phone: rawPhone })
+    : { valid: false as const };
+  const isPhoneValid = phoneCheck.valid;
+
+  const verificationRequirements = [
+    {
+      id: "profile",
+      label: "Complete Profile",
+      satisfied: isProfileComplete,
+      detail: isProfileComplete
+        ? "All required profile fields are complete."
+        : `${completionPercent}% complete — finish required fields to qualify.`,
+      href:
+        profile.personalNextIncompleteHref ??
+        profile.nextIncompleteProfileHref ??
+        "/profile",
+      actionLabel: "Update Profile",
+    },
+    {
+      id: "email",
+      label: "Valid Email Address",
+      satisfied: emailVerified,
+      detail: emailVerified
+        ? "Confirmed by your authentication provider."
+        : "Email confirmation is still pending.",
+      href: "/account",
+      actionLabel: "Review Account",
+    },
+    {
+      id: "phone",
+      label: "Valid Phone Number",
+      satisfied: isPhoneValid,
+      detail: isPhoneValid
+        ? "Formatted and validated with country code."
+        : "Add a valid phone number with country code.",
+      href: "/profile/contact",
+      actionLabel: "Update Phone",
+    },
+  ];
+
   return (
     <DashboardToolShell
       profile={profile}
       notifications={profile.notifications ?? []}
-      title="Identity Verification"
-      subtitle="Verify your identity privately to display the Verified Badge on your public Avtive digital business card."
+      title="Verification"
+      subtitle="Review the three V1 verification requirements for your Avtive profile."
       badge={isVerified ? "Verified Profile" : "Unverified"}
       activeNav="verification"
     >
+      <section
+        aria-label="Verification requirements checklist"
+        className="mb-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs sm:p-6"
+      >
+        <div className="mb-4">
+          <h2 className="text-base font-semibold text-gray-900">
+            Verification Checklist
+          </h2>
+          <p className="mt-0.5 text-xs text-gray-500">
+            Your V1 verification status is checked across these three
+            requirements only.
+          </p>
+        </div>
+
+        <ul className="divide-y divide-gray-100">
+          {verificationRequirements.map((req) => (
+            <li
+              key={req.id}
+              className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+            >
+              <div className="flex min-w-0 items-start gap-3">
+                <span
+                  role="img"
+                  aria-label={req.satisfied ? "Satisfied" : "Incomplete"}
+                  className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full ${
+                    req.satisfied
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-amber-50 text-amber-700"
+                  }`}
+                >
+                  {req.satisfied ? (
+                    <CheckCircle2 className="size-4" aria-hidden="true" />
+                  ) : (
+                    <AlertCircle className="size-4" aria-hidden="true" />
+                  )}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-gray-900">
+                    {req.label}
+                  </p>
+                  <p className="text-xs text-gray-500">{req.detail}</p>
+                </div>
+              </div>
+              {!req.satisfied ? (
+                <Link
+                  href={req.href}
+                  className="shrink-0 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  {req.actionLabel}
+                </Link>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+
       {!tablesReady ? (
         <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
           Identity verification requires applying the latest V1 database migration.

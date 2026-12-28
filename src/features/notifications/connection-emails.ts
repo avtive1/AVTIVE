@@ -1,3 +1,10 @@
+export const AVTIVE_EMAIL_LOGO_URL =
+  "https://www.avtive.app/images/brand/avtive-logo-transparent.png";
+
+export function buildAvtiveEmailLogoHtml(): string {
+  return `<img src="${AVTIVE_EMAIL_LOGO_URL}" alt="Avtive" height="28" style="display:block;height:28px;width:auto;border:0;outline:none;text-decoration:none;" />`;
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
@@ -74,7 +81,7 @@ function wrapAvtiveEmailShell(params: {
         <td align="center">
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:540px;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:32px;">
             <tr>
-              <td style="font-size:15px;font-weight:700;letter-spacing:-0.01em;color:#111827;padding-bottom:20px;">avtive</td>
+              <td style="padding-bottom:20px;">${buildAvtiveEmailLogoHtml()}</td>
             </tr>
             <tr>
               <td style="font-size:20px;font-weight:600;line-height:1.3;color:#111827;padding-bottom:12px;">${safeHeading}</td>

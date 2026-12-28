@@ -175,7 +175,12 @@ export function HeroSection({ currentHost = "" }: HeroSectionProps) {
   const [isProblemOpen, setIsProblemOpen] = useState(false);
   const [isSolutionOpen, setIsSolutionOpen] = useState(false);
 
-  const authEntryHref = buildMarketingToAppHref("/signup", {
+  const signupHref = buildMarketingToAppHref("/signup", {
+    source: "marketing_hero",
+    incomingParams: searchParams,
+    currentHost,
+  });
+  const loginHref = buildMarketingToAppHref("/login", {
     source: "marketing_hero",
     incomingParams: searchParams,
     currentHost,
@@ -195,12 +200,18 @@ export function HeroSection({ currentHost = "" }: HeroSectionProps) {
           follow-ups
         </p>
 
-        <div className="mb-6 flex items-center justify-center">
+        <div className="mb-6 flex flex-wrap items-center justify-center gap-3">
           <Link
-            href={authEntryHref}
+            href={signupHref}
             className="inline-flex h-11 items-center justify-center rounded-[12px] bg-[#335CFF] px-7 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#294EE0] md:text-base"
           >
-            Login / Sign Up
+            Sign Up
+          </Link>
+          <Link
+            href={loginHref}
+            className="inline-flex h-11 items-center justify-center rounded-[12px] border border-gray-200 bg-white px-7 text-sm font-semibold text-gray-800 shadow-2xs transition-colors hover:border-gray-300 hover:bg-gray-50 md:text-base"
+          >
+            Log In
           </Link>
         </div>
       </div>

@@ -935,6 +935,8 @@ export type Database = {
           deletion_requested_at: string | null;
           scheduled_purge_at: string | null;
           archived_at: string | null;
+          allow_member_invite_sharing: boolean;
+          share_invite_token_hash: string | null;
           created_at: string;
           updated_at: string;
         },
@@ -952,6 +954,8 @@ export type Database = {
           deletion_requested_at?: string | null;
           scheduled_purge_at?: string | null;
           archived_at?: string | null;
+          allow_member_invite_sharing?: boolean;
+          share_invite_token_hash?: string | null;
           created_at?: string;
           updated_at?: string;
         },
@@ -969,6 +973,8 @@ export type Database = {
           deletion_requested_at?: string | null;
           scheduled_purge_at?: string | null;
           archived_at?: string | null;
+          allow_member_invite_sharing?: boolean;
+          share_invite_token_hash?: string | null;
           created_at?: string;
           updated_at?: string;
         }
@@ -1054,6 +1060,47 @@ export type Database = {
           status?: string;
           expires_at?: string;
           responded_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      workspace_join_requests: TableDef<
+        {
+          id: string;
+          workspace_id: string;
+          user_id: string;
+          requested_role: string;
+          status: string;
+          message: string | null;
+          reviewed_by: string | null;
+          reviewed_at: string | null;
+          expires_at: string;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          workspace_id: string;
+          user_id: string;
+          requested_role?: string;
+          status?: string;
+          message?: string | null;
+          reviewed_by?: string | null;
+          reviewed_at?: string | null;
+          expires_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          workspace_id?: string;
+          user_id?: string;
+          requested_role?: string;
+          status?: string;
+          message?: string | null;
+          reviewed_by?: string | null;
+          reviewed_at?: string | null;
+          expires_at?: string;
           created_at?: string;
           updated_at?: string;
         }
@@ -2135,6 +2182,18 @@ export type Database = {
         Args: {
           p_token_hash: string;
           p_decision: string;
+        };
+        Returns: Json;
+      };
+      approve_workspace_join_request: {
+        Args: {
+          p_request_id: string;
+        };
+        Returns: Json;
+      };
+      reject_workspace_join_request: {
+        Args: {
+          p_request_id: string;
         };
         Returns: Json;
       };

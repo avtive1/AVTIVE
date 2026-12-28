@@ -137,6 +137,7 @@ export function PublicCardClient({
           ownerName={card.name}
           source={source}
           config={leadCaptureConfig}
+          blocking={autoOpenLeadCapture}
         />
       ) : null}
     </>
