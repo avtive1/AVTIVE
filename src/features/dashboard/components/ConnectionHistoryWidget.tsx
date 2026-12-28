@@ -471,11 +471,11 @@ export function ConnectionHistoryWidget({
         key={conn.id}
         data-connection-id={conn.id}
         data-connection-status={conn.status}
-        className={`rounded-xl border p-3.5 transition-all ${isFocused || options?.externalBanner
+        className={`rounded-xl border p-3.5 transition-colors ${isFocused || options?.externalBanner
             ? "border-[#335CFF] bg-blue-50/40 ring-2 ring-[#335CFF]/25"
             : isPendingConn
               ? "border-rose-100 bg-[#FFF5F5]"
-              : "border-gray-100 bg-[#F9FAFB]"
+              : "border-[#E6EAF0] bg-[#F8FAFC]"
           }`}
       >
         {options?.externalBanner ? (
@@ -781,14 +781,14 @@ export function ConnectionHistoryWidget({
     <section
       ref={containerRef}
       aria-labelledby="connection-history-heading"
-      className="flex h-full min-w-0 flex-1 flex-col rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-5"
+      className="flex h-full min-w-0 flex-1 flex-col rounded-2xl border border-[#E6EAF0] bg-white p-4 shadow-[0_1px_3px_rgba(16,24,40,0.04)] sm:p-5"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Calendar className="size-4 text-gray-500" />
+          <Calendar className="size-4 text-[#667085]" />
           <h2
             id="connection-history-heading"
-            className="text-sm font-semibold text-gray-900 sm:text-base"
+            className="text-base font-semibold leading-6 text-[#1F2937]"
           >
             Connection History
           </h2>
@@ -796,9 +796,9 @@ export function ConnectionHistoryWidget({
         <button
           type="button"
           onClick={() => setShowAllDates((prev) => !prev)}
-          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${showAllDates
-              ? "border-[#335CFF] bg-blue-50 text-[#335CFF]"
-              : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
+          className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${showAllDates
+              ? "border-[#335CFF] bg-[#EEF2FF] text-[#335CFF]"
+              : "border-[#E6EAF0] bg-white text-[#667085] hover:bg-gray-50"
             }`}
         >
           <span>{showAllDates ? "By Date" : "See All"}</span>
@@ -810,7 +810,7 @@ export function ConnectionHistoryWidget({
         </button>
       </div>
 
-      <div className="mt-4 flex items-center justify-between rounded-lg bg-[#F9FAFB] px-2.5 py-1.5">
+      <div className="mt-4 flex h-9 items-center justify-between rounded-lg border border-[#EAECF0] bg-[#F8FAFC] px-1.5">
         <button
           type="button"
           onClick={() => {
@@ -818,13 +818,13 @@ export function ConnectionHistoryWidget({
             setWeekOffset((prev) => prev - 1);
           }}
           aria-label="Previous week"
-          className="inline-flex size-6 items-center justify-center rounded bg-white text-gray-500 shadow-2xs hover:text-gray-900"
+          className="inline-flex size-7 items-center justify-center rounded-md bg-white text-[#667085] shadow-2xs hover:text-[#1F2937]"
         >
           <ChevronLeft className="size-3.5" />
         </button>
         <span
           suppressHydrationWarning
-          className="text-xs font-medium text-gray-800"
+          className="text-[13px] font-semibold text-[#1F2937]"
         >
           {monthLabel}
         </span>
@@ -835,7 +835,7 @@ export function ConnectionHistoryWidget({
             setWeekOffset((prev) => prev + 1);
           }}
           aria-label="Next week"
-          className="inline-flex size-6 items-center justify-center rounded bg-white text-gray-500 shadow-2xs hover:text-gray-900"
+          className="inline-flex size-7 items-center justify-center rounded-md bg-white text-[#667085] shadow-2xs hover:text-[#1F2937]"
         >
           <ChevronRight className="size-3.5" />
         </button>
@@ -853,9 +853,9 @@ export function ConnectionHistoryWidget({
                 setShowAllDates(false);
                 setSelectedDayIndex(index);
               }}
-              className={`relative flex flex-col items-center rounded-lg py-2 transition-colors ${selected
+              className={`relative flex min-h-[54px] flex-col items-center justify-center rounded-lg py-2 transition-colors ${selected
                   ? "bg-[#335CFF] text-white"
-                  : "text-gray-700 hover:bg-gray-50"
+                  : "text-[#1F2937] hover:bg-gray-50"
                 }`}
             >
               <span
@@ -886,7 +886,7 @@ export function ConnectionHistoryWidget({
       <div
         role="tablist"
         aria-label="Connection filters"
-        className="mt-4 grid grid-cols-3 border-b border-gray-200 text-xs font-medium"
+        className="mt-4 grid h-10 grid-cols-3 border-b border-[#EAECF0] text-xs font-medium"
       >
         {(
           [
@@ -1002,7 +1002,7 @@ export function ConnectionHistoryWidget({
       ) : filteredConnections.length > 0 ? (
         <div
           data-testid="connection-history-list"
-          className="mt-3 space-y-2.5"
+          className="mt-3 space-y-3 xl:max-h-[540px] xl:overflow-y-auto xl:pr-0.5"
         >
           {filteredConnections.map((conn) => renderConnectionCard(conn))}
         </div>

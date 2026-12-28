@@ -57,14 +57,14 @@ export function VCardWidget({
   return (
     <section
       aria-labelledby="vcard-heading"
-      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs"
+      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-[#E6EAF0] bg-white p-5 shadow-[0_1px_3px_rgba(16,24,40,0.04)]"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <IdCard className="size-4 text-gray-500" />
+          <IdCard className="size-4 text-[#667085]" />
           <h2
             id="vcard-heading"
-            className="text-sm font-semibold text-gray-900 sm:text-base"
+            className="text-base font-semibold leading-6 text-[#1F2937]"
           >
             V-Card
           </h2>
@@ -72,7 +72,7 @@ export function VCardWidget({
 
         <Link
           href="/settings"
-          className="rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-100"
+          className="inline-flex h-8 items-center rounded-lg border border-[#E6EAF0] bg-white px-2.5 text-xs font-medium text-[#667085] transition-colors hover:bg-gray-50"
         >
           See More &gt;
         </Link>
@@ -81,7 +81,7 @@ export function VCardWidget({
       <div
         role="tablist"
         aria-label="V-Card sections"
-        className="mt-4 grid grid-cols-3 rounded-lg bg-[#F9FAFB] p-1"
+        className="mt-4 grid h-9 grid-cols-3 rounded-lg border border-[#EAECF0] bg-[#F8FAFC] p-0.5"
       >
         {(
           [
@@ -98,10 +98,10 @@ export function VCardWidget({
               role="tab"
               aria-selected={active}
               onClick={() => setActiveTab(tab.id)}
-              className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
+              className={`rounded-md text-xs font-medium transition-colors ${
                 active
-                  ? "bg-white text-gray-900 shadow-2xs"
-                  : "text-gray-500 hover:text-gray-700"
+                  ? "bg-white text-[#1F2937] shadow-2xs"
+                  : "text-[#667085] hover:text-[#1F2937]"
               }`}
             >
               {tab.label}
@@ -111,19 +111,19 @@ export function VCardWidget({
       </div>
 
       {activeTab === "profile" ? (
-        <div className="my-4 flex min-h-[146px] flex-1 flex-col items-center justify-center text-center">
+        <div className="my-5 flex min-h-[168px] flex-1 flex-col items-center justify-center text-center">
           <Avatar
             src={avatarUrl}
             alt={fullName}
             fallback={initial}
             variant="soft"
-            className="size-20 border-2 border-[var(--avtive-border)] text-2xl"
+            className="size-24 border border-[#E6EAF0] text-3xl"
           />
 
-          <p className="mt-3 max-w-full truncate text-base font-semibold text-gray-900">
+          <p className="mt-3.5 max-w-full truncate text-base font-semibold leading-6 text-[#1F2937]">
             {fullName}
           </p>
-          <p className="mt-0.5 max-w-full truncate text-xs text-gray-500">
+          <p className="mt-0.5 max-w-full truncate text-xs text-[#667085]">
             {subtitle || "Add your title and organization"}
           </p>
         </div>
@@ -230,7 +230,7 @@ export function VCardWidget({
 
       <Link
         href="/profile"
-        className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#EEF2FF] text-xs font-medium text-[#335CFF] transition-colors hover:bg-[#E0E7FF] sm:text-sm"
+        className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#EEF2FF] text-[13px] font-semibold text-[#335CFF] transition-colors hover:bg-[#E0E7FF]"
       >
         <Pencil className="size-3.5" />
         <span>Edit Your Profile</span>

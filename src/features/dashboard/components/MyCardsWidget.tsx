@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, CreditCard, Wifi } from "lucide-react";
+import { CheckCircle2, ChevronRight, CreditCard, Plus, Wifi } from "lucide-react";
 import type { SubscriptionTier } from "@/features/cards/cards.types";
 import type { DashboardPeriod } from "../dashboard.types";
 
@@ -38,18 +38,21 @@ export function MyCardsWidget({
 }: MyCardsWidgetProps) {
   const [period, setPeriod] = useState<DashboardPeriod>("weekly");
   const count = connectionMetrics[period];
+  const progressRatio = count > 0 ? Math.min(1, count / Math.max(count, 20)) : 0;
+  const ringCircumference = 2 * Math.PI * 17;
+  const ringDashOffset = ringCircumference * (1 - progressRatio);
 
   return (
     <section
       aria-labelledby="my-cards-heading"
-      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs"
+      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-[#E6EAF0] bg-white p-5 shadow-[0_1px_3px_rgba(16,24,40,0.04)]"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <CreditCard className="size-4 text-gray-500" />
+          <CreditCard className="size-4 text-[#667085]" />
           <h2
             id="my-cards-heading"
-            className="text-sm font-semibold text-gray-900 sm:text-base"
+            className="text-base font-semibold leading-6 text-[#1F2937]"
           >
             My Cards
           </h2>
@@ -57,15 +60,16 @@ export function MyCardsWidget({
 
         <Link
           href="/settings"
-          className="inline-flex h-8 items-center rounded-lg bg-[#335CFF] px-3 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-[#294EE0]"
+          className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#EEF2FF] px-3 text-xs font-semibold text-[#335CFF] transition-colors hover:bg-[#E0E7FF]"
         >
-          Upgrade
+          <Plus className="size-3.5" />
+          <span>Upgrade</span>
         </Link>
       </div>
 
       <Link
         href="/settings"
-        className="mt-3 flex min-h-[156px] flex-col justify-between rounded-xl border border-gray-200 bg-[#F8FAFC] p-4 transition-colors hover:border-blue-200"
+        className="mt-4 flex aspect-[16/9] min-h-[168px] flex-col justify-between rounded-xl border border-[#E6EAF0] bg-[#F8FAFC] p-4 transition-colors hover:border-[#335CFF]/35"
       >
         <div className="flex items-start justify-between">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -75,9 +79,9 @@ export function MyCardsWidget({
             className="h-5 w-auto"
           />
 
-          <span className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-medium text-gray-700">
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#E6EAF0] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#1F2937]">
             <CheckCircle2
-              className={`size-3 ${onboardingCompleted ? "text-[#1FC16B]" : "text-gray-400"
+              className={`size-3 ${onboardingCompleted ? "text-[#168A58]" : "text-[#98A2B3]"
                 }`}
             />
             <span>{onboardingCompleted ? "Active" : "Draft"}</span>
@@ -86,25 +90,25 @@ export function MyCardsWidget({
 
         <div className="mt-6 flex items-end justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-gray-800">
+            <p className="truncate text-sm font-semibold text-[#1F2937]">
               {fullName}
             </p>
             {title || organization ? (
-              <p className="truncate text-xs text-gray-500">
+              <p className="truncate text-xs text-[#667085]">
                 {[title, organization].filter(Boolean).join(" · ")}
               </p>
             ) : (
-              <p className="text-xs text-gray-400">Title not set yet</p>
+              <p className="text-xs text-[#98A2B3]">Title not set yet</p>
             )}
           </div>
-          <Wifi className="size-4 shrink-0 rotate-90 text-gray-400" />
+          <Wifi className="size-4 shrink-0 rotate-90 text-[#98A2B3]" />
         </div>
       </Link>
 
       <div
         role="tablist"
         aria-label="Connection timeframe"
-        className="mt-4 grid grid-cols-3 rounded-lg border border-gray-100 bg-[#F9FAFB] p-1"
+        className="mt-4 grid h-9 grid-cols-3 rounded-lg border border-[#EAECF0] bg-[#F8FAFC] p-0.5"
       >
         {(Object.keys(PERIOD_LABELS) as DashboardPeriod[]).map((key) => {
           const active = period === key;
@@ -115,9 +119,9 @@ export function MyCardsWidget({
               role="tab"
               aria-selected={active}
               onClick={() => setPeriod(key)}
-              className={`rounded-md py-1.5 text-xs font-medium transition-colors ${active
-                ? "bg-white text-gray-900 shadow-2xs"
-                : "text-gray-500 hover:text-gray-700"
+              className={`rounded-md text-xs font-medium transition-colors ${active
+                ? "bg-white text-[#1F2937] shadow-2xs"
+                : "text-[#667085] hover:text-[#1F2937]"
                 }`}
             >
               {PERIOD_LABELS[key].tab}
@@ -126,23 +130,54 @@ export function MyCardsWidget({
         })}
       </div>
 
-      <div className="mt-4 flex items-center justify-between gap-3 border-t border-gray-100 pt-3.5">
+      <Link
+        href="/contacts"
+        className="mt-4 flex items-center justify-between gap-3 border-t border-[#EAECF0] pt-3.5 transition-colors hover:opacity-85"
+      >
         <div className="flex items-center gap-3">
-          <div className="size-10 shrink-0 rounded-full border-4 border-gray-100" />
+          <svg
+            width="44"
+            height="44"
+            viewBox="0 0 44 44"
+            className="shrink-0 -rotate-90"
+            aria-hidden="true"
+          >
+            <circle
+              cx="22"
+              cy="22"
+              r="17"
+              fill="none"
+              stroke="#EAECF0"
+              strokeWidth="5"
+            />
+            {count > 0 ? (
+              <circle
+                cx="22"
+                cy="22"
+                r="17"
+                fill="none"
+                stroke="#335CFF"
+                strokeWidth="5"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringDashOffset}
+              />
+            ) : null}
+          </svg>
           <div>
-            <p className="text-xs text-gray-500">Connection</p>
-            <p className="text-base font-semibold text-gray-900">
+            <p className="text-xs text-[#667085]">Connection</p>
+            <p className="text-base font-semibold leading-snug tabular-nums text-[#1F2937]">
               {count}{" "}
-              <span className="text-xs font-normal text-gray-500">
+              <span className="text-xs font-normal text-[#667085]">
                 {PERIOD_LABELS[period].suffix}
               </span>
             </p>
           </div>
         </div>
-        <span className="text-[11px] text-gray-400">
-          {count > 0 ? `${count} recorded` : "No activity yet"}
+        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-[#E6EAF0] bg-white text-[#667085]">
+          <ChevronRight className="size-3.5" />
         </span>
-      </div>
+      </Link>
     </section>
   );
 }

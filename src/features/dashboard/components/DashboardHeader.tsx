@@ -217,8 +217,8 @@ export function DashboardHeader({
   };
 
   return (
-    <header className="relative z-30 flex min-h-[88px] items-center border-b border-gray-200 bg-white px-4 py-3.5 sm:px-7 sm:py-4">
-      <div className="flex w-full flex-wrap items-center justify-between gap-4">
+    <header className="relative z-30 flex min-h-[72px] items-center border-b border-[#E6EAF0] bg-white px-4 py-3 sm:px-6">
+      <div className="flex w-full flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
@@ -231,7 +231,7 @@ export function DashboardHeader({
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-lg font-semibold text-gray-900 sm:text-xl">
+              <h1 className="truncate text-base font-semibold leading-snug text-[#1F2937] sm:text-[18px]">
                 {fullName}
               </h1>
               {isVerified ? (
@@ -261,7 +261,7 @@ export function DashboardHeader({
                       : "Workspace card completion"
                   }
                   data-completion-tier={completionTheme.tier}
-                  className={`w-24 sm:w-28 ${completionTheme.trackClass}`}
+                  className={`h-[5px] w-24 sm:w-28 ${completionTheme.trackClass}`}
                   barClassName={completionTheme.barClass}
                 />
                 <span
