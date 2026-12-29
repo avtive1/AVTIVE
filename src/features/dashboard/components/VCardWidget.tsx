@@ -227,23 +227,13 @@ export function VCardWidget({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={() => setShareModalOpen(true)}
-          className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E6EAF0] bg-white text-[13px] font-semibold text-gray-800 transition-colors hover:bg-gray-50"
-        >
-          <Share2 className="size-3.5 text-[#335CFF]" />
-          <span>Share</span>
-        </button>
-        <Link
-          href="/profile"
-          className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#EEF2FF] text-[13px] font-semibold text-[#335CFF] transition-colors hover:bg-[#E0E7FF]"
-        >
-          <Pencil className="size-3.5" />
-          <span>Edit Profile</span>
-        </Link>
-      </div>
+      <Link
+        href="/profile"
+        className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#EEF2FF] text-[13px] font-semibold text-[#335CFF] transition-colors hover:bg-[#E0E7FF]"
+      >
+        <Pencil className="size-3.5" />
+        <span>Edit Your Profile</span>
+      </Link>
 
       <DashboardShareModal
         open={shareModalOpen}

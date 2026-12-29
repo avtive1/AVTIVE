@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
-import Link from "next/link";
 import { ChevronDown, Clock, Info, Plus, X } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Switch } from "@/components/ui/switch";
@@ -387,23 +386,23 @@ export function FollowUpMessageSection({
           <Switch
             checked={enabled}
             onCheckedChange={setEnabled}
+            disabled
+            aria-disabled="true"
             aria-label="Enable Follow Up Message Templates"
             className="mt-0.5"
           />
           <div>
-            <h1 className="text-sm font-semibold text-gray-900">
-              Follow Up Message Templates
-            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-sm font-semibold text-gray-900">
+                Follow Up Message Templates
+              </h1>
+              <span className="rounded-full border border-gray-200 bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-500">
+                Coming Soon
+              </span>
+            </div>
             <p className="mt-0.5 text-xs leading-relaxed text-gray-500">
-              Prepare reusable post-meeting follow-up message drafts. For
-              automated sending in Avtive V1, configure{" "}
-              <Link
-                href="/leads/follow-up-email"
-                className="font-medium text-[#335CFF] underline underline-offset-2"
-              >
-                Follow Up Email
-              </Link>
-              .
+              Prepare reusable post-meeting follow-up message drafts. Automated
+              sending is coming soon.
             </p>
           </div>
         </div>
@@ -647,20 +646,22 @@ export function FollowUpMessageSection({
         <div className="grid grid-cols-2 gap-3 pt-1">
           <button
             type="button"
+            disabled
+            aria-disabled="true"
             onClick={handleDiscard}
-            disabled={isPending}
-            className="inline-flex h-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
+            className="inline-flex h-11 cursor-not-allowed items-center justify-center rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-400 opacity-60"
           >
             Cancel
           </button>
           <button
             type="button"
+            disabled
+            aria-disabled="true"
             onClick={() => void handleSave()}
-            disabled={isPending}
-            className="inline-flex h-11 items-center justify-center rounded-xl bg-[#335CFF] text-sm font-semibold text-white transition-colors hover:bg-[#294EE0] disabled:opacity-60"
+            className="inline-flex h-11 cursor-not-allowed items-center justify-center rounded-xl bg-[#335CFF] text-sm font-semibold text-white opacity-50"
           >
             {saveFeedback.getLabel({
-              idle: "Update",
+              idle: "Update (Coming Soon)",
               pending: "Updating...",
               saved: "Updated ✓",
               error: "Try Again",

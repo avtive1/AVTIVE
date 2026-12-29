@@ -107,15 +107,12 @@ export function LeadsWorkspaceShell({
             >
               Sharing
             </Link>
-            <span
-              aria-disabled="true"
-              className="inline-flex cursor-not-allowed items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent py-3.5 text-sm font-medium text-gray-400"
+            <Link
+              href="/leads/capture"
+              className="whitespace-nowrap border-b-2 border-[#335CFF] py-3.5 text-sm font-medium text-gray-900"
             >
-              <span>Follow-up</span>
-              <span className="rounded-full border border-gray-200 bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold text-gray-500">
-                Coming Soon
-              </span>
-            </span>
+              Leads Follow up
+            </Link>
           </nav>
         </div>
 
@@ -139,24 +136,30 @@ export function LeadsWorkspaceShell({
                   {LEADS_MENU_ITEMS.map(({ id, label, href, Icon }) => {
                     const isComingSoon =
                       id === "follow-up" || id === "follow-up-email";
+                    const active = activeSection === id;
                     if (isComingSoon) {
                       return (
-                        <span
+                        <button
                           key={id}
+                          type="button"
+                          disabled
                           aria-disabled="true"
-                          className="flex cursor-not-allowed items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-gray-400"
+                          tabIndex={-1}
+                          className={`flex w-full cursor-not-allowed items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium opacity-70 ${active
+                            ? "bg-[#F3F4F6] text-gray-700"
+                            : "text-gray-500"
+                            }`}
                         >
                           <span className="flex min-w-0 items-center gap-2.5">
-                            <Icon className="size-4 shrink-0 text-gray-300" />
+                            <Icon className="size-4 shrink-0 text-gray-400" />
                             <span className="truncate">{label}</span>
                           </span>
                           <span className="shrink-0 rounded-full border border-gray-200 bg-gray-100 px-1.5 py-0.5 text-[9px] font-semibold text-gray-500">
                             Coming Soon
                           </span>
-                        </span>
+                        </button>
                       );
                     }
-                    const active = activeSection === id;
                     return (
                       <Link
                         key={id}

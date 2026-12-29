@@ -101,27 +101,43 @@ Plot 14, Blue Area, Islamabad 44000
     expect(actions).toContain("has been declined by the workspace owner.");
   });
 
-  it("locks non-Standard subscriptions, Follow-up, and Message Template to Coming Soon", () => {
+  it("keeps Lead Capture active while marking Follow-up and Message Template actions as Coming Soon without removing their UI", () => {
     const general = readSrc("src/features/cards/components/GeneralSettingsEditor.tsx");
     const cardActions = readSrc("src/features/cards/cards.actions.ts");
     const myCardShell = readSrc("src/features/profile/components/MyCardWorkspaceShell.tsx");
+    const leadsShell = readSrc("src/features/leads/components/LeadsWorkspaceShell.tsx");
+    const followUpEmailPage = readSrc("src/app/(workspace)/leads/follow-up-email/page.tsx");
+    const followUpMsgPage = readSrc("src/app/(workspace)/leads/follow-up/page.tsx");
+    const followUpEmail = readSrc("src/features/leads/components/FollowUpEmailSection.tsx");
+    const followUpMsg = readSrc("src/features/leads/components/FollowUpMessageSection.tsx");
     const leadsActions = readSrc("src/features/leads/leads.actions.ts");
 
     expect(general).toContain('const allowed = tier.id === "standard"');
     expect(general).toContain("Coming Soon");
     expect(cardActions).toContain('parsed.data.subscriptionTheme !== "standard"');
-    expect(myCardShell).toContain("Follow-up");
-    expect(myCardShell).toContain("Message Template");
-    expect(myCardShell).toContain("Coming Soon");
+
+    // Lead Capture stays accessible from the top Leads Follow up tab
+    expect(myCardShell).toContain('href="/leads/capture"');
+    expect(myCardShell).toContain("Leads Follow up");
+    expect(leadsShell).toContain('href="/leads/capture"');
+    expect(leadsShell).toContain("Coming Soon");
+
+    // Existing Follow-up & Message Template UI stays preserved with disabled actions
+    expect(followUpEmailPage).toContain("FollowUpEmailSection");
+    expect(followUpMsgPage).toContain("FollowUpMessageSection");
+    expect(followUpEmail).toContain("Coming Soon");
+    expect(followUpMsg).toContain("Coming Soon");
     expect(leadsActions).toContain("V1_FOLLOW_UP_COMING_SOON");
   });
 
-  it("opens QR code and public profile link directly from the dashboard Share modal", () => {
+  it("reuses the existing dashboard Share tab to open QR code and public profile link without adding an extra Share button", () => {
     const widget = readSrc("src/features/dashboard/components/VCardWidget.tsx");
     const modal = readSrc("src/features/dashboard/components/DashboardShareModal.tsx");
 
     expect(widget).toContain("DashboardShareModal");
     expect(widget).toContain("setShareModalOpen(true)");
+    expect(widget).toContain("Edit Your Profile");
+    expect(widget).not.toContain('grid grid-cols-2 gap-2">\n        <button');
     expect(modal).toContain("QrCodePreviewCanvas");
     expect(modal).toContain("Download QR");
     expect(modal).toContain("Copy Link");

@@ -1,40 +1,19 @@
-import Link from "next/link";
-import { Clock } from "lucide-react";
-import { DashboardToolShell } from "@/features/dashboard/components/DashboardToolShell";
-import { getDashboardOverview } from "@/features/dashboard/dashboard.queries";
-import { getFullUserProfile } from "@/features/profile/profile.queries";
+import { getLeadsWorkspaceBundle } from "@/features/leads/leads.queries";
+import { FollowUpMessageSection } from "@/features/leads/components/FollowUpMessageSection";
 
 export const dynamic = "force-dynamic";
 
 export default async function FollowUpMessagePage() {
-  const [profile, overview] = await Promise.all([
-    getFullUserProfile(),
-    getDashboardOverview(),
-  ]);
+  const bundle = await getLeadsWorkspaceBundle();
 
   return (
-    <DashboardToolShell
-      profile={profile}
-      notifications={overview.notifications}
-      title="Message Template"
-      subtitle="Coming soon."
-      badge="Coming Soon"
-    >
-      <div className="mx-auto max-w-md rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-2xs">
-        <Clock className="mx-auto size-8 text-gray-400" />
-        <h2 className="mt-3 text-base font-semibold text-gray-900">
-          Coming Soon
-        </h2>
-        <p className="mt-1 text-sm text-gray-500">
-          Message templates are temporarily unavailable in V1.
-        </p>
-        <Link
-          href="/profile"
-          className="mt-5 inline-flex h-10 items-center justify-center rounded-xl bg-[#335CFF] px-5 text-sm font-medium text-white hover:bg-[#294EE0]"
-        >
-          Back to Profile
-        </Link>
-      </div>
-    </DashboardToolShell>
+    <FollowUpMessageSection
+      profile={bundle.profile}
+      publicProfileUrl={bundle.publicProfileUrl}
+      initialConfig={bundle.followUp}
+      scheduledJobs={bundle.scheduledJobs}
+      tablesReady={bundle.tablesReady}
+      providers={bundle.providers}
+    />
   );
 }
