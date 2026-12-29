@@ -1,9 +1,22 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, Copy, Download, ExternalLink, Lock, Share2, X } from "lucide-react";
+import {
+  Check,
+  CloudOff,
+  Copy,
+  Download,
+  ExternalLink,
+  Lock,
+  Share2,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  readCachedQrRecord,
+  saveCachedQrRecord,
+} from "@/features/leads/offline-idb";
 import { QrCodePreviewCanvas } from "@/features/sharing/components/QrCodePreviewCanvas";
 import { renderQrToDataUrl, triggerPngDownload } from "@/features/sharing/qr-renderer";
 import { useModalFocusTrap } from "@/lib/accessibility/use-modal-focus";
@@ -21,6 +34,7 @@ type DashboardShareModalProps = {
 /**
  * Direct Dashboard Sharing Modal displaying the user's actual scannable QR code
  * and canonical public profile URL immediately without leaving the dashboard.
+ * Caches the rendered QR PNG locally (IndexedDB + localStorage) for offline access.
  */
 export function DashboardShareModal({
   open,
@@ -35,6 +49,8 @@ export function DashboardShareModal({
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [isOnline, setIsOnline] = useState(true);
+  const [cachedQrDataUrl, setCachedQrDataUrl] = useState<string | null>(null);
 
   useModalFocusTrap(open, dialogRef, onClose);
 
@@ -45,6 +61,53 @@ export function DashboardShareModal({
       typeof window !== "undefined" ? window.location.origin : "https://www.avtive.app";
     return `${origin}/p/${encodeURIComponent(publicSlug)}?src=qr`;
   }, [publicSlug]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncOnline = () => setIsOnline(navigator.onLine);
+    syncOnline();
+    window.addEventListener("online", syncOnline);
+    window.addEventListener("offline", syncOnline);
+    return () => {
+      window.removeEventListener("online", syncOnline);
+      window.removeEventListener("offline", syncOnline);
+    };
+  }, []);
+
+  // Cache QR PNG locally when open online so it remains available and downloadable offline
+  useEffect(() => {
+    if (!open || !canShare || !publicSlug || !publicUrl) return;
+    let active = true;
+    void (async () => {
+      const existing = await readCachedQrRecord(publicSlug);
+      if (active && existing?.dataUrl) {
+        setCachedQrDataUrl(existing.dataUrl);
+      }
+      try {
+        const png = await renderQrToDataUrl({
+          value: publicUrl,
+          size: 800,
+          color: "#111827",
+          style: "square",
+          logoUrl: null,
+          showDefaultLogo: true,
+        });
+        if (!active) return;
+        setCachedQrDataUrl(png);
+        await saveCachedQrRecord({
+          slug: publicSlug,
+          dataUrl: png,
+          profileUrl: publicUrl,
+          cachedAt: new Date().toISOString(),
+        });
+      } catch {
+        // Keep existing cached PNG when offline or logo cross-origin fails
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [open, canShare, publicSlug, publicUrl]);
 
   const handleCopy = async () => {
     if (!publicUrl || !canShare) return;
@@ -78,6 +141,11 @@ export function DashboardShareModal({
     setErrorMessage("");
     setDownloading(true);
     try {
+      const filename = `${publicSlug || "avtive"}-qr-code.png`;
+      if (cachedQrDataUrl) {
+        triggerPngDownload(cachedQrDataUrl, filename);
+        return;
+      }
       const png = await renderQrToDataUrl({
         value: publicUrl,
         size: 800,
@@ -86,7 +154,14 @@ export function DashboardShareModal({
         logoUrl: null,
         showDefaultLogo: true,
       });
-      triggerPngDownload(png, `${publicSlug || "avtive"}-qr-code.png`);
+      setCachedQrDataUrl(png);
+      await saveCachedQrRecord({
+        slug: publicSlug,
+        dataUrl: png,
+        profileUrl: publicUrl,
+        cachedAt: new Date().toISOString(),
+      });
+      triggerPngDownload(png, filename);
     } catch {
       setErrorMessage("Unable to download QR code.");
     } finally {
@@ -111,12 +186,20 @@ export function DashboardShareModal({
         className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-5 shadow-xl focus:outline-none sm:p-6"
       >
         <div className="flex items-center justify-between gap-3">
-          <h2
-            id="dashboard-share-title"
-            className="text-base font-semibold text-gray-900"
-          >
-            Share Your Card
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2
+              id="dashboard-share-title"
+              className="text-base font-semibold text-gray-900"
+            >
+              Share Your Card
+            </h2>
+            {!isOnline ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                <CloudOff className="size-3" />
+                <span>Offline</span>
+              </span>
+            ) : null}
+          </div>
           <button
             type="button"
             aria-label="Close share dialog"
@@ -149,14 +232,23 @@ export function DashboardShareModal({
         ) : (
           <div className="mt-4 space-y-4">
             <div className="flex flex-col items-center rounded-xl border border-gray-200 bg-[#F9FAFB] p-4">
-              <QrCodePreviewCanvas
-                value={publicUrl}
-                size={180}
-                color="#111827"
-                style="square"
-                logoUrl={null}
-                showDefaultLogo
-              />
+              {!isOnline && cachedQrDataUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={cachedQrDataUrl}
+                  alt="Saved offline QR code"
+                  className="size-[180px] rounded-lg bg-white p-1"
+                />
+              ) : (
+                <QrCodePreviewCanvas
+                  value={publicUrl}
+                  size={180}
+                  color="#111827"
+                  style="square"
+                  logoUrl={null}
+                  showDefaultLogo
+                />
+              )}
               <Button
                 type="button"
                 size="sm"

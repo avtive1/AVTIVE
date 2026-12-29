@@ -229,6 +229,33 @@ export function SharingWorkspaceShell({
                 <nav aria-label="Sharing tools" className="space-y-1">
                   {SHARING_MENU_ITEMS.map(({ id, label, href, Icon }) => {
                     const active = activeSection === id;
+                    const isComingSoon =
+                      id === "badge" ||
+                      id === "virtual-background" ||
+                      id === "email-signature";
+                    if (isComingSoon) {
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          disabled
+                          aria-disabled="true"
+                          tabIndex={-1}
+                          className={`flex w-full cursor-not-allowed items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium opacity-70 ${active
+                            ? "bg-[#F3F4F6] text-gray-700"
+                            : "text-gray-500"
+                            }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <Icon className="size-4 shrink-0 text-gray-400" />
+                            <span className="truncate">{label}</span>
+                          </span>
+                          <span className="shrink-0 rounded-full border border-gray-200 bg-gray-100 px-1.5 py-0.5 text-[9px] font-semibold text-gray-500">
+                            Coming Soon
+                          </span>
+                        </button>
+                      );
+                    }
                     return (
                       <Link
                         key={id}

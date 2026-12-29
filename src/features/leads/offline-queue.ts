@@ -1,4 +1,11 @@
 import type { PublicLeadSource } from "./leads.types";
+import {
+  deleteIdbLead,
+  getAllIdbLeads,
+  LEADS_STORE,
+  putIdbRecord,
+  type OfflineSyncStatus,
+} from "./offline-idb";
 
 const STORAGE_KEY = "avtive.offlineLeadQueue.v1";
 const QUEUE_CHANGE_EVENT = "avtive:offline-lead-queue-change";
@@ -25,6 +32,9 @@ export type QueuedLeadSubmission = {
   customFields: Record<string, string>;
   communicationConsent: boolean;
   submittedOfflineAt: string;
+  syncStatus?: OfflineSyncStatus;
+  retryCount?: number;
+  lastError?: string | null;
 };
 
 export type OfflineFlushResult = {
@@ -82,8 +92,15 @@ export function enqueueOfflineLead(entry: QueuedLeadSubmission): QueuedLeadSubmi
   if (existing.some((item) => item.clientSubmissionId === entry.clientSubmissionId)) {
     return existing;
   }
-  const next = [...existing, entry];
+  const enriched: QueuedLeadSubmission = {
+    ...entry,
+    syncStatus: entry.syncStatus ?? "pending_sync",
+    retryCount: entry.retryCount ?? 0,
+    lastError: entry.lastError ?? null,
+  };
+  const next = [...existing, enriched];
   writeOfflineLeadQueue(next);
+  void putIdbRecord(LEADS_STORE, enriched);
   return next;
 }
 
@@ -91,6 +108,32 @@ export function removeQueuedLead(clientSubmissionId: string): QueuedLeadSubmissi
   const next = readOfflineLeadQueue().filter(
     (item) => item.clientSubmissionId !== clientSubmissionId
   );
+  writeOfflineLeadQueue(next);
+  void deleteIdbLead(clientSubmissionId);
+  return next;
+}
+
+/**
+ * Hydrates the in-memory/localStorage mirror from IndexedDB so records saved
+ * before a browser restart or quota clear remain visible and syncable.
+ */
+export async function hydrateOfflineLeadQueueFromIdb(): Promise<QueuedLeadSubmission[]> {
+  const idbItems = await getAllIdbLeads<QueuedLeadSubmission>();
+  const lsItems = readOfflineLeadQueue();
+  if (idbItems.length === 0) {
+    for (const item of lsItems) {
+      void putIdbRecord(LEADS_STORE, item);
+    }
+    return lsItems;
+  }
+  const merged = new Map<string, QueuedLeadSubmission>();
+  for (const item of lsItems) merged.set(item.clientSubmissionId, item);
+  for (const item of idbItems) {
+    if (item?.clientSubmissionId && item?.slug) {
+      merged.set(item.clientSubmissionId, item);
+    }
+  }
+  const next = Array.from(merged.values());
   writeOfflineLeadQueue(next);
   return next;
 }
@@ -123,41 +166,79 @@ export async function flushOfflineLeadQueue(
     const duplicateIds: string[] = [];
     const failedIds: string[] = [];
     const removableIds = new Set<string>();
+    const updatedById = new Map<string, QueuedLeadSubmission>();
 
     for (const item of targets) {
       try {
         const response = await fetchImpl("/api/public/leads", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(item),
+          body: JSON.stringify({
+            clientSubmissionId: item.clientSubmissionId,
+            slug: item.slug,
+            source: item.source,
+            visitorName: item.visitorName,
+            visitorEmail: item.visitorEmail,
+            visitorPhone: item.visitorPhone,
+            location: item.location,
+            customFields: item.customFields,
+            communicationConsent: item.communicationConsent,
+            submittedOfflineAt: item.submittedOfflineAt,
+          }),
         });
 
         if (response.status === 201) {
           syncedIds.push(item.clientSubmissionId);
           removableIds.add(item.clientSubmissionId);
+          void deleteIdbLead(item.clientSubmissionId);
         } else if (response.status === 200) {
           duplicateIds.push(item.clientSubmissionId);
           removableIds.add(item.clientSubmissionId);
+          void deleteIdbLead(item.clientSubmissionId);
         } else if (
           response.status === 400 ||
           response.status === 403 ||
           response.status === 404
         ) {
+          // Permanent server validation rejection — mark Sync Failed instead of silently discarding data
           failedIds.push(item.clientSubmissionId);
-          removableIds.add(item.clientSubmissionId);
+          const updated: QueuedLeadSubmission = {
+            ...item,
+            syncStatus: "sync_failed",
+            retryCount: (item.retryCount ?? 0) + 1,
+            lastError: `Server rejected (${response.status}).`,
+          };
+          updatedById.set(item.clientSubmissionId, updated);
+          void putIdbRecord(LEADS_STORE, updated);
         } else {
-          // Keep in queue for transient 429 / 5xx errors
+          // Keep in queue for transient 401 / 429 / 5xx errors
           failedIds.push(item.clientSubmissionId);
+          const updated: QueuedLeadSubmission = {
+            ...item,
+            syncStatus: "pending_sync",
+            retryCount: (item.retryCount ?? 0) + 1,
+            lastError: `Temporary error (${response.status}).`,
+          };
+          updatedById.set(item.clientSubmissionId, updated);
+          void putIdbRecord(LEADS_STORE, updated);
         }
       } catch {
         failedIds.push(item.clientSubmissionId);
+        const updated: QueuedLeadSubmission = {
+          ...item,
+          syncStatus: "pending_sync",
+          retryCount: (item.retryCount ?? 0) + 1,
+          lastError: "No connection.",
+        };
+        updatedById.set(item.clientSubmissionId, updated);
+        void putIdbRecord(LEADS_STORE, updated);
       }
     }
 
     const latestQueued = readOfflineLeadQueue();
-    const remaining = latestQueued.filter(
-      (item) => !removableIds.has(item.clientSubmissionId)
-    );
+    const remaining = latestQueued
+      .filter((item) => !removableIds.has(item.clientSubmissionId))
+      .map((item) => updatedById.get(item.clientSubmissionId) ?? item);
     writeOfflineLeadQueue(remaining);
 
     return {

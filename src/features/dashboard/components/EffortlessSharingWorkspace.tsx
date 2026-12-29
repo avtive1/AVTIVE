@@ -437,7 +437,7 @@ export function EffortlessSharingWorkspace({
             href="/sharing/qr-code"
             className="inline-flex h-10 w-full items-center justify-center rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-800 hover:bg-gray-50"
           >
-            Customize QR Code, Badge &amp; Virtual Background
+            Customize QR Code
           </Link>
         </aside>
       </div>

@@ -78,33 +78,30 @@ export const WORKSPACE_ROLE_DETAILS: Record<
 > = {
   owner: {
     label: "Owner",
-    shortSummary: "Complete workspace ownership",
-    details:
-      "Full control over all workspace modules, members, permissions, ownership transfer, deactivation, and deletion.",
+    shortSummary: "Full control of this team",
+    details: "Can manage team settings, members, ownership, and team status.",
   },
   admin: {
     label: "Admin",
-    shortSummary: "Manage settings, members & permissions",
+    shortSummary: "Manage settings and members",
     details:
-      "Can manage workspace settings, invite or remove members, assign permitted roles, and manage Viewer shares. Cannot transfer ownership or deactivate/delete the workspace.",
+      "Can edit team settings, invite or remove members, and change access. Cannot transfer ownership or delete the team.",
   },
   manager: {
     label: "Manager",
-    shortSummary: "Manage assigned department or team",
+    shortSummary: "Manage team cards and contacts",
     details:
-      "Can manage cards, contacts, Smart Notes, and follow-ups within their assigned department. Cannot manage workspace-wide settings.",
+      "Can manage cards, contacts, and notes for their team. Cannot edit team settings.",
   },
   member: {
     label: "Member",
-    shortSummary: "Manage own cards, contacts & notes",
-    details:
-      "Can manage their own digital cards, contacts, Smart Notes, and follow-ups inside this workspace.",
+    shortSummary: "Manage own card and contacts",
+    details: "Can edit their own card, contacts, and notes.",
   },
   viewer: {
     label: "Viewer",
-    shortSummary: "Read-only access to explicitly shared items",
-    details:
-      "Starts with zero access and can only view specific modules or records explicitly shared by an Owner or Admin.",
+    shortSummary: "View shared items only",
+    details: "Can only view items shared by an Owner or Admin.",
   },
 };
 

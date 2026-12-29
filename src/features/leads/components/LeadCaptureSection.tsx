@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
     AlertCircle,
     ArrowDown,
@@ -12,6 +12,7 @@ import {
     Mail,
     Phone,
     Plus,
+    RefreshCw,
     User,
     X,
 } from "lucide-react";
@@ -21,6 +22,12 @@ import { Switch } from "@/components/ui/switch";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import { useActionFeedback } from "@/hooks/useActionFeedback";
 import { saveLeadCaptureConfigAction } from "../leads.actions";
+import {
+    flushOfflineLeadQueue,
+    hydrateOfflineLeadQueueFromIdb,
+    readOfflineLeadQueue,
+    subscribeOfflineLeadQueue,
+} from "../offline-queue";
 import {
     getRequiredLeadFieldsForFollowUp,
     type FollowUpConfig,
@@ -75,6 +82,72 @@ export function LeadCaptureSection({
     const [newFieldLabel, setNewFieldLabel] = useState("");
     const [newFieldType, setNewFieldType] = useState<LeadCaptureFieldType>("text");
     const [newFieldRequired, setNewFieldRequired] = useState(false);
+    const [isOnlineOverride, setIsOnlineOverride] = useState<boolean | null>(null);
+    const isOnline = useSyncExternalStore(
+        (cb) => {
+            if (typeof window === "undefined") return () => {};
+            window.addEventListener("online", cb);
+            window.addEventListener("offline", cb);
+            return () => {
+                window.removeEventListener("online", cb);
+                window.removeEventListener("offline", cb);
+            };
+        },
+        () => isOnlineOverride ?? navigator.onLine,
+        () => true
+    );
+    const [syncingQueue, setSyncingQueue] = useState(false);
+    const [syncStatusLabel, setSyncStatusLabel] = useState<string | null>(null);
+    const cardSlug = profile.card.usernameSlug;
+    const queuedItems = useSyncExternalStore(
+        subscribeOfflineLeadQueue,
+        () => readOfflineLeadQueue(cardSlug || undefined),
+        () => []
+    );
+    const pendingCount = queuedItems.length;
+    const hasFailedSync = queuedItems.some((item) => item.syncStatus === "sync_failed");
+
+    useEffect(() => {
+        if (typeof window === "undefined") return;
+        void hydrateOfflineLeadQueueFromIdb();
+        const onOnline = () => {
+            setIsOnlineOverride(true);
+            void (async () => {
+                if (readOfflineLeadQueue(cardSlug || undefined).length === 0) return;
+                setSyncingQueue(true);
+                try {
+                    const res = await flushOfflineLeadQueue(cardSlug || undefined);
+                    if (res.syncedIds.length > 0 || res.duplicateIds.length > 0) {
+                        setSyncStatusLabel("Synced");
+                    }
+                } finally {
+                    setSyncingQueue(false);
+                }
+            })();
+        };
+        const onOffline = () => setIsOnlineOverride(false);
+        window.addEventListener("online", onOnline);
+        window.addEventListener("offline", onOffline);
+        return () => {
+            window.removeEventListener("online", onOnline);
+            window.removeEventListener("offline", onOffline);
+        };
+    }, [cardSlug]);
+
+    const handleSyncPending = async () => {
+        setSyncingQueue(true);
+        setSyncStatusLabel(null);
+        try {
+            const res = await flushOfflineLeadQueue(cardSlug || undefined);
+            if (res.syncedIds.length > 0 || res.duplicateIds.length > 0) {
+                setSyncStatusLabel("Synced");
+            } else if (res.failedIds.length > 0) {
+                setSyncStatusLabel("Sync Failed");
+            }
+        } finally {
+            setSyncingQueue(false);
+        }
+    };
 
     const [feedback, setFeedback] = useState<{
         type: "success" | "error";
@@ -371,8 +444,47 @@ export function LeadCaptureSection({
                         aria-label="Enable Lead Capture"
                         className="mt-0.5"
                     />
-                    <div>
-                        <h1 className="text-sm font-semibold text-gray-900">Lead Capture</h1>
+                    <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h1 className="text-sm font-semibold text-gray-900">Lead Capture</h1>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                        isOnline
+                                            ? "bg-emerald-50 text-emerald-700"
+                                            : "bg-amber-100 text-amber-800"
+                                    }`}
+                                >
+                                    <span
+                                        className={`size-1.5 rounded-full ${
+                                            isOnline ? "bg-emerald-500" : "bg-amber-500"
+                                        }`}
+                                    />
+                                    <span>{isOnline ? "Online" : "Offline"}</span>
+                                </span>
+                                {pendingCount > 0 ? (
+                                    <button
+                                        type="button"
+                                        disabled={syncingQueue}
+                                        onClick={() => void handleSyncPending()}
+                                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                            hasFailedSync
+                                                ? "border-red-200 bg-red-50 text-red-700"
+                                                : "border-amber-200 bg-amber-50 text-amber-800"
+                                        }`}
+                                    >
+                                        <RefreshCw className={`size-2.5 ${syncingQueue ? "animate-spin" : ""}`} />
+                                        <span>
+                                            {pendingCount} {hasFailedSync ? "Sync Failed" : "Pending Sync"}
+                                        </span>
+                                    </button>
+                                ) : syncStatusLabel ? (
+                                    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                        {syncStatusLabel}
+                                    </span>
+                                ) : null}
+                            </div>
+                        </div>
                         <p className="mt-0.5 text-xs leading-relaxed text-gray-500">
                             When Lead Capture Mode is on, your form pops up instantly when
                             your profile is shared.

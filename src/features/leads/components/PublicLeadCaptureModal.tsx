@@ -33,6 +33,7 @@ import {
   createClientSubmissionId,
   enqueueOfflineLead,
   flushOfflineLeadQueue,
+  hydrateOfflineLeadQueueFromIdb,
   readOfflineLeadQueue,
   subscribeOfflineLeadQueue,
   type QueuedLeadSubmission,
@@ -87,10 +88,15 @@ export function PublicLeadCaptureModal({
   const [communicationConsent, setCommunicationConsent] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [syncingQueue, setSyncingQueue] = useState(false);
-  const queuedCount = useSyncExternalStore(
+  const [isOnline, setIsOnline] = useState(true);
+  const queuedItems = useSyncExternalStore(
     subscribeOfflineLeadQueue,
-    () => readOfflineLeadQueue(slug).length,
-    () => 0
+    () => readOfflineLeadQueue(slug),
+    () => []
+  );
+  const queuedCount = queuedItems.length;
+  const hasSyncFailed = queuedItems.some(
+    (item) => item.syncStatus === "sync_failed"
   );
   const [submitState, setSubmitState] = useState<SubmitState>({ kind: "idle" });
   const [prevOpen, setPrevOpen] = useState(open);
@@ -121,12 +127,33 @@ export function PublicLeadCaptureModal({
   }, [slug]);
 
   useEffect(() => {
+    const syncOnlineState = () => setIsOnline(navigator.onLine);
+    syncOnlineState();
+    void (async () => {
+      const hydrated = await hydrateOfflineLeadQueueFromIdb();
+      if (
+        navigator.onLine &&
+        hydrated.some(
+          (item) =>
+            item.slug === slug && item.syncStatus !== "sync_failed"
+        )
+      ) {
+        void handleSyncOfflineQueue();
+      }
+    })();
+
     const onOnline = () => {
+      setIsOnline(true);
       void handleSyncOfflineQueue();
     };
+    const onOffline = () => setIsOnline(false);
     window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
-  }, [handleSyncOfflineQueue]);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, [handleSyncOfflineQueue, slug]);
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const canDismiss =
@@ -388,26 +415,43 @@ export function PublicLeadCaptureModal({
           >
             {config.headerText || `Share your info with ${ownerName}`}
           </h2>
+          <span
+            className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+              isOnline
+                ? "bg-emerald-50 text-emerald-700"
+                : "bg-amber-100 text-amber-800"
+            }`}
+          >
+            <span
+              className={`size-1.5 rounded-full ${
+                isOnline ? "bg-emerald-500" : "bg-amber-500"
+              }`}
+            />
+            <span>{isOnline ? "Online" : "Offline"}</span>
+          </span>
         </div>
 
         {/* Offline Queue Status Bar */}
         {queuedCount > 0 ? (
           <div
             role="status"
-            className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900"
+            className={`mt-4 flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs ${
+              hasSyncFailed
+                ? "border-red-200 bg-red-50 text-red-900"
+                : "border-amber-200 bg-amber-50 text-amber-900"
+            }`}
           >
             <div className="flex items-center gap-2">
-              <CloudOff className="size-4 shrink-0 text-amber-700" />
+              <CloudOff className="size-4 shrink-0" />
               <span>
-                {queuedCount} submission{queuedCount > 1 ? "s" : ""} queued
-                locally (not yet synced).
+                {queuedCount} {hasSyncFailed ? "Sync Failed" : "Pending Sync"}
               </span>
             </div>
             <button
               type="button"
               disabled={syncingQueue}
               onClick={() => void handleSyncOfflineQueue()}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-current/20 bg-white px-2 py-1 text-[11px] font-medium hover:bg-gray-50 disabled:opacity-60"
             >
               <RefreshCw
                 className={`size-3 ${syncingQueue ? "animate-spin" : ""}`}
@@ -463,13 +507,11 @@ export function PublicLeadCaptureModal({
             </div>
             <div>
               <h3 className="text-base font-semibold text-gray-900">
-                Saved Offline — Pending Sync
+                Pending Sync
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-gray-600">
-                You appear to be offline, so your details were{" "}
-                <strong>saved locally on this device only</strong> and have not
-                reached the server yet. They will sync automatically once
-                connectivity returns without creating duplicates.
+                Lead saved successfully. It will sync automatically when
+                you&apos;re back online.
               </p>
             </div>
             <button

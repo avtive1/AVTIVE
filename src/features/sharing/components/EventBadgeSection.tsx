@@ -83,42 +83,19 @@ export function EventBadgeSection({ bundle }: EventBadgeSectionProps) {
   };
 
   const handleSave = async () => {
-    if (saving) return;
-    saveFeedback.start();
-    setErrorMessage("");
-    setStatusMessage("");
-    try {
-      const res = await saveSharingConfigAction({
-        badgeType: config.badgeType,
-        badgeFields: config.badgeFields,
-        badgeCta: config.badgeCta,
-      });
-      if (!res.ok) {
-        setErrorMessage(res.formError);
-        saveFeedback.fail();
-        return;
-      }
-      setSavedConfig(config);
-      saveFeedback.succeed(configSignature);
-      setStatusMessage("Event badge preferences saved.");
-    } catch {
-      setErrorMessage("Network error while saving badge preferences.");
-      saveFeedback.fail();
-    }
+    setErrorMessage("Create Event Badge is coming soon.");
+    void saveSharingConfigAction;
+    void saveFeedback;
+    void setSavedConfig;
+    void saving;
+    return;
   };
 
   const handleDownload = async () => {
-    setErrorMessage("");
-    setDownloading(true);
-    try {
-      await exportEventBadgePng(card, config, bundle.qrProfileUrl);
-    } catch {
-      setErrorMessage(
-        "Unable to export event badge PNG. Check image permissions or try again."
-      );
-    } finally {
-      setDownloading(false);
-    }
+    setErrorMessage("Create Event Badge is coming soon.");
+    void exportEventBadgePng;
+    void setDownloading;
+    return;
   };
 
   const previewSlot = (
@@ -319,7 +296,20 @@ export function EventBadgeSection({ bundle }: EventBadgeSectionProps) {
       sharingTableReady={bundle.sharingTableReady}
       previewSlot={previewSlot}
     >
-      <div className="space-y-5">
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-2 border-b border-gray-100 pb-3">
+          <h1 className="text-sm font-semibold text-gray-900">
+            Create Event Badge
+          </h1>
+          <span className="rounded-full border border-gray-200 bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-500">
+            Coming Soon
+          </span>
+        </div>
+        <fieldset
+          disabled
+          aria-disabled="true"
+          className="pointer-events-none select-none space-y-5 opacity-60"
+        >
         {/* Badge Type Radio Cards (Pages 27, 29, 43) */}
         <div className="space-y-2.5">
           {BADGE_TYPES.map((option) => {
@@ -441,6 +431,7 @@ export function EventBadgeSection({ bundle }: EventBadgeSectionProps) {
             <span>{downloading ? "Export..." : "Download"}</span>
           </Button>
         </div>
+      </fieldset>
       </div>
     </SharingWorkspaceShell>
   );

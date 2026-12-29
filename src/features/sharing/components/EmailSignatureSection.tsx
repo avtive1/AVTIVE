@@ -104,132 +104,30 @@ export function EmailSignatureSection({ bundle }: EmailSignatureSectionProps) {
     kind: "avatar" | "banner",
     e: ChangeEvent<HTMLInputElement>
   ) => {
-    const file = e.target.files?.[0];
+    void kind;
     e.target.value = "";
-    if (!file) return;
-
-    setErrorMessage("");
-    setStatusMessage("");
-    setUploading(kind);
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("kind", kind === "avatar" ? "avatar" : "signature-banner");
-      const res = await fetch("/api/profile/media", {
-        method: "POST",
-        body: formData,
-      });
-      const json = (await res.json()) as {
-        ok: boolean;
-        url?: string;
-        error?: string;
-      };
-      if (!res.ok || !json.ok || !json.url) {
-        setErrorMessage(json.error || "Image upload failed.");
-        return;
-      }
-      setConfig((prev) => ({
-        ...prev,
-        [kind === "avatar" ? "sigAvatarUrl" : "sigBannerUrl"]: json.url ?? null,
-      }));
-      setStatusMessage("Image uploaded. Click Update to save.");
-    } catch {
-      setErrorMessage("Network error while uploading image.");
-    } finally {
-      setUploading(null);
-    }
+    setErrorMessage("Email Signature is coming soon.");
+    void setUploading;
+    return;
   };
 
   const handleCopySignature = async (asRawHtml: boolean) => {
-    setErrorMessage("");
-    try {
-      const qrDataUrl = f.includeQrCode
-        ? await renderQrToDataUrl({
-            value: bundle.qrProfileUrl,
-            size: 160,
-            color: config.qrColor,
-            style: config.qrStyle,
-            logoUrl: config.qrLogoUrl,
-            showDefaultLogo: true,
-          })
-        : undefined;
-
-      const html = buildEmailSignatureHtml(
-        card,
-        config,
-        bundle.publicProfileUrl,
-        qrDataUrl
-      );
-
-      const plainText = [
-        f.name ? card.name : "",
-        f.jobTitle ? card.title : "",
-        f.company ? card.organization : "",
-        card.contact.email,
-        f.phoneNumber && card.contact.phone
-          ? `${card.contact.countryCode} ${card.contact.phone}`
-          : "",
-        config.sigLinkUrl || bundle.publicProfileUrl,
-        config.sigDisclaimer,
-      ]
-        .filter(Boolean)
-        .join("\n");
-
-      if (
-        !asRawHtml &&
-        typeof ClipboardItem !== "undefined" &&
-        navigator.clipboard?.write
-      ) {
-        const item = new ClipboardItem({
-          "text/html": new Blob([html], { type: "text/html" }),
-          "text/plain": new Blob([plainText], { type: "text/plain" }),
-        });
-        await navigator.clipboard.write([item]);
-        setCopiedRich(true);
-        setTimeout(() => setCopiedRich(false), 2500);
-        return;
-      }
-
-      await navigator.clipboard.writeText(asRawHtml ? html : plainText);
-      if (asRawHtml) {
-        setCopiedHtml(true);
-        setTimeout(() => setCopiedHtml(false), 2500);
-      } else {
-        setCopiedRich(true);
-        setTimeout(() => setCopiedRich(false), 2500);
-      }
-    } catch {
-      setErrorMessage(
-        "Could not generate or copy signature. Check browser clipboard permissions and try again."
-      );
-    }
+    void asRawHtml;
+    setErrorMessage("Email Signature is coming soon.");
+    void renderQrToDataUrl;
+    void buildEmailSignatureHtml;
+    void setCopiedRich;
+    void setCopiedHtml;
+    return;
   };
 
   const handleSave = async () => {
-    if (saving) return;
-    saveFeedback.start();
-    setErrorMessage("");
-    setStatusMessage("");
-    try {
-      const res = await saveSharingConfigAction({
-        sigAvatarUrl: config.sigAvatarUrl,
-        sigBannerUrl: config.sigBannerUrl,
-        sigLinkUrl: config.sigLinkUrl,
-        sigFields: config.sigFields,
-        sigDisclaimer: config.sigDisclaimer,
-      });
-      if (!res.ok) {
-        setErrorMessage(res.formError);
-        saveFeedback.fail();
-        return;
-      }
-      setSavedConfig(config);
-      saveFeedback.succeed(configSignature);
-      setStatusMessage("Email signature saved.");
-    } catch {
-      setErrorMessage("Network error while saving email signature.");
-      saveFeedback.fail();
-    }
+    setErrorMessage("Email Signature is coming soon.");
+    void saveSharingConfigAction;
+    void saveFeedback;
+    void setSavedConfig;
+    void saving;
+    return;
   };
 
   const previewSlot = (
@@ -347,39 +245,25 @@ export function EmailSignatureSection({ bundle }: EmailSignatureSectionProps) {
       <div className="grid grid-cols-2 gap-2">
         <Button
           type="button"
-          onClick={() => void handleCopySignature(false)}
-          className="h-10 gap-1.5 rounded-xl bg-[#335CFF] text-xs font-semibold text-white hover:bg-[#294EE0]"
+          disabled
+          aria-disabled="true"
+          tabIndex={-1}
+          className="h-10 cursor-not-allowed gap-1.5 rounded-xl bg-[#335CFF] text-xs font-semibold text-white opacity-50"
         >
-          {copiedRich ? (
-            <>
-              <Check className="size-3.5" />
-              <span>Signature Copied</span>
-            </>
-          ) : (
-            <>
-              <Copy className="size-3.5" />
-              <span>Copy Signature</span>
-            </>
-          )}
+          <Copy className="size-3.5" />
+          <span>Copy Signature</span>
         </Button>
 
         <Button
           type="button"
           variant="outline"
-          onClick={() => void handleCopySignature(true)}
-          className="h-10 gap-1.5 rounded-xl border-gray-200 bg-white text-xs font-semibold text-gray-700"
+          disabled
+          aria-disabled="true"
+          tabIndex={-1}
+          className="h-10 cursor-not-allowed gap-1.5 rounded-xl border-gray-200 bg-white text-xs font-semibold text-gray-400 opacity-60"
         >
-          {copiedHtml ? (
-            <>
-              <Check className="size-3.5 text-emerald-600" />
-              <span>HTML Copied</span>
-            </>
-          ) : (
-            <>
-              <Code2 className="size-3.5" />
-              <span>Copy HTML</span>
-            </>
-          )}
+          <Code2 className="size-3.5" />
+          <span>Copy HTML</span>
         </Button>
       </div>
     </div>
@@ -395,7 +279,20 @@ export function EmailSignatureSection({ bundle }: EmailSignatureSectionProps) {
       sharingTableReady={bundle.sharingTableReady}
       previewSlot={previewSlot}
     >
-      <div className="space-y-5">
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-2 border-b border-gray-100 pb-3">
+          <h1 className="text-sm font-semibold text-gray-900">
+            Email Signature
+          </h1>
+          <span className="rounded-full border border-gray-200 bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-500">
+            Coming Soon
+          </span>
+        </div>
+        <fieldset
+          disabled
+          aria-disabled="true"
+          className="pointer-events-none select-none space-y-5 opacity-60"
+        >
         {/* Profile Picture Override */}
         <div className="flex flex-wrap items-center gap-4">
           <input
@@ -595,6 +492,7 @@ export function EmailSignatureSection({ bundle }: EmailSignatureSectionProps) {
             })}
           </Button>
         </div>
+      </fieldset>
       </div>
     </SharingWorkspaceShell>
   );

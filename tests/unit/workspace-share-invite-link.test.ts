@@ -76,8 +76,7 @@ describe("Workspace Shareable Invitation Link (No Email Required)", () => {
     expect(mgr).toContain("req.applicantAvatarUrl");
     expect(mgr).toContain("Accept");
     expect(mgr).toContain("Reject");
-    // Ensure the accidental duplicate block inside Members tab is gone
-    const occurrences = mgr.match(/Member Invite-Link Sharing/g) ?? [];
-    expect(occurrences.length).toBe(1);
+    // Dead non-functional Member Invite-Link Sharing toggle removed from UI
+    expect(mgr).not.toContain("Member Invite-Link Sharing");
   });
 });

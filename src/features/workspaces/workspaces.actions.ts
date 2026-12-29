@@ -20,6 +20,7 @@ import { resolveRequestSiteUrl } from "@/lib/site-url";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { validateEmailDeliverability } from "@/lib/validation/email-domain";
+import { validateAndNormalizePhone } from "@/lib/validation/phone";
 import type { Json } from "@/types/database.types";
 import {
   canDeactivateOrReactivateWorkspace,
@@ -441,6 +442,42 @@ export async function createWorkspaceAction(
     };
   }
 
+  // Save optional team contact info (email / phone) on workspace_cards
+  const hasContactInput =
+    (data.contactEmail !== undefined && data.contactEmail !== null) ||
+    (data.contactPhone !== undefined && data.contactPhone !== null);
+  if (hasContactInput) {
+    const cleanEmail = (data.contactEmail ?? "").trim() || null;
+    const rawPhone = (data.contactPhone ?? "").trim();
+    const normalizedPhone = rawPhone
+      ? validateAndNormalizePhone({
+          countryCode: data.contactCountryCode,
+          phone: rawPhone,
+        })
+      : null;
+    const cleanCountryCode =
+      normalizedPhone && normalizedPhone.valid && !normalizedPhone.empty
+        ? normalizedPhone.countryCode
+        : rawPhone
+          ? (data.contactCountryCode ?? "").trim() || "+1"
+          : null;
+    const cleanPhone =
+      normalizedPhone && normalizedPhone.valid && !normalizedPhone.empty
+        ? normalizedPhone.nationalNumber
+        : rawPhone || null;
+
+    await supabase.from("workspace_cards").upsert(
+      {
+        workspace_id: rec.workspace_id,
+        contact_email: cleanEmail,
+        contact_country_code: cleanCountryCode,
+        contact_phone: cleanPhone,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "workspace_id" }
+    );
+  }
+
   if (data.switchImmediately) {
     await supabase.from("user_settings").upsert(
       {
@@ -472,8 +509,14 @@ export async function updateWorkspaceAction(
 
   const parsed = updateWorkspaceSchema.safeParse(input);
   if (!parsed.success) {
+    const fieldErrors: Record<string, string> = {};
+    for (const issue of parsed.error.issues) {
+      const key = String(issue.path[0] ?? "form");
+      if (!fieldErrors[key]) fieldErrors[key] = issue.message;
+    }
     return {
       ok: false,
+      fieldErrors,
       formError:
         parsed.error.issues[0]?.message ?? "Please review workspace details.",
     };
@@ -521,6 +564,50 @@ export async function updateWorkspaceAction(
       ok: false,
       formError: missingWorkspacesTableNotice(error) ?? error.message,
     };
+  }
+
+  // Persist optional team contact info (email / phone) on workspace_cards
+  if (
+    parsed.data.contactEmail !== undefined ||
+    parsed.data.contactPhone !== undefined
+  ) {
+    const cleanEmail = (parsed.data.contactEmail ?? "").trim() || null;
+    const rawPhone = (parsed.data.contactPhone ?? "").trim();
+    const normalizedPhone = rawPhone
+      ? validateAndNormalizePhone({
+          countryCode: parsed.data.contactCountryCode,
+          phone: rawPhone,
+        })
+      : null;
+    const cleanCountryCode =
+      normalizedPhone && normalizedPhone.valid && !normalizedPhone.empty
+        ? normalizedPhone.countryCode
+        : rawPhone
+          ? (parsed.data.contactCountryCode ?? "").trim() || "+1"
+          : null;
+    const cleanPhone =
+      normalizedPhone && normalizedPhone.valid && !normalizedPhone.empty
+        ? normalizedPhone.nationalNumber
+        : rawPhone || null;
+
+    const { error: cardError } = await supabase.from("workspace_cards").upsert(
+      {
+        workspace_id: parsed.data.workspaceId,
+        contact_email: cleanEmail,
+        contact_country_code: cleanCountryCode,
+        contact_phone: cleanPhone,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "workspace_id" }
+    );
+    if (cardError) {
+      return {
+        ok: false,
+        formError:
+          missingWorkspacesTableNotice(cardError) ??
+          "Workspace name saved, but contact info could not be updated.",
+      };
+    }
   }
 
   revalidateWorkspaceViews();
