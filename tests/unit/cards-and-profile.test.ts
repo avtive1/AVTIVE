@@ -96,12 +96,12 @@ describe("Stage 2 Cards, Subscription Locks, Profile Persistence & vCard", () =>
     expect(skylineRes.ok).toBe(true);
 
     const goldRes = await saveGeneralSettingsAction({
-      language: "ur-PK",
+      language: "en-US",
       subscriptionTheme: "premium",
       vcardTheme: "premium-gold",
     });
-    expect(goldRes.ok).toBe(true);
-    expect(mockUpsert).toHaveBeenCalledTimes(2);
+    expect(goldRes.ok).toBe(false);
+    expect(mockUpsert).toHaveBeenCalledTimes(1);
   });
 
   it("validates and persists User Info, Contact Info, and synced Social Links (including deletions)", async () => {

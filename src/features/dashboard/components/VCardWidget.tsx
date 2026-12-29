@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check, Copy, ExternalLink, IdCard, Lock, Pencil } from "lucide-react";
+import { Check, Copy, IdCard, Lock, Pencil, QrCode, Share2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
+import { DashboardShareModal } from "./DashboardShareModal";
 
 type VCardTab = "profile" | "invite" | "share";
 
@@ -21,7 +22,7 @@ type VCardWidgetProps = {
 
 /**
  * V-Card overview widget matching Avtive.pdf Page 10 with Profile, Invite, Share tabs.
- * Enforces the 100% profile completion rule before sharing/invite actions unlock.
+ * Opens the direct QR & Link sharing modal right on the dashboard without redirecting.
  */
 export function VCardWidget({
   fullName,
@@ -36,6 +37,7 @@ export function VCardWidget({
 }: VCardWidgetProps) {
   const [activeTab, setActiveTab] = useState<VCardTab>("profile");
   const [copied, setCopied] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
   const subtitle = [title, organization].filter(Boolean).join(", ");
   const relativeCardPath = `/p/${encodeURIComponent(publicSlug)}`;
   const canShare = profileCompletionPercent >= 100;
@@ -44,7 +46,7 @@ export function VCardWidget({
     if (!canShare) return;
     const origin =
       typeof window !== "undefined" ? window.location.origin : "";
-    const fullUrl = `${origin}${relativeCardPath}?src=link`;
+    const fullUrl = `${origin}${relativeCardPath}?src=qr`;
     try {
       await navigator.clipboard.writeText(fullUrl);
       setCopied(true);
@@ -97,7 +99,12 @@ export function VCardWidget({
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                setActiveTab(tab.id);
+                if (tab.id === "share") {
+                  setShareModalOpen(true);
+                }
+              }}
               className={`rounded-md text-xs font-medium transition-colors ${
                 active
                   ? "bg-white text-[#1F2937] shadow-2xs"
@@ -134,10 +141,6 @@ export function VCardWidget({
               <p className="text-xs font-semibold text-gray-800">
                 Invite someone to connect
               </p>
-              <p className="text-[11px] text-gray-500">
-                Share your personal avtive profile link directly so contacts can
-                save your card.
-              </p>
               <button
                 type="button"
                 onClick={() => void handleCopyCardLink()}
@@ -146,12 +149,12 @@ export function VCardWidget({
                 {copied ? (
                   <>
                     <Check className="size-3.5 text-emerald-600" />
-                    <span>Invite Link Copied</span>
+                    <span>Link Copied</span>
                   </>
                 ) : (
                   <>
                     <Copy className="size-3.5" />
-                    <span>Copy Connect Link</span>
+                    <span>Copy Link</span>
                   </>
                 )}
               </button>
@@ -160,10 +163,7 @@ export function VCardWidget({
             <>
               <Lock className="size-5 text-amber-600" />
               <p className="text-xs font-semibold text-gray-900">
-                Sharing locked ({profileCompletionPercent}% complete)
-              </p>
-              <p className="text-[11px] text-gray-600">
-                Complete your profile to 100% before sharing your invite link.
+                Sharing locked ({profileCompletionPercent}%)
               </p>
               <Link
                 href={nextIncompleteProfileHref}
@@ -178,6 +178,7 @@ export function VCardWidget({
         <div className="my-3 flex min-h-[140px] flex-1 flex-col items-center justify-center gap-2.5 rounded-xl border border-gray-200 bg-[#F9FAFB] px-4 py-4 text-center">
           {canShare ? (
             <>
+              <QrCode className="size-7 text-[#335CFF]" />
               <p className="max-w-full truncate rounded-md border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700">
                 {relativeCardPath}
               </p>
@@ -195,27 +196,25 @@ export function VCardWidget({
                   ) : (
                     <>
                       <Copy className="size-3.5" />
-                      <span>Copy URL</span>
+                      <span>Copy Link</span>
                     </>
                   )}
                 </button>
-                <Link
-                  href="/sharing/qr-code"
+                <button
+                  type="button"
+                  onClick={() => setShareModalOpen(true)}
                   className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#335CFF] px-3 text-xs font-medium text-white hover:bg-[#294EE0]"
                 >
-                  <ExternalLink className="size-3.5" />
-                  <span>QR &amp; Share</span>
-                </Link>
+                  <Share2 className="size-3.5" />
+                  <span>Open QR &amp; Share</span>
+                </button>
               </div>
             </>
           ) : (
             <>
               <Lock className="size-5 text-amber-600" />
               <p className="text-xs font-semibold text-gray-900">
-                Sharing locked ({profileCompletionPercent}% complete)
-              </p>
-              <p className="text-[11px] text-gray-600">
-                Complete your profile to 100% before sharing your card.
+                Complete your profile to share
               </p>
               <Link
                 href={nextIncompleteProfileHref}
@@ -228,13 +227,33 @@ export function VCardWidget({
         </div>
       )}
 
-      <Link
-        href="/profile"
-        className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#EEF2FF] text-[13px] font-semibold text-[#335CFF] transition-colors hover:bg-[#E0E7FF]"
-      >
-        <Pencil className="size-3.5" />
-        <span>Edit Your Profile</span>
-      </Link>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => setShareModalOpen(true)}
+          className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E6EAF0] bg-white text-[13px] font-semibold text-gray-800 transition-colors hover:bg-gray-50"
+        >
+          <Share2 className="size-3.5 text-[#335CFF]" />
+          <span>Share</span>
+        </button>
+        <Link
+          href="/profile"
+          className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#EEF2FF] text-[13px] font-semibold text-[#335CFF] transition-colors hover:bg-[#E0E7FF]"
+        >
+          <Pencil className="size-3.5" />
+          <span>Edit Profile</span>
+        </Link>
+      </div>
+
+      <DashboardShareModal
+        open={shareModalOpen}
+        onClose={() => setShareModalOpen(false)}
+        fullName={fullName}
+        publicSlug={publicSlug}
+        profileCompletionPercent={profileCompletionPercent}
+        nextIncompleteProfileHref={nextIncompleteProfileHref}
+        nextIncompleteProfileLabel={nextIncompleteProfileLabel}
+      />
     </section>
   );
 }

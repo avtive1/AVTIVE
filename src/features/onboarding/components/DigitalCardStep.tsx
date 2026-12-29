@@ -24,10 +24,6 @@ import {
 } from "@/features/cards/cards.types";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import { sanitizeRedirectPath } from "@/features/auth/auth.schemas";
-import {
-  hasLocalTeamPromptChoice,
-  TeamCreationPromptModal,
-} from "@/features/workspaces/components/TeamCreationPromptModal";
 import { completeOnboardingCard } from "../onboarding.actions";
 import { OnboardingShell } from "./OnboardingShell";
 
@@ -53,7 +49,6 @@ export function DigitalCardStep({
   const [completed, setCompleted] = useState(false);
   const [copied, setCopied] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [teamPromptOpen, setTeamPromptOpen] = useState(false);
 
   const liveCard = useMemo(
     () => ({
@@ -116,19 +111,8 @@ export function DigitalCardStep({
         }
       }
 
-      // Show one-time team workspace creation popup ONLY for users on the My Team path
-      if (
-        isTeamSetupIntent &&
-        !profile.teamPromptCompleted &&
-        !customDestination &&
-        !dest.startsWith("/workspaces/invite/") &&
-        !dest.startsWith("/join-workspace/") &&
-        !hasLocalTeamPromptChoice(profile.userId)
-      ) {
-        setTeamPromptOpen(true);
-        return;
-      }
-
+      // Always navigate straight to /dashboard (or preserved invite URL).
+      // DashboardShell automatically opens the sequential "Create Your Team" popup for My Team owners.
       router.push(dest);
       router.refresh();
     } catch {
@@ -396,12 +380,6 @@ export function DigitalCardStep({
           </div>
         </div>
       </div>
-
-      <TeamCreationPromptModal
-        open={teamPromptOpen}
-        userId={profile.userId}
-        onDismissed={() => setTeamPromptOpen(false)}
-      />
     </OnboardingShell>
   );
 }

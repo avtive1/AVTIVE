@@ -1885,22 +1885,92 @@ export async function reviewWorkspaceJoinRequestAction(input: {
     typeof rec.workspace_id === "string" ? rec.workspace_id : undefined;
 
   if (applicantUserId) {
-    await dispatchUserNotification({
-      userId: applicantUserId,
-      category: "workspace",
-      type:
-        status === "accepted"
-          ? "workspace_member_joined"
-          : "workspace_member_removed",
-      title:
-        status === "accepted"
-          ? "Workspace Join Request Approved"
-          : "Workspace Join Request Declined",
-      body:
-        status === "accepted"
-          ? "Your request to join the workspace has been approved. Open your workspace selector to access it."
-          : "Your request to join the workspace was declined by an administrator.",
-    });
+    let workspaceName =
+      typeof rec.workspace_name === "string" && rec.workspace_name.trim()
+        ? rec.workspace_name.trim()
+        : "your workspace";
+
+    if (workspaceId && workspaceName === "your workspace") {
+      const lookupClient = isServerSupabaseAdminConfigured()
+        ? createAdminClient()
+        : supabase;
+      const { data: wsRow } = await lookupClient
+        .from("workspaces")
+        .select("name")
+        .eq("id", workspaceId)
+        .maybeSingle();
+      if (wsRow?.name?.trim()) {
+        workspaceName = wsRow.name.trim();
+      }
+    }
+
+    const siteUrl = (await resolveRequestSiteUrl()).replace(/\/+$/, "");
+    const dashboardUrl = `${siteUrl}/dashboard`;
+    const safeWsName = escapeEmailHtml(workspaceName);
+    const safeDashboardUrl = escapeEmailHtml(dashboardUrl);
+
+    if (status === "accepted") {
+      const subject = "Your Workspace Request Has Been Approved";
+      const emailText = `Your request to join ${workspaceName} has been approved. You can now access your workspace on AVTIVE.\n\nOpen Dashboard: ${dashboardUrl}`;
+      const emailHtml = `<!DOCTYPE html>
+<html lang="en">
+  <body style="margin:0;padding:0;background-color:#F9FAFB;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#111827;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:16px;padding:32px;">
+            <tr><td style="padding-bottom:20px;">${buildAvtiveEmailLogoHtml()}</td></tr>
+            <tr><td style="font-size:20px;font-weight:700;color:#111827;padding-bottom:12px;">${subject}</td></tr>
+            <tr><td style="font-size:14px;line-height:1.6;color:#374151;padding-bottom:24px;">Your request to join <strong>${safeWsName}</strong> has been approved. You can now access your workspace on AVTIVE.</td></tr>
+            <tr><td><a href="${safeDashboardUrl}" style="display:inline-block;background-color:#335CFF;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;padding:12px 24px;border-radius:10px;">Open Dashboard</a></td></tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+      await dispatchUserNotification({
+        userId: applicantUserId,
+        category: "workspace",
+        type: "workspace_member_joined",
+        title: "Workspace Access Granted",
+        body: `Your request to join ${workspaceName} has been approved.`,
+        emailSubject: subject,
+        emailText,
+        emailHtml,
+      }).catch(() => {});
+    } else {
+      const subject = "Update on Your Workspace Request";
+      const emailText = `Your request to join ${workspaceName} has been declined by the workspace owner.`;
+      const emailHtml = `<!DOCTYPE html>
+<html lang="en">
+  <body style="margin:0;padding:0;background-color:#F9FAFB;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#111827;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:16px;padding:32px;">
+            <tr><td style="padding-bottom:20px;">${buildAvtiveEmailLogoHtml()}</td></tr>
+            <tr><td style="font-size:20px;font-weight:700;color:#111827;padding-bottom:12px;">${subject}</td></tr>
+            <tr><td style="font-size:14px;line-height:1.6;color:#374151;">Your request to join <strong>${safeWsName}</strong> has been declined by the workspace owner.</td></tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+      await dispatchUserNotification({
+        userId: applicantUserId,
+        category: "workspace",
+        type: "workspace_member_removed",
+        title: "Workspace Request Declined",
+        body: `Your request to join ${workspaceName} was not approved.`,
+        emailSubject: subject,
+        emailText,
+        emailHtml,
+      }).catch(() => {});
+    }
   }
 
   revalidateWorkspaceViews();

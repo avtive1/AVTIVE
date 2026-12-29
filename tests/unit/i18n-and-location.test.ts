@@ -20,32 +20,21 @@ function flattenKeys(obj: Record<string, unknown>, prefix = ""): string[] {
 }
 
 describe("next-intl configuration & message catalog parity", () => {
-  it("resolves supported locales and marks Urdu as RTL", () => {
+  it("keeps English as the only supported V1 UI locale", () => {
     expect(resolveUiLocale("en-US")).toBe("en");
     expect(resolveUiLocale("en-GB")).toBe("en");
-    expect(resolveUiLocale("ur-PK")).toBe("ur");
-    expect(resolveUiLocale("ur")).toBe("ur");
-    expect(resolveUiLocale("es-ES")).toBe("es");
-    expect(resolveUiLocale("es-MX")).toBe("es");
+    expect(resolveUiLocale("ur-PK")).toBe("en");
+    expect(resolveUiLocale("es-ES")).toBe("en");
     expect(resolveUiLocale("xx-unknown")).toBe("en");
 
-    expect(isRtlLocale("ur")).toBe(true);
     expect(isRtlLocale("en")).toBe(false);
-    expect(isRtlLocale("es")).toBe(false);
   });
 
-  it("exposes ONLY genuinely translated UI languages in the UI selector list", () => {
+  it("exposes ONLY English in the UI selector list without duplicate countries", () => {
     const uiLangs = getUiTranslatedLanguageOptions();
-    expect(uiLangs.length).toBe(6);
-    expect(uiLangs.every((l) => l.uiTranslated)).toBe(true);
-    expect(uiLangs.map((l) => l.code).sort()).toEqual([
-      "en-GB",
-      "en-PK",
-      "en-US",
-      "es-ES",
-      "es-MX",
-      "ur-PK",
-    ]);
+    expect(uiLangs.length).toBe(1);
+    expect(uiLangs[0].label).toBe("English");
+    expect(uiLangs[0].uiTranslated).toBe(true);
   });
 
   it("maintains exact key parity across en, ur, and es message catalogs", () => {

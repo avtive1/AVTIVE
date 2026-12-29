@@ -141,6 +141,12 @@ export async function registerWithEmail(input: {
 
   const normalizedEmail = parsed.data.email.trim().toLowerCase();
   const safeNext = input.next ? sanitizeRedirectPath(input.next, "") : "";
+  const isWorkspaceInviteFlow =
+    safeNext.startsWith("/workspaces/invite/") ||
+    safeNext.startsWith("/join-workspace/");
+  const effectiveAccountType: AccountType = isWorkspaceInviteFlow
+    ? "self"
+    : parsed.data.accountType;
 
   // Server-side domain & DNS/MX deliverability check (rejects non-existent domains
   // and RFC 7505 Null MX domains such as abcemail.com before triggering signup mail).
@@ -181,7 +187,7 @@ export async function registerWithEmail(input: {
     const callbackNext = safeNext || "/onboarding/photo";
     const callbackParams = new URLSearchParams({
       next: callbackNext,
-      accountType: parsed.data.accountType,
+      accountType: effectiveAccountType,
     });
 
     const { data, error } = await supabase.auth.signUp({
@@ -191,7 +197,7 @@ export async function registerWithEmail(input: {
         emailRedirectTo: `${resolveBrowserAuthOrigin()}/auth/callback?${callbackParams.toString()}`,
         data: {
           full_name: parsed.data.fullName,
-          account_type: parsed.data.accountType,
+          account_type: effectiveAccountType,
         },
       },
     });
@@ -249,7 +255,7 @@ export async function registerWithEmail(input: {
 
     startOtpResendCooldown(normalizedEmail);
     const verifyParams = new URLSearchParams({ email: normalizedEmail });
-    if (parsed.data.accountType === "team") {
+    if (effectiveAccountType === "team") {
       verifyParams.set("accountType", "team");
     }
     if (safeNext) {
@@ -718,8 +724,13 @@ export async function signInWithGoogleIdToken(input: {
     }
 
     const meta = (data.user.user_metadata ?? {}) as Record<string, unknown>;
-    const requestedAccountType =
-      input.accountType === "team" || input.accountType === "self"
+    const safeNext = input.next ? sanitizeRedirectPath(input.next, "") : "";
+    const isWorkspaceInviteFlow =
+      safeNext.startsWith("/workspaces/invite/") ||
+      safeNext.startsWith("/join-workspace/");
+    const requestedAccountType = isWorkspaceInviteFlow
+      ? "self"
+      : input.accountType === "team" || input.accountType === "self"
         ? input.accountType
         : readPendingAccountType();
 
@@ -827,8 +838,13 @@ export async function signInWithOAuthProvider(
     const safeNext = options?.next
       ? sanitizeRedirectPath(options.next, "/onboarding/photo")
       : "/onboarding/photo";
+    const isWorkspaceInviteFlow =
+      safeNext.startsWith("/workspaces/invite/") ||
+      safeNext.startsWith("/join-workspace/");
     const callbackParams = new URLSearchParams({ next: safeNext });
-    if (options?.accountType === "team" || options?.accountType === "self") {
+    if (isWorkspaceInviteFlow) {
+      callbackParams.set("accountType", "self");
+    } else if (options?.accountType === "team" || options?.accountType === "self") {
       savePendingAccountType(options.accountType);
       callbackParams.set("accountType", options.accountType);
     }

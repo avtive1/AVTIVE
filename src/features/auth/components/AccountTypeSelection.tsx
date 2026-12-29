@@ -60,11 +60,25 @@ export function AccountTypeSelection() {
   const teamRef = useRef<HTMLButtonElement | null>(null);
   const selfRef = useRef<HTMLButtonElement | null>(null);
 
+  const isWorkspaceInviteFlow =
+    nextPath.startsWith("/workspaces/invite/") ||
+    nextPath.startsWith("/join-workspace/");
+
   useEffect(() => {
+    if (isWorkspaceInviteFlow) {
+      const registerHref = buildAuthFlowHref("/register", {
+        accountType: "self",
+        next: nextPath,
+        email: invitedEmail || null,
+        attribution,
+      });
+      router.replace(registerHref);
+      return;
+    }
     if (queryAccountType) {
       savePendingAccountType(queryAccountType);
     }
-  }, [queryAccountType]);
+  }, [isWorkspaceInviteFlow, nextPath, invitedEmail, attribution, router, queryAccountType]);
 
   const handleSelect = (nextType: AccountType) => {
     setManualSelection(nextType);

@@ -93,6 +93,13 @@ export async function saveGeneralSettingsAction(
     entitledTier = V1_FREE_BETA_ENABLED ? "platinum" : "basic";
   }
 
+  if (parsed.data.subscriptionTheme !== "standard") {
+    return {
+      ok: false,
+      formError: "Only the Standard subscription option is available in V1.",
+    };
+  }
+
   if (!isTierAllowed(parsed.data.subscriptionTheme, entitledTier)) {
     return {
       ok: false,

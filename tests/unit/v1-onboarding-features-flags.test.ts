@@ -81,14 +81,14 @@ describe("V1 Onboarding Team Popup, Coming Soon Synchronization & Flags", () => 
     expect(getLanguageLocaleFlagIso("ur")).toBeNull();
     expect(getLanguageLocaleFlagIso("")).toBeNull();
 
-    const enPk = getUiTranslatedLanguageOptions().find((l) => l.code === "en-PK");
-    expect(enPk?.label).toBe("English (Pakistan)");
+    const uiLangs = getUiTranslatedLanguageOptions();
+    expect(uiLangs.map((l) => l.label)).toEqual(["English"]);
 
     expect(readSrc("src/components/ui/language-combobox.tsx")).toContain(
       "getLanguageLocaleFlagIso"
     );
     expect(readSrc("src/features/auth/components/LanguageSelector.tsx")).toContain(
-      "getLanguageLocaleFlagIso"
+      "<span>English</span>"
     );
   });
 

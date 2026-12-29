@@ -104,12 +104,10 @@ export function TeamCreationPromptModal({
           id="team-workspace-prompt-title"
           className="mt-4 text-lg font-semibold text-gray-900"
         >
-          Would you like to create a team workspace?
+          Create Your Team
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-gray-500">
-          Your personal profile and digital business card are saved. Create a
-          shared workspace to invite teammates with owner approval, or continue
-          with your personal account.
+          Set up your workspace to collaborate with your team.
         </p>
 
         {errorMessage ? (
@@ -128,7 +126,7 @@ export function TeamCreationPromptModal({
             {submitting === "team" ? (
               <span className="inline-flex items-center gap-2">
                 <Loader2 className="size-4 animate-spin" />
-                <span>Opening Team Setup...</span>
+                <span>Opening...</span>
               </span>
             ) : (
               "Create Team"
@@ -144,10 +142,10 @@ export function TeamCreationPromptModal({
             {submitting === "personal" ? (
               <span className="inline-flex items-center gap-2">
                 <Loader2 className="size-4 animate-spin" />
-                <span>Opening Dashboard...</span>
+                <span>Opening...</span>
               </span>
             ) : (
-              "Continue with Personal Account"
+              "Continue Later"
             )}
           </Button>
         </div>

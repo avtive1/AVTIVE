@@ -18,13 +18,10 @@ import {
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { LanguageCombobox } from "@/components/ui/language-combobox";
 import { MyCardWorkspaceShell } from "@/features/profile/components/MyCardWorkspaceShell";
 import type { UserProfileBundle } from "@/features/profile/profile.types";
 import { saveGeneralSettingsAction } from "../cards.actions";
-import { normalizeLanguageCode } from "../cards.schemas";
 import {
-  isTierAllowed,
   isVCardThemeAllowed,
   SUBSCRIPTION_TIERS,
   V1_FREE_BETA_ENABLED,
@@ -59,20 +56,15 @@ export function GeneralSettingsEditor({
   const tCommon = useTranslations("common");
   const [section, setSection] = useState<GeneralMenuSection>("subscription");
 
-  const normalizedInitialLang = normalizeLanguageCode(
-    initialProfile.settings.language
-  );
-
   const [savedState, setSavedState] = useState({
-    language: normalizedInitialLang,
-    subscriptionTheme: initialProfile.settings.subscriptionTheme,
+    language: "en-US",
+    subscriptionTheme: "standard" as SubscriptionTier,
     vcardTheme: initialProfile.settings.vcardTheme,
   });
 
-  const [language, setLanguage] = useState(savedState.language);
-  const [subscriptionTheme, setSubscriptionTheme] = useState<SubscriptionTier>(
-    savedState.subscriptionTheme
-  );
+  const [language, setLanguage] = useState("en-US");
+  const [subscriptionTheme, setSubscriptionTheme] =
+    useState<SubscriptionTier>("standard");
   const [vcardTheme, setVCardTheme] = useState<VCardThemeId>(
     savedState.vcardTheme
   );
@@ -92,14 +84,14 @@ export function GeneralSettingsEditor({
   const [errorMessage, setErrorMessage] = useState("");
 
   const [prevSettingsKey, setPrevSettingsKey] = useState(
-    `${initialProfile.settings.language}|${initialProfile.settings.subscriptionTheme}|${initialProfile.settings.vcardTheme}`
+    `${initialProfile.settings.vcardTheme}`
   );
-  const currentSettingsKey = `${initialProfile.settings.language}|${initialProfile.settings.subscriptionTheme}|${initialProfile.settings.vcardTheme}`;
+  const currentSettingsKey = `${initialProfile.settings.vcardTheme}`;
   if (prevSettingsKey !== currentSettingsKey) {
     setPrevSettingsKey(currentSettingsKey);
     const nextSaved = {
-      language: normalizeLanguageCode(initialProfile.settings.language),
-      subscriptionTheme: initialProfile.settings.subscriptionTheme,
+      language: "en-US",
+      subscriptionTheme: "standard" as SubscriptionTier,
       vcardTheme: initialProfile.settings.vcardTheme,
     };
     setSavedState(nextSaved);
@@ -248,61 +240,36 @@ export function GeneralSettingsEditor({
           <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-6">
             {section === "subscription" ? (
               <div className="space-y-6">
-                {/* Searchable Standardized ISO 639-1 Language Selector */}
+                {/* Website Language: English Only */}
                 <div className="space-y-2">
-                  <label
-                    htmlFor="language-selector-trigger"
-                    className="block text-sm font-medium text-gray-900"
-                  >
-                    {t("languageLabel")} <span className="text-[#335CFF]">*</span>
-                  </label>
-
-                  <LanguageCombobox
-                    id="language-selector-trigger"
-                    value={language}
-                    onChange={(nextCode) => setLanguage(nextCode)}
-                    disabled={saving}
-                    onlyTranslated
-                  />
-
-                  <p className="flex items-center gap-1.5 text-[11px] text-gray-500">
-                    <Globe className="size-3 shrink-0 text-gray-400" />
-                    <span>{t("languageHint")}</span>
+                  <p className="block text-sm font-medium text-gray-900">
+                    Language
+                  </p>
+                  <div className="flex h-11 w-full items-center gap-2.5 rounded-xl border border-gray-200 bg-[#F9FAFB] px-3.5 text-sm font-medium text-gray-800">
+                    <Globe className="size-4 shrink-0 text-[#335CFF]" />
+                    <span>English</span>
+                  </div>
+                  <p className="text-[11px] text-gray-500">
+                    English is the only supported website language.
                   </p>
                 </div>
 
-                {/* Subscription Theme Selection (Page 11) */}
+                {/* Subscription Theme Selection — Standard Only in V1 */}
                 <div className="space-y-3 border-t border-gray-100 pt-5">
                   <div>
                     <h2 className="text-base font-semibold text-gray-900">
-                      Subscription Theme
+                      Subscription
                     </h2>
                     <p className="text-xs text-gray-500">
-                      {V1_FREE_BETA_ENABLED ? (
-                        <>
-                          Pick any theme to personalize your experience —{" "}
-                          <span className="font-semibold text-[#335CFF]">
-                            all V1 themes are unlocked in Free Beta
-                          </span>
-                          .
-                        </>
-                      ) : (
-                        <>
-                          Pick theme to personalize experience. Active plan:{" "}
-                          <span className="font-semibold text-gray-800 uppercase">
-                            {entitledTier}
-                          </span>
-                          .
-                        </>
-                      )}
+                      Standard is active in V1. Other plans are coming soon.
                     </p>
                   </div>
 
                   <div className="space-y-2.5">
                     {SUBSCRIPTION_TIERS.map((tier) => {
                       const Icon = TIER_ICON[tier.id];
-                      const allowed = isTierAllowed(tier.id, entitledTier);
-                      const selected = subscriptionTheme === tier.id;
+                      const allowed = tier.id === "standard";
+                      const selected = allowed && subscriptionTheme === tier.id;
 
                       return (
                         <button
@@ -310,6 +277,7 @@ export function GeneralSettingsEditor({
                           type="button"
                           disabled={!allowed}
                           aria-disabled={!allowed}
+                          tabIndex={allowed ? 0 : -1}
                           aria-pressed={selected}
                           onClick={() => {
                             if (!allowed) return;
@@ -320,7 +288,7 @@ export function GeneralSettingsEditor({
                               ? "border-[#335CFF] bg-blue-50/20 ring-1 ring-[#335CFF]"
                               : allowed
                                 ? "border-gray-200 bg-white hover:border-gray-300"
-                                : "cursor-not-allowed border-gray-200 bg-gray-50/70 opacity-70"
+                                : "cursor-not-allowed border-gray-200 bg-gray-50/80 opacity-65"
                           }`}
                         >
                           <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -328,28 +296,38 @@ export function GeneralSettingsEditor({
                               className={`flex size-9 shrink-0 items-center justify-center rounded-full border ${
                                 selected
                                   ? "border-blue-200 bg-blue-50 text-[#335CFF]"
-                                  : "border-gray-200 bg-white text-gray-500"
+                                  : "border-gray-200 bg-white text-gray-400"
                               }`}
                             >
                               <Icon className="size-4" />
                             </span>
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                                <span className="text-sm font-semibold text-gray-900">
+                                <span
+                                  className={`text-sm font-semibold ${
+                                    allowed ? "text-gray-900" : "text-gray-500"
+                                  }`}
+                                >
                                   {tier.label}
                                 </span>
                                 {!allowed ? (
-                                  <Badge variant="default" size="sm" className="text-[10px]">
-                                    <Lock className="size-2.5" />
-                                    <span>Locked</span>
+                                  <Badge
+                                    variant="default"
+                                    size="sm"
+                                    className="text-[10px]"
+                                  >
+                                    Coming Soon
                                   </Badge>
-                                ) : null}
+                                ) : (
+                                  <Badge
+                                    variant="primary"
+                                    size="sm"
+                                    className="text-[10px]"
+                                  >
+                                    Active
+                                  </Badge>
+                                )}
                               </div>
-                              <p className="mt-0.5 text-xs leading-relaxed break-words text-gray-500">
-                                {allowed
-                                  ? tier.description
-                                  : `Unavailable on your ${entitledTier.toUpperCase()} plan — upgrade required`}
-                              </p>
                             </div>
                           </div>
 
@@ -413,6 +391,7 @@ export function GeneralSettingsEditor({
                         type="button"
                         disabled={!allowed}
                         aria-disabled={!allowed}
+                        tabIndex={allowed ? 0 : -1}
                         aria-pressed={selected}
                         onClick={() => {
                           if (!allowed) return;

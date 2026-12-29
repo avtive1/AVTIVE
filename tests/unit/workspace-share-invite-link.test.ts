@@ -45,24 +45,27 @@ describe("Workspace Shareable Invitation Link (No Email Required)", () => {
     expect(card.replace(/\s+/g, " ")).toContain(
       "Your request has been sent to the workspace owner. You will receive access once your request is approved."
     );
-    expect(card).toContain("/signup?next=");
+    expect(card).toContain("/register?next=");
     expect(card).toContain("/login?next=");
     expect(card).toContain("/onboarding/details?next=");
   });
 
-  it("preserves /join-workspace/ return paths across proxy and onboarding", () => {
+  it("preserves /join-workspace/ return paths across proxy, register, and onboarding", () => {
     expect(readSrc("src/lib/supabase/proxy.ts")).toContain("/join-workspace/");
     expect(
-      readSrc("src/features/onboarding/components/AddDetailsForm.tsx")
+      readSrc("src/features/auth/components/RegisterForm.tsx")
     ).toContain("/join-workspace/");
+    expect(
+      readSrc("src/features/onboarding/components/AddDetailsForm.tsx")
+    ).toContain("avtive_pending_invite_next");
     expect(
       readSrc("src/features/onboarding/components/DigitalCardStep.tsx")
     ).toContain("/join-workspace/");
   });
 
-  it("exposes Invite via Email and Invite via Link in both the Invite Team Members modal and Invitations tab", () => {
+  it("exposes Invite via Email and Invite via Link in both the Invite Your Team modal and Invitations tab", () => {
     const mgr = readSrc("src/features/workspaces/components/WorkspacesManager.tsx");
-    expect(mgr).toContain("Invite Team Members");
+    expect(mgr).toContain("Invite Your Team");
     expect(mgr).toContain("Invite via Email");
     expect(mgr).toContain("Invite via Link");
     expect(mgr).toContain('aria-label="Invitation method"');

@@ -36,7 +36,8 @@ export function JoinWorkspaceCard({ token, preview }: JoinWorkspaceCardProps) {
   const [submitted, setSubmitted] = useState(false);
 
   const returnPath = `/join-workspace/${encodeURIComponent(token)}`;
-  const signupHref = `/signup?next=${encodeURIComponent(returnPath)}`;
+  // Bypass /signup account-type selection for valid workspace invitation links
+  const signupHref = `/register?next=${encodeURIComponent(returnPath)}`;
   const loginHref = `/login?next=${encodeURIComponent(returnPath)}`;
   const onboardingHref = `/onboarding/details?next=${encodeURIComponent(returnPath)}`;
 

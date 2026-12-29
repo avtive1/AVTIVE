@@ -529,7 +529,18 @@ export function WorkspacesManager({
       setCreateDescription("");
       setCreateIconUrl(null);
       setCreateModalOpen(false);
+      setShareInviteUrl("");
+      setHasActiveShareLink(false);
       setFeedback({ type: "success", text: res.message });
+      setActiveTab("invitations");
+      // Automatically open "Invite Your Team" right after creating a workspace
+      setInviteMethod("link");
+      setInviteEmail("");
+      setInviteRole("member");
+      setInviteDept("");
+      setShowCustomInvitePerms(false);
+      setGrantPriorData(false);
+      setInviteModalOpen(true);
       router.refresh();
     } finally {
       setCreating(false);
@@ -2359,11 +2370,11 @@ export function WorkspacesManager({
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h3 className="text-base font-semibold text-gray-900">
-                  Invite Team Members
+                  Invite Your Team
                 </h3>
                 <p className="text-xs text-gray-500">
-                  Add teammates to <strong>{activeWs.name}</strong> by email or
-                  with a shareable link.
+                  Invite members to <strong>{activeWs.name}</strong> by email or
+                  link.
                 </p>
               </div>
               <button

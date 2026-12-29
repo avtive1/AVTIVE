@@ -6,36 +6,26 @@ import { getUiTranslatedLanguageOptions } from "@/lib/validation/languages";
 
 const ROOT = process.cwd();
 
-describe("Language selector cleanup & Urdu LTR structural layout", () => {
-  it("deduplicates getUiTranslatedLanguageOptions() into exactly English, اردو, and Español", () => {
-    const seen = new Set<string>();
-    const unique = getUiTranslatedLanguageOptions().filter((lang) => {
-      const ui = resolveUiLocale(lang.code);
-      if (seen.has(ui)) return false;
-      seen.add(ui);
-      return true;
-    });
-    expect(unique.map((l) => l.nativeName)).toEqual([
-      "English",
-      "Español",
-      "اردو",
-    ]);
+describe("English-only V1 language indicator & LTR layout", () => {
+  it("exposes only English in getUiTranslatedLanguageOptions()", () => {
+    const unique = getUiTranslatedLanguageOptions();
+    expect(unique.length).toBe(1);
+    expect(resolveUiLocale(unique[0].code)).toBe("en");
+    expect(unique[0].nativeName).toBe("English");
   });
 
-  it("displays only clean native names without regionTag, ISO codes, or parenthetical duplicates", () => {
+  it("renders a clean static English indicator with no region codes or duplicate countries", () => {
     const src = fs.readFileSync(
       path.join(ROOT, "src/features/auth/components/LanguageSelector.tsx"),
       "utf8"
     );
-    expect(src).toContain("getUiTranslatedLanguageOptions()");
-    expect(src).toContain("{selectedOption.nativeName}");
-    expect(src).toContain("{lang.nativeName}");
-    expect(src).not.toContain("selectedOption.regionTag");
-    expect(src).not.toContain("({lang.nativeName})");
-    expect(src).not.toContain("<span>{lang.code}</span>");
+    expect(src).toContain("<span>English</span>");
+    expect(src).not.toContain("UR-PK");
+    expect(src).not.toContain("EN-PK");
+    expect(src).not.toContain("ES-MX");
   });
 
-  it("keeps structural HTML direction strictly LTR even when Urdu is active", () => {
+  it("keeps structural HTML direction strictly LTR", () => {
     const layoutSrc = fs.readFileSync(
       path.join(ROOT, "src/app/layout.tsx"),
       "utf8"

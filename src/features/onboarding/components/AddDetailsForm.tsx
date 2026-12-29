@@ -19,10 +19,6 @@ import { PhoneInput } from "@/components/ui/phone-input";
 import { SkillsPicker } from "@/components/ui/skills-picker";
 import { sanitizeRedirectPath } from "@/features/auth/auth.schemas";
 import type { AccountType } from "@/features/auth/auth.types";
-import {
-  hasLocalTeamPromptChoice,
-  TeamCreationPromptModal,
-} from "@/features/workspaces/components/TeamCreationPromptModal";
 import { saveReviewedOnboardingDetails } from "../onboarding.actions";
 import { reviewedOnboardingSchema } from "../onboarding.schemas";
 import type {
@@ -520,6 +516,9 @@ export function AddDetailsForm({
   source = "",
   nextPath = "",
 }: AddDetailsFormProps) {
+  // Keep unused props accepted for backward-compatible server page wiring
+  void accountType;
+  void teamPromptCompleted;
   const router = useRouter();
   const [serverDraftDismissed, setServerDraftDismissed] = useState(false);
   const clientDraft = useSyncExternalStore(
@@ -761,7 +760,6 @@ export function AddDetailsForm({
   const [formError, setFormError] = useState("");
   const [loading, setLoading] = useState(false);
   const [goingBack, setGoingBack] = useState(false);
-  const [teamPromptOpen, setTeamPromptOpen] = useState(false);
 
   const handleDiscardDraft = () => {
     setServerDraftDismissed(true);
@@ -872,18 +870,8 @@ export function AddDetailsForm({
       }
 
       const targetUrl = resolvedNext || result.redirectTo;
-      if (
-        accountType === "team" &&
-        !teamPromptCompleted &&
-        !targetUrl.startsWith("/workspaces/invite/") &&
-        !targetUrl.startsWith("/join-workspace/") &&
-        !hasLocalTeamPromptChoice(userId)
-      ) {
-        setLoading(false);
-        setTeamPromptOpen(true);
-        return;
-      }
-
+      // Team owners are always routed straight to /dashboard (never stuck on onboarding),
+      // where DashboardShell automatically opens the sequential "Create Your Team" popup.
       router.push(targetUrl);
       router.refresh();
       window.setTimeout(() => setLoading(false), 4500);
@@ -1226,7 +1214,6 @@ export function AddDetailsForm({
           </div>
         </form>
       </div>
-      <TeamCreationPromptModal open={teamPromptOpen} userId={userId} />
     </OnboardingShell>
   );
 }

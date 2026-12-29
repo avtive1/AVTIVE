@@ -5,6 +5,7 @@ export type ExtractedBusinessCard = {
   phone: string;
   company: string;
   website: string;
+  address?: string;
   handle: string;
   rawText: string;
 };
@@ -462,9 +463,27 @@ export function parseBusinessCardText(rawText: string): ExtractedBusinessCard {
     .map((line) => line.replace(/[ \t]+/g, " ").trim())
     .filter((line) => line.length >= 2);
 
-  // 1. Extract email (case-insensitive)
-  const emailMatch = rawText.match(TEXT_EMAIL_REGEX);
+  // 1. Extract email (case-insensitive, horizontal spaces only so newlines are never collapsed!)
+  const sanitizedForEmail = rawText
+    .replace(/[ \t]*\(at\)[ \t]*/gi, "@")
+    .replace(/([a-z0-9._%+-])[ \t]*@[ \t]*([a-z0-9.-]+)/gi, "$1@$2");
+  const emailMatch = sanitizedForEmail.match(TEXT_EMAIL_REGEX);
   const email = emailMatch ? normalizeEmail(emailMatch[0]) ?? "" : "";
+  const emailLocalTokens = email
+    ? email
+        .split("@")[0]
+        .toLowerCase()
+        .split(/[._-]+/)
+        .filter((t) => t.length >= 2)
+    : [];
+  const emailDomainRoot = (() => {
+    if (!email) return "";
+    const host = (email.split("@")[1] ?? "").toLowerCase();
+    if (/^(gmail|yahoo|hotmail|outlook|icloud|proton|live|aol)\./.test(host)) {
+      return "";
+    }
+    return host.split(".")[0] ?? "";
+  })();
 
   // 2. Extract URLs (distinguishing Avtive URLs, social profile URLs, and websites)
   let website = "";
@@ -481,14 +500,27 @@ export function parseBusinessCardText(rawText: string): ExtractedBusinessCard {
   }
 
   const textWithoutEmail = email
-    ? rawText.replace(new RegExp(email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), " ")
-    : rawText;
+    ? sanitizedForEmail.replace(
+        new RegExp(email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"),
+        " "
+      )
+    : sanitizedForEmail;
 
   const urlMatches = textWithoutEmail.match(URL_CANDIDATE_REGEX) ?? [];
   for (const rawCandidate of urlMatches) {
     const cleaned = rawCandidate.replace(/[.,;)]+$/, "");
     // Avoid mistaking e.g. "Dr. Smith" or decimal numbers for URLs
     if (!/[a-zA-Z]/.test(cleaned)) continue;
+    // Skip bare non-TLD tokens like "ali.raza" when they don't start with http/www
+    if (
+      !/^(?:https?:\/\/|www\.)/i.test(cleaned) &&
+      !cleaned.includes("/") &&
+      !/\.(?:com|io|org|net|co|app|dev|ai|edu|gov|biz|info|me|uk|pk|de|fr|es|it|nl|au|ca|in|ae|sa|sg|jp|tech|studio|agency|digital|cloud|design|health|group|labs|solutions|consulting|global|media|systems|capital|ventures|partners|club|xyz|online|site|store|shop|pro|tv|cc|us|eu)(?:$|[?#])/i.test(
+        cleaned
+      )
+    ) {
+      continue;
+    }
     const classified = classifyUrl(cleaned);
     if (!classified) continue;
 
@@ -507,24 +539,39 @@ export function parseBusinessCardText(rawText: string): ExtractedBusinessCard {
     website = fallbackAvtiveUrl;
   }
 
-  // 3. Extract Phone (strip emails and matched URLs first so digits inside URLs don't interfere)
+  // 3. Extract Phone (strip emails and URLs first; prefer Mob/Phone/Tel over Fax)
   let phone = "";
   let matchedRawPhone = "";
+  let fallbackFaxPhone = "";
+  let fallbackFaxRaw = "";
   for (const line of normalizedLines) {
     let cleaned = line.replace(TEXT_EMAIL_REGEX, " ");
     for (const u of matchedRawUrls) {
       cleaned = cleaned.replace(u, " ");
     }
+    const isFaxOnlyLine =
+      /^\s*(?:fax|f)\s*[:\-]/i.test(cleaned) &&
+      !/\b(?:mob|mobile|cell|tel|phone|direct|office|m|p|t)\b/i.test(cleaned);
     const matches = cleaned.match(PHONE_REGEX) ?? [];
     for (const candidate of matches) {
       const normalized = normalizePhone(candidate);
-      if (normalized) {
-        phone = candidate.trim().replace(/[.,;]+$/, "");
-        matchedRawPhone = candidate.trim();
-        break;
+      if (!normalized) continue;
+      if (isFaxOnlyLine) {
+        if (!fallbackFaxPhone) {
+          fallbackFaxPhone = candidate.trim().replace(/[.,;]+$/, "");
+          fallbackFaxRaw = candidate.trim();
+        }
+        continue;
       }
+      phone = candidate.trim().replace(/[.,;]+$/, "");
+      matchedRawPhone = candidate.trim();
+      break;
     }
     if (phone) break;
+  }
+  if (!phone && fallbackFaxPhone) {
+    phone = fallbackFaxPhone;
+    matchedRawPhone = fallbackFaxRaw;
   }
 
   // 4. Extract Handle (priority: explicit Avtive URL/handle > labeled social handle > bare @handle > social URL)
@@ -579,8 +626,11 @@ export function parseBusinessCardText(rawText: string): ExtractedBusinessCard {
     handle = socialHandle;
   }
 
-  // 5. Extract Name, Title, and Company from remaining non-contact segments (handling same-line separators!)
+  // 5. Extract Address, Name, Title, and Company from remaining non-contact segments
   const candidateSegments: string[] = [];
+  const addressParts: string[] = [];
+  const ADDRESS_KEYWORD_REGEX =
+    /\b(street|st\.?|ave\.?|avenue|road|rd\.?|floor|fl\.?|suite|ste\.?|blvd|boulevard|lane|ln\.?|drive|dr\.?|parkway|pkwy|plaza|tower|building|bldg|p\.?o\.?\s*box|district|sector|block|office\s*#?\d+|room\s*#?\d+)\b/i;
 
   for (const line of normalizedLines) {
     let cleaned = line;
@@ -614,15 +664,17 @@ export function parseBusinessCardText(rawText: string): ExtractedBusinessCard {
       if (part.length < 2) continue;
       if (/^[\d\s\-()+.,/#]+$/.test(part)) continue;
       if (
-        /\b(street|st\.|ave\.|avenue|road|rd\.|floor|suite|blvd|boulevard|zip|p\.?o\.?\s*box|district)\b/i.test(
-          part
-        )
+        ADDRESS_KEYWORD_REGEX.test(part) ||
+        /\b\d{5}(?:-\d{4})?\b/.test(part)
       ) {
+        if (part.length <= 160 && !addressParts.includes(part)) {
+          addressParts.push(part);
+        }
         continue;
       }
       // Skip leftover lone contact labels like "Tel", "Email", "Web", "Instagram"
       if (
-        /^(?:e-?mail|mail|tel|telephone|phone|mobile|mob|cell|fax|web|website|url|avtive|instagram|ig|twitter|x|linkedin|github|facebook|fb)$/i.test(
+        /^(?:e-?mail|mail|tel|telephone|phone|mobile|mob|cell|fax|web|website|url|address|addr|avtive|instagram|ig|twitter|x|linkedin|github|facebook|fb)$/i.test(
           part
         )
       ) {
@@ -644,12 +696,12 @@ export function parseBusinessCardText(rawText: string): ExtractedBusinessCard {
     }
   }
 
+  const address = addressParts.join(", ").slice(0, 220);
   let name = "";
   let title = "";
   let company = "";
 
-  // First pass: detect explicit Job Title (prioritizing titles like "Solutions Architect" or "Systems Engineer"
-  // over generic company words unless an explicit legal entity suffix is present) and explicit Company segments.
+  // First pass: detect explicit Job Title and explicit Company (including email-domain match!)
   for (const segment of candidateSegments) {
     if (!title && TITLE_KEYWORDS.test(segment) && !LEGAL_COMPANY_SUFFIXES.test(segment)) {
       title = segment.slice(0, 100);
@@ -659,25 +711,55 @@ export function parseBusinessCardText(rawText: string): ExtractedBusinessCard {
       company = segment.slice(0, 100);
       continue;
     }
-  }
-
-  // Second pass: detect person's full name (2–4 alphabetic words near top, not title/company)
-  for (const segment of candidateSegments) {
-    if (segment === title || segment === company) continue;
-    const words = segment.split(/\s+/);
-    const looksLikePersonName =
-      words.length >= 2 &&
-      words.length <= 4 &&
-      words.every((w) => /^[A-Za-z][A-Za-z.'-]*$/.test(w)) &&
-      !TITLE_KEYWORDS.test(segment) &&
-      !COMPANY_SUFFIXES.test(segment);
-    if (looksLikePersonName) {
-      name = segment.slice(0, 100);
-      break;
+    if (
+      !company &&
+      emailDomainRoot.length >= 3 &&
+      segment.toLowerCase().replace(/[^a-z0-9]/g, "").includes(emailDomainRoot) &&
+      !emailLocalTokens.some((tok) => segment.toLowerCase().includes(tok))
+    ) {
+      company = segment.slice(0, 100);
     }
   }
 
-  // Third pass: fallback for remaining segments if name or company is still empty
+  // Second pass: prefer segment matching email local-part tokens (e.g. "john.smith@...") as person's name
+  if (!name && emailLocalTokens.length > 0) {
+    for (const segment of candidateSegments) {
+      if (segment === title || segment === company) continue;
+      const lower = segment.toLowerCase();
+      if (
+        emailLocalTokens.some((tok) => new RegExp(`\\b${tok}\\b`, "i").test(lower)) &&
+        /^[A-Za-z\s.'-]+$/.test(segment) &&
+        !TITLE_KEYWORDS.test(segment) &&
+        !COMPANY_SUFFIXES.test(segment)
+      ) {
+        name = segment.slice(0, 100);
+        break;
+      }
+    }
+  }
+
+  // Third pass: detect person's full name (2–4 alphabetic words, avoiding ALL-CAPS brand names if another candidate fits)
+  if (!name) {
+    const personCandidates = candidateSegments.filter((segment) => {
+      if (segment === title || segment === company) return false;
+      const words = segment.split(/\s+/);
+      return (
+        words.length >= 2 &&
+        words.length <= 4 &&
+        words.every((w) => /^[A-Za-z][A-Za-z.'-]*$/.test(w)) &&
+        !TITLE_KEYWORDS.test(segment) &&
+        !COMPANY_SUFFIXES.test(segment)
+      );
+    });
+    const titleCaseCandidate = personCandidates.find((s) => s !== s.toUpperCase());
+    if (titleCaseCandidate) {
+      name = titleCaseCandidate.slice(0, 100);
+    } else if (personCandidates[0]) {
+      name = personCandidates[0].slice(0, 100);
+    }
+  }
+
+  // Fourth pass: fallback for remaining segments if name or company is still empty
   for (const segment of candidateSegments) {
     if (segment === name || segment === title || segment === company) continue;
     if (!name && segment.length <= 60 && /^[A-Za-z\s.'-]+$/.test(segment)) {
@@ -694,6 +776,7 @@ export function parseBusinessCardText(rawText: string): ExtractedBusinessCard {
     phone,
     company,
     website,
+    ...(address ? { address } : {}),
     handle,
     rawText: trimmedRaw,
   };

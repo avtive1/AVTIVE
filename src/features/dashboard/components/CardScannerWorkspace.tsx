@@ -170,6 +170,7 @@ export function CardScannerWorkspace({
     setPhone("");
     setWebsite("");
     setHandle("");
+    setLocation("");
     setRawText("");
     setStoragePath(null);
 
@@ -222,6 +223,7 @@ export function CardScannerWorkspace({
       setPhone(extracted.phone);
       setWebsite(extracted.website);
       setHandle(extracted.handle ?? "");
+      setLocation(extracted.address ?? "");
       setRawText(extracted.rawText);
 
       // Automatically search for a matching registered public Avtive profile
@@ -300,7 +302,7 @@ export function CardScannerWorkspace({
       profile={profile}
       notifications={notifications}
       title="Card Scanner"
-      subtitle="Scan a business card with local offline OCR, match registered public Avtive profiles, or save unmatched contacts."
+      subtitle="Scan a business card to extract, review, and save contact details."
       badge="Local Offline OCR"
     >
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -737,14 +739,14 @@ export function CardScannerWorkspace({
                 htmlFor="scan-location"
                 className="text-xs font-medium text-gray-700"
               >
-                Meeting Location
+                Address
               </label>
               <input
                 id="scan-location"
                 type="text"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                placeholder="Where did you meet? (optional)"
+                placeholder="Street, city, or postal code"
                 className="h-10 w-full rounded-lg border border-gray-200 px-3 text-sm text-gray-800 focus:border-[#335CFF] focus:outline-none"
               />
             </div>

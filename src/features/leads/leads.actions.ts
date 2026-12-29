@@ -156,9 +156,17 @@ export async function saveLeadCaptureConfigAction(
  * Persists workspace-scoped Follow Up Message configuration (PDF Page 16)
  * and synchronizes required Lead Capture fields for the selected channel.
  */
+const V1_FOLLOW_UP_COMING_SOON = true;
+
 export async function saveFollowUpMessageAction(
   input: FollowUpMessageInput
 ): Promise<LeadsActionResult> {
+  if (V1_FOLLOW_UP_COMING_SOON) {
+    return {
+      ok: false,
+      message: "Message templates are coming soon and unavailable in V1.",
+    };
+  }
   if (!isPublicSupabaseConfigured()) {
     return { ok: false, message: "Supabase backend is not configured." };
   }
@@ -264,6 +272,12 @@ export async function saveFollowUpMessageAction(
 export async function saveFollowUpEmailAction(
   input: FollowUpEmailInput
 ): Promise<LeadsActionResult> {
+  if (V1_FOLLOW_UP_COMING_SOON) {
+    return {
+      ok: false,
+      message: "Follow-up emails are coming soon and unavailable in V1.",
+    };
+  }
   if (!isPublicSupabaseConfigured()) {
     return { ok: false, message: "Supabase backend is not configured." };
   }

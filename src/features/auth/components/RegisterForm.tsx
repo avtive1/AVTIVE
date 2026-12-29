@@ -45,7 +45,9 @@ export function RegisterForm() {
   const searchParams = useSearchParams();
   const nextPath = sanitizeRedirectPath(searchParams.get("next"), "");
   const invitedEmailParam = (searchParams.get("email") ?? "").trim();
-  const isWorkspaceInviteFlow = nextPath.startsWith("/workspaces/invite/");
+  const isWorkspaceInviteFlow =
+    nextPath.startsWith("/workspaces/invite/") ||
+    nextPath.startsWith("/join-workspace/");
   const queryAccountType = parseAccountTypeParam(
     searchParams.get("accountType")
   );

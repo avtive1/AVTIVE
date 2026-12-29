@@ -16,14 +16,14 @@ export type LanguageOption = {
  * saved `user_settings.language` records.
  */
 const PRIORITY_REGIONAL_LOCALES: LanguageOption[] = [
-  { code: "en-US", label: "English (United States)", nativeName: "English", regionTag: "EN-US", uiTranslated: true },
-  { code: "en-GB", label: "English (United Kingdom)", nativeName: "English", regionTag: "EN-GB", uiTranslated: true },
-  { code: "en-PK", label: "English (Pakistan)", nativeName: "English", regionTag: "EN-PK", uiTranslated: true },
+  { code: "en-US", label: "English", nativeName: "English", regionTag: "EN", uiTranslated: true },
+  { code: "en-GB", label: "English (United Kingdom)", nativeName: "English", regionTag: "EN-GB", uiTranslated: false },
+  { code: "en-PK", label: "English (Pakistan)", nativeName: "English", regionTag: "EN-PK", uiTranslated: false },
   { code: "ar-AE", label: "Arabic (UAE)", nativeName: "العربية", regionTag: "AR-AE", uiTranslated: false },
   { code: "ar-SA", label: "Arabic (Saudi Arabia)", nativeName: "العربية", regionTag: "AR-SA", uiTranslated: false },
-  { code: "ur-PK", label: "Urdu (Pakistan)", nativeName: "اردو", regionTag: "UR-PK", uiTranslated: true },
-  { code: "es-ES", label: "Spanish (Spain)", nativeName: "Español", regionTag: "ES-ES", uiTranslated: true },
-  { code: "es-MX", label: "Spanish (Mexico)", nativeName: "Español", regionTag: "ES-MX", uiTranslated: true },
+  { code: "ur-PK", label: "Urdu (Pakistan)", nativeName: "اردو", regionTag: "UR-PK", uiTranslated: false },
+  { code: "es-ES", label: "Spanish (Spain)", nativeName: "Español", regionTag: "ES-ES", uiTranslated: false },
+  { code: "es-MX", label: "Spanish (Mexico)", nativeName: "Español", regionTag: "ES-MX", uiTranslated: false },
   { code: "fr-FR", label: "French (France)", nativeName: "Français", regionTag: "FR-FR", uiTranslated: false },
   { code: "de-DE", label: "German (Germany)", nativeName: "Deutsch", regionTag: "DE-DE", uiTranslated: false },
   { code: "it-IT", label: "Italian (Italy)", nativeName: "Italiano", regionTag: "IT-IT", uiTranslated: false },
