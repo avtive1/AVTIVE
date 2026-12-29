@@ -133,7 +133,7 @@ export function ScrollAnimation() {
         <div className="mx-auto w-full max-w-[2000px] pt-40">
           <div className="relative mx-auto h-[280px] max-w-[2000px] overflow-hidden sm:h-[520px] md:h-[790px]">
             <div className="absolute top-1/2 left-1/2 z-0 h-[250px] w-[250px] -translate-x-1/2 -translate-y-1/2 sm:h-[400px] sm:w-[400px]">
-              <Image src="/launching/diamond.svg" alt="Avtive diamond" fill priority />
+              <Image src="/launching/diamond.svg" alt="Avtive diamond" fill loading="lazy" />
             </div>
           </div>
         </div>
@@ -151,7 +151,7 @@ export function ScrollAnimation() {
           /* Desktop / Tablet (>= 640px) */
           <div className="relative mx-auto h-[520px] max-w-[2000px] overflow-hidden md:h-[790px]">
             <div className="absolute top-1/2 left-1/2 z-0 h-[400px] w-[400px] -translate-x-1/2 -translate-y-1/2">
-              <Image src="/launching/diamond.svg" alt="Avtive diamond" fill priority />
+              <Image src="/launching/diamond.svg" alt="Avtive diamond" fill loading="lazy" />
             </div>
             <div
               className="absolute top-10 right-0 z-10 h-[300px] w-[460px] md:top-60 md:h-[360px] md:w-[770px] lg:w-[700px] xl:h-[400px] xl:w-[900px]"
@@ -195,7 +195,7 @@ export function ScrollAnimation() {
           /* Mobile (< 640px) */
           <div className="relative h-[300px] w-full overflow-hidden">
             <div className="absolute top-1/2 left-1/2 z-0 h-[250px] w-[250px] -translate-x-1/2 -translate-y-1/2">
-              <Image src="/launching/diamond.svg" alt="Avtive diamond" fill loading="eager" />
+              <Image src="/launching/diamond.svg" alt="Avtive diamond" fill loading="lazy" />
             </div>
             <div
               className="absolute bottom-8 left-0 z-10 h-[130px]"

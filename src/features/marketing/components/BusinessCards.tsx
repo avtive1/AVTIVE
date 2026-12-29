@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import { motion } from "framer-motion";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -270,12 +270,9 @@ export function BusinessCards() {
                     ease: "easeInOut",
                   }}
                 >
-                  <Image
-                    src={cardData.animation.src}
-                    width={45}
-                    height={35}
-                    alt="AI generating ideas"
-                    priority
+                  <Sparkles
+                    aria-hidden="true"
+                    className="size-9 text-[#335CFF]"
                   />
                 </motion.div>
               </div>

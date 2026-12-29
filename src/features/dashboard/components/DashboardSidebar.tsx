@@ -258,6 +258,7 @@ export function DashboardSidebar({
 
             <Link
               href="/verification"
+              prefetch={false}
               onClick={onCloseMobile}
               className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                 activeNav === "verification"
@@ -296,6 +297,7 @@ export function DashboardSidebar({
 
             <Link
               href="/support"
+              prefetch={false}
               onClick={onCloseMobile}
               className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                 activeNav === "support"
@@ -319,6 +321,7 @@ export function DashboardSidebar({
             {isPlatformAdmin ? (
               <Link
                 href="/admin"
+                prefetch={false}
                 onClick={onCloseMobile}
                 className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   activeNav === "admin"
@@ -342,6 +345,7 @@ export function DashboardSidebar({
 
             <Link
               href="/onboarding/details"
+              prefetch={false}
               onClick={onCloseMobile}
               className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
             >

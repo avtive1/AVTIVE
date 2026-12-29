@@ -571,7 +571,9 @@ export const getFullUserProfile = cache(async function getFullUserProfile(): Pro
     shouldLoadTeamCard && supabaseForScope
       ? supabaseForScope
           .from("workspace_cards")
-          .select("*")
+          .select(
+            "name, title, organization, city, country, location, about, avatar_url, cover_url, username_slug, is_public, vcard_theme, visibility_config, contact_email, contact_country_code, contact_phone, contact_address, contact_website, additional_emails, additional_phones, social_links, services, skills, portfolio_links, cover_letter"
+          )
           .eq("workspace_id", activeWorkspace.id)
           .maybeSingle()
       : Promise.resolve(null);

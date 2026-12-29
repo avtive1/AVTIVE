@@ -1,17 +1,27 @@
 import { Suspense } from "react";
+import dynamic from "next/dynamic";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
-import { FAQSection } from "@/features/marketing/components/FAQSection";
 import { FeatureSection } from "@/features/marketing/components/FeatureSection";
 import { HeroSection } from "@/features/marketing/components/HeroSection";
-import { HowItWorks } from "@/features/marketing/components/HowItWorks";
 import { MarketingFooter } from "@/features/marketing/components/MarketingFooter";
 import { MarketingNavbar } from "@/features/marketing/components/MarketingNavbar";
-import { ScrollAnimation } from "@/features/marketing/components/ScrollAnimation";
-import {
-  getCanonicalMarketingOrigin,
-  normalizeHostname,
-} from "@/features/marketing/marketing-links";
+import { getCanonicalMarketingOrigin } from "@/features/marketing/marketing-links";
+
+const ScrollAnimation = dynamic(() =>
+  import("@/features/marketing/components/ScrollAnimation").then((m) => ({
+    default: m.ScrollAnimation,
+  }))
+);
+const HowItWorks = dynamic(() =>
+  import("@/features/marketing/components/HowItWorks").then((m) => ({
+    default: m.HowItWorks,
+  }))
+);
+const FAQSection = dynamic(() =>
+  import("@/features/marketing/components/FAQSection").then((m) => ({
+    default: m.FAQSection,
+  }))
+);
 
 const marketingOrigin = getCanonicalMarketingOrigin();
 
@@ -44,11 +54,8 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function HomePage() {
-  const hdrs = await headers();
-  const currentHost = normalizeHostname(
-    hdrs.get("x-forwarded-host") || hdrs.get("host")
-  );
+export default function HomePage() {
+  const currentHost = "www.avtive.app";
 
   return (
     <Suspense fallback={<div className="min-h-screen bg-white" />}>

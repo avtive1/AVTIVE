@@ -420,7 +420,7 @@ export async function getUserConnectionsAndMetrics(
 
   let { data, error } = await query
     .order("meeting_at", { ascending: false })
-    .limit(200);
+    .limit(100);
 
   // Graceful fallback if additive workspace_id or contact_handle migrations are not yet pushed
   if (

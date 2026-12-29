@@ -17,7 +17,11 @@ describe("Workspace Shareable Invitation Link (No Email Required)", () => {
     expect(actions).toContain("share_invite_token_hash: null");
     expect(actions).toContain("/join-workspace/");
     expect(actions).toContain("canManageWorkspaceMembers(role)");
-    expect(actions).toContain("insertErr.code === \"23505\"");
+    expect(actions).toContain('insertErr.code === "23505"');
+    expect(actions).toContain('latestRequest?.status === "rejected"');
+    expect(actions).toContain(
+      "Your request has been sent to the workspace owner. You will receive access once your request is approved."
+    );
   });
 
   it("resolves safe public workspace previews without exposing internal workspace IDs", () => {
@@ -39,7 +43,7 @@ describe("Workspace Shareable Invitation Link (No Email Required)", () => {
     expect(card).toContain("Would you like to request access to this workspace?");
     expect(card).toContain("Request to Join");
     expect(card.replace(/\s+/g, " ")).toContain(
-      "Your request has been sent to the workspace owner. You will get access once your request is approved."
+      "Your request has been sent to the workspace owner. You will receive access once your request is approved."
     );
     expect(card).toContain("/signup?next=");
     expect(card).toContain("/login?next=");
@@ -56,10 +60,12 @@ describe("Workspace Shareable Invitation Link (No Email Required)", () => {
     ).toContain("/join-workspace/");
   });
 
-  it("exposes Option A (Email) and Option B (No-Email Link) with Copy, Share, Replace, Revoke, and Accept/Reject in WorkspacesManager", () => {
+  it("exposes Invite via Email and Invite via Link in both the Invite Team Members modal and Invitations tab", () => {
     const mgr = readSrc("src/features/workspaces/components/WorkspacesManager.tsx");
-    expect(mgr).toContain("Invite Member (Email)");
-    expect(mgr).toContain("Generate Invitation Link (No Email Required)");
+    expect(mgr).toContain("Invite Team Members");
+    expect(mgr).toContain("Invite via Email");
+    expect(mgr).toContain("Invite via Link");
+    expect(mgr).toContain('aria-label="Invitation method"');
     expect(mgr).toContain("Copy Link");
     expect(mgr).toContain("Share Link");
     expect(mgr).toContain("Replace Link");

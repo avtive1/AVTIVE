@@ -139,7 +139,7 @@ export function JoinWorkspaceCard({ token, preview }: JoinWorkspaceCardProps) {
                     <p className="font-semibold">Pending Approval</p>
                     <p className="mt-1 text-xs leading-relaxed text-emerald-900">
                       Your request has been sent to the workspace owner. You
-                      will get access once your request is approved.
+                      will receive access once your request is approved.
                     </p>
                   </div>
                 </div>

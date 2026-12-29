@@ -2193,20 +2193,29 @@ export async function submitWorkspaceJoinRequestAction(input: {
     };
   }
 
-  const { data: existingPending } = await admin
+  const { data: latestRequest } = await admin
     .from("workspace_join_requests")
-    .select("id")
+    .select("id, status")
     .eq("workspace_id", wsRow.id)
     .eq("user_id", user.id)
-    .eq("status", "pending")
+    .order("created_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
 
-  if (existingPending?.id) {
+  if (latestRequest?.status === "pending") {
     return {
       ok: true,
       data: { status: "pending" },
       message:
-        "Your request has been sent to the workspace owner. You will get access once your request is approved.",
+        "Your request has been sent to the workspace owner. You will receive access once your request is approved.",
+    };
+  }
+
+  if (latestRequest?.status === "rejected") {
+    return {
+      ok: false,
+      formError:
+        "Your previous request to join this workspace was declined by an administrator.",
     };
   }
 
@@ -2227,7 +2236,7 @@ export async function submitWorkspaceJoinRequestAction(input: {
         ok: true,
         data: { status: "pending" },
         message:
-          "Your request has been sent to the workspace owner. You will get access once your request is approved.",
+          "Your request has been sent to the workspace owner. You will receive access once your request is approved.",
       };
     }
     return {
@@ -2254,6 +2263,6 @@ export async function submitWorkspaceJoinRequestAction(input: {
     ok: true,
     data: { status: "pending" },
     message:
-      "Your request has been sent to the workspace owner. You will get access once your request is approved.",
+      "Your request has been sent to the workspace owner. You will receive access once your request is approved.",
   };
 }

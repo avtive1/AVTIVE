@@ -45,6 +45,10 @@ export default async function RootLayout({
       className={`${inter.variable} min-h-full antialiased`}
       suppressHydrationWarning
     >
+      <head>
+        <link rel="preconnect" href="https://flagcdn.com" />
+        <link rel="dns-prefetch" href="https://flagcdn.com" />
+      </head>
       <body
         className="flex min-h-dvh flex-col overflow-x-clip bg-background text-foreground"
         suppressHydrationWarning

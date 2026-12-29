@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertCircle, BellRing } from "lucide-react";
+import { AlertCircle, AlertTriangle, BellRing } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { buildMarketingToAppHref } from "../marketing-links";
@@ -57,15 +57,11 @@ function ProblemOverlay({ closeModal }: { closeModal: () => void }) {
           </div>
 
           <div className="relative mx-auto mr-6 flex items-center justify-start gap-2 rounded-[3px] border border-dashed border-[#E42B31] px-4 py-2 sm:mr-12 sm:px-5">
-            <Image
-              src="/hero/icons/error2.svg"
-              alt="Warning"
-              width={72}
-              height={62}
-              priority
-              className="absolute -left-10 shrink-0"
+            <AlertTriangle
+              aria-hidden="true"
+              className="size-7 shrink-0 text-[#E42B31]"
             />
-            <p className="max-w-[200px] pl-3 text-left text-base font-semibold">
+            <p className="max-w-[200px] pl-1 text-left text-base font-semibold">
               Time constraints and weak online presence
             </p>
           </div>
@@ -208,7 +204,7 @@ export function HeroSection({ currentHost = "" }: HeroSectionProps) {
             src="/hero/color_background2.svg"
             alt="Avtive digital networking comparison backdrop"
             fill
-            priority
+            loading="lazy"
             className="object-contain object-center"
           />
 

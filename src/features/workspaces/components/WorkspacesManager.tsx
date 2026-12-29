@@ -183,6 +183,7 @@ export function WorkspacesManager({
 
   // Invite Member modal state
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [inviteMethod, setInviteMethod] = useState<"email" | "link">("email");
   const inviteModalRef = useRef<HTMLDivElement | null>(null);
   const closeInviteModal = useCallback(() => setInviteModalOpen(false), []);
   useModalFocusTrap(inviteModalOpen, inviteModalRef, closeInviteModal);
@@ -535,7 +536,8 @@ export function WorkspacesManager({
     }
   };
 
-  const openInviteModal = () => {
+  const openInviteModal = (method: "email" | "link" = "email") => {
+    setInviteMethod(method);
     setInviteEmail("");
     setInviteRole("member");
     setInviteDept("");
@@ -1045,7 +1047,7 @@ export function WorkspacesManager({
                     type="button"
                     size="sm"
                     variant="outline"
-                    onClick={openInviteModal}
+                    onClick={() => openInviteModal("email")}
                     className="h-9 gap-1.5 rounded-xl border-gray-200 text-xs font-medium"
                   >
                     <UserPlus className="size-3.5 text-[#335CFF]" />
@@ -1192,7 +1194,7 @@ export function WorkspacesManager({
                 <Button
                   type="button"
                   size="sm"
-                  onClick={openInviteModal}
+                  onClick={() => openInviteModal("email")}
                   className="h-9 gap-1.5 rounded-xl bg-[#335CFF] text-xs font-semibold text-white hover:bg-[#294EE0]"
                 >
                   <UserPlus className="size-3.5" />
@@ -1321,15 +1323,27 @@ export function WorkspacesManager({
                 </p>
               </div>
               {canManageMembers ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={openInviteModal}
-                  className="h-9 gap-1.5 rounded-xl bg-[#335CFF] text-xs font-semibold text-white hover:bg-[#294EE0]"
-                >
-                  <UserPlus className="size-3.5" />
-                  <span>Invite Member (Email)</span>
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openInviteModal("link")}
+                    className="h-9 gap-1.5 rounded-xl border-gray-200 bg-white text-xs font-medium text-gray-800 hover:bg-gray-50"
+                  >
+                    <Link2 className="size-3.5 text-[#335CFF]" />
+                    <span>Invite via Link</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => openInviteModal("email")}
+                    className="h-9 gap-1.5 rounded-xl bg-[#335CFF] text-xs font-semibold text-white hover:bg-[#294EE0]"
+                  >
+                    <UserPlus className="size-3.5" />
+                    <span>Invite via Email</span>
+                  </Button>
+                </div>
               ) : null}
             </div>
 
@@ -1340,7 +1354,7 @@ export function WorkspacesManager({
                     <div className="flex flex-wrap items-center gap-2">
                       <Link2 className="size-4 shrink-0 text-[#335CFF]" />
                       <h3 className="text-sm font-semibold text-gray-900">
-                        Generate Invitation Link (No Email Required)
+                        Invite via Link
                       </h3>
                       <Badge
                         variant={hasActiveShareLink ? "success" : "default"}
@@ -1350,10 +1364,10 @@ export function WorkspacesManager({
                       </Badge>
                     </div>
                     <p className="mt-1 text-xs text-gray-600">
-                      Generate a reusable invitation link to share via WhatsApp,
-                      LinkedIn, SMS, or anywhere else. Recipients must sign in
-                      and submit a join request — access is granted only after
-                      you approve.
+                      No email required. Generate a reusable invitation link to
+                      share via WhatsApp, LinkedIn, SMS, or anywhere else.
+                      Recipients must sign in and submit a join request — access
+                      is granted only after you approve.
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -2345,10 +2359,11 @@ export function WorkspacesManager({
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h3 className="text-base font-semibold text-gray-900">
-                  Invite Member to {activeWs.name}
+                  Invite Team Members
                 </h3>
                 <p className="text-xs text-gray-500">
-                  They will join using their normal Avtive account.
+                  Add teammates to <strong>{activeWs.name}</strong> by email or
+                  with a shareable link.
                 </p>
               </div>
               <button
@@ -2361,6 +2376,160 @@ export function WorkspacesManager({
               </button>
             </div>
 
+            {/* Two independent invitation methods */}
+            <div
+              role="tablist"
+              aria-label="Invitation method"
+              className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-gray-200 bg-[#F9FAFB] p-1"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inviteMethod === "email"}
+                onClick={() => setInviteMethod("email")}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                  inviteMethod === "email"
+                    ? "bg-white text-[#335CFF] shadow-2xs"
+                    : "text-gray-600 hover:text-gray-900"
+                }`}
+              >
+                <Mail className="size-3.5" />
+                <span>Invite via Email</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inviteMethod === "link"}
+                onClick={() => setInviteMethod("link")}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                  inviteMethod === "link"
+                    ? "bg-white text-[#335CFF] shadow-2xs"
+                    : "text-gray-600 hover:text-gray-900"
+                }`}
+              >
+                <Link2 className="size-3.5" />
+                <span>Invite via Link</span>
+              </button>
+            </div>
+
+            {inviteMethod === "link" ? (
+              <div className="space-y-4">
+                <div className="space-y-3 rounded-xl border border-blue-100 bg-blue-50/40 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-gray-900">
+                      Shareable Invitation Link
+                    </p>
+                    <Badge
+                      variant={hasActiveShareLink ? "success" : "default"}
+                      size="sm"
+                    >
+                      {hasActiveShareLink ? "Active Link" : "No Active Link"}
+                    </Badge>
+                  </div>
+                  <p className="text-xs leading-relaxed text-gray-600">
+                    No email address required. Share this link through WhatsApp,
+                    SMS, LinkedIn, or any other platform. Recipients must sign
+                    in and submit a request — they receive access only after you
+                    approve.
+                  </p>
+
+                  {shareInviteUrl ? (
+                    <div className="space-y-2">
+                      <input
+                        type="text"
+                        readOnly
+                        value={shareInviteUrl}
+                        aria-label="Generated workspace invitation link"
+                        className="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-800"
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void handleCopyShareLink()}
+                          className="h-9 flex-1 gap-1.5 rounded-xl border-gray-200 bg-white text-xs font-medium"
+                        >
+                          {copiedShareLink ? (
+                            <>
+                              <Check className="size-3.5 text-emerald-600" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="size-3.5" />
+                              <span>Copy Link</span>
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void handleShareLinkExternally()}
+                          className="h-9 flex-1 gap-1.5 rounded-xl border-gray-200 bg-white text-xs font-medium"
+                        >
+                          <Share2 className="size-3.5" />
+                          <span>Share Link</span>
+                        </Button>
+                      </div>
+                    </div>
+                  ) : hasActiveShareLink ? (
+                    <p className="rounded-lg bg-white/80 px-3 py-2 text-[11px] text-gray-600">
+                      An active link exists (stored securely as a hash). Click{" "}
+                      <strong>Replace Link</strong> to create a new copyable URL
+                      or <strong>Revoke Link</strong> to disable the current
+                      one.
+                    </p>
+                  ) : null}
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={generatingShareLink || revokingShareLink}
+                      onClick={() => void handleGenerateShareLink()}
+                      className="h-9 gap-1.5 rounded-xl bg-[#335CFF] text-xs font-semibold text-white hover:bg-[#294EE0]"
+                    >
+                      {generatingShareLink ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <Link2 className="size-3.5" />
+                      )}
+                      <span>
+                        {hasActiveShareLink
+                          ? "Replace Link"
+                          : "Generate Invitation Link"}
+                      </span>
+                    </Button>
+                    {hasActiveShareLink ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={revokingShareLink || generatingShareLink}
+                        onClick={() => void handleRevokeShareLink()}
+                        className="h-9 gap-1 rounded-xl border-red-200 bg-white text-xs text-red-700 hover:bg-red-50"
+                      >
+                        <Trash2 className="size-3.5" />
+                        <span>Revoke Link</span>
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setInviteModalOpen(false)}
+                    className="h-10 rounded-xl text-xs"
+                  >
+                    Done
+                  </Button>
+                </div>
+              </div>
+            ) : (
             <form onSubmit={handleSendInvite} className="space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="invite-email-input" className="text-xs">
@@ -2526,6 +2695,7 @@ export function WorkspacesManager({
                 </Button>
               </div>
             </form>
+            )}
           </div>
         </div>
       ) : null}
