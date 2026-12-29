@@ -510,8 +510,8 @@ export function PublicLeadCaptureModal({
                 Pending Sync
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-gray-600">
-                Lead saved successfully. It will sync automatically when
-                you&apos;re back online.
+                Your details have been saved. Your connection request will be
+                sent when internet is available.
               </p>
             </div>
             <button

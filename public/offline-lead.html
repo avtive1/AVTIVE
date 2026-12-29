@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#335CFF" />
+    <title>Connect — Avtive</title>
+    <style>
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        background: #F8FAFC;
+        color: #111827;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        overscroll-behavior: none;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        min-height: 100dvh;
+      }
+      .card {
+        width: 100%;
+        max-width: 420px;
+        max-height: 92dvh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        background: #FFFFFF;
+        border: 1px solid #E5E7EB;
+        border-radius: 22px;
+        padding: 24px;
+        box-shadow: 0 8px 24px rgba(16, 24, 40, 0.08);
+      }
+      .header {
+        text-align: center;
+        padding-bottom: 16px;
+        border-bottom: 1px solid #F3F4F6;
+      }
+      .brand {
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: #111827;
+        margin: 0 0 6px;
+      }
+      .brand span { color: #335CFF; }
+      h1 {
+        font-size: 18px;
+        font-weight: 600;
+        margin: 4px 0 6px;
+        color: #111827;
+      }
+      .subtitle {
+        font-size: 12px;
+        color: #6B7280;
+        margin: 0;
+      }
+      .status-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 10px;
+        flex-wrap: wrap;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+      }
+      .pill-online { background: #ECFDF5; color: #047857; }
+      .pill-online .dot { background: #10B981; }
+      .pill-offline { background: #FEF3C7; color: #92400E; }
+      .pill-offline .dot { background: #F59E0B; }
+      .pill-failed { background: #FEE2E2; color: #B91C1C; }
+      .queue-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 14px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid #FDE68A;
+        background: #FFFBEB;
+        color: #92400E;
+        font-size: 12px;
+      }
+      .queue-bar.failed {
+        border-color: #FECACA;
+        background: #FEF2F2;
+        color: #991B1B;
+      }
+      .sync-btn {
+        border: 1px solid currentColor;
+        background: #FFFFFF;
+        color: inherit;
+        border-radius: 8px;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 4px 10px;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      form {
+        margin-top: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .field label {
+        display: block;
+        font-size: 12px;
+        font-weight: 500;
+        color: #374151;
+        margin-bottom: 4px;
+      }
+      .req { color: #335CFF; margin-left: 2px; }
+      .field input {
+        width: 100%;
+        height: 42px;
+        padding: 0 12px;
+        border: 1px solid #E5E7EB;
+        border-radius: 10px;
+        font-size: 14px;
+        color: #111827;
+        background: #FFFFFF;
+        outline: none;
+      }
+      .field input:focus {
+        border-color: #335CFF;
+        box-shadow: 0 0 0 3px rgba(51, 92, 255, 0.12);
+      }
+      .consent {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 10px;
+        border-radius: 10px;
+        background: #F9FAFB;
+        font-size: 12px;
+        color: #4B5563;
+        line-height: 1.4;
+      }
+      .consent input { margin-top: 2px; width: 15px; height: 15px; accent-color: #335CFF; flex-shrink: 0; }
+      .error {
+        display: none;
+        padding: 9px 12px;
+        border-radius: 10px;
+        border: 1px solid #FECACA;
+        background: #FEF2F2;
+        color: #B91C1C;
+        font-size: 12px;
+      }
+      .btn-primary {
+        width: 100%;
+        height: 44px;
+        border: none;
+        border-radius: 12px;
+        background: #335CFF;
+        color: #FFFFFF;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn-primary:hover { background: #294EE0; }
+      .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+      .btn-secondary {
+        width: 100%;
+        height: 42px;
+        border: 1px solid #E5E7EB;
+        border-radius: 12px;
+        background: #FFFFFF;
+        color: #111827;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .confirm {
+        display: none;
+        margin-top: 18px;
+        text-align: center;
+      }
+      .confirm-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 999px;
+        margin: 0 auto 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 22px;
+        font-weight: 700;
+      }
+      .icon-pending { background: #FEF3C7; color: #B45309; }
+      .icon-synced { background: #ECFDF5; color: #059669; }
+      .confirm h2 { font-size: 16px; margin: 0 0 6px; color: #111827; }
+      .confirm p { font-size: 13px; line-height: 1.5; color: #4B5563; margin: 0 0 16px; }
+      .foot {
+        margin-top: 14px;
+        text-align: center;
+        font-size: 11px;
+        color: #9CA3AF;
+      }
+      .invalid-box {
+        display: none;
+        text-align: center;
+        padding: 18px 8px;
+      }
+      .invalid-box p { font-size: 13px; color: #4B5563; line-height: 1.5; margin: 8px 0 16px; }
+    </style>
+  </head>
+  <body>
+    <main class="card" role="dialog" aria-modal="true" aria-labelledby="form-title">
+      <div class="header">
+        <p class="brand">avtive<span>.</span></p>
+        <h1 id="form-title">Share your details</h1>
+        <p class="subtitle" id="profile-label">Digital Business Card</p>
+        <div class="status-row">
+          <span class="pill pill-offline" id="conn-pill">
+            <span class="dot"></span>
+            <span id="conn-text">Offline</span>
+          </span>
+        </div>
+      </div>
+
+      <div id="queue-bar" class="queue-bar" role="status" style="display:none;">
+        <span id="queue-text">Pending Sync</span>
+        <button type="button" class="sync-btn" id="sync-btn">Sync Now</button>
+      </div>
+
+      <div id="invalid-box" class="invalid-box">
+        <h2>Profile link unavailable</h2>
+        <p>
+          Scan a valid Avtive QR code or reconnect to the internet to open this
+          profile. No details were submitted.
+        </p>
+        <button type="button" class="btn-primary" onclick="window.location.reload()">
+          Try Again
+        </button>
+      </div>
+
+      <form id="lead-form" novalidate>
+        <div class="field">
+          <label for="f-name">Full Name<span class="req">*</span></label>
+          <input id="f-name" name="visitorName" type="text" maxlength="120" required autocomplete="name" placeholder="Your full name" />
+        </div>
+
+        <div class="field">
+          <label for="f-email">Email</label>
+          <input id="f-email" name="visitorEmail" type="email" maxlength="160" autocomplete="email" placeholder="you@company.com" />
+        </div>
+
+        <div class="field">
+          <label for="f-phone">Phone Number</label>
+          <input id="f-phone" name="visitorPhone" type="tel" maxlength="40" autocomplete="tel" placeholder="+1 555 000 0000" />
+        </div>
+
+        <div class="field">
+          <label for="f-company">Company</label>
+          <input id="f-company" name="company" type="text" maxlength="120" autocomplete="organization" placeholder="Your company" />
+        </div>
+
+        <div class="field">
+          <label for="f-designation">Designation</label>
+          <input id="f-designation" name="designation" type="text" maxlength="120" autocomplete="organization-title" placeholder="Your role or title" />
+        </div>
+
+        <label class="consent">
+          <input id="f-consent" type="checkbox" checked />
+          <span>Allow the card owner to contact me about this connection.</span>
+        </label>
+
+        <div id="form-error" class="error" role="alert"></div>
+
+        <button type="submit" id="submit-btn" class="btn-primary">Connect</button>
+      </form>
+
+      <div id="confirm-box" class="confirm" role="status">
+        <div id="confirm-icon" class="confirm-icon icon-pending">!</div>
+        <h2 id="confirm-title">Pending Sync</h2>
+        <p id="confirm-text">
+          Your details have been saved. Your connection request will be sent when internet is available.
+        </p>
+        <button type="button" id="another-btn" class="btn-secondary">
+          Add Another Contact
+        </button>
+      </div>
+
+      <p class="foot">Avtive does not share or sell your data.</p>
+    </main>
+
+    <script>
+      (function () {
+        "use strict";
+
+        var DB_NAME = "avtive-offline-db";
+        var DB_VERSION = 1;
+        var LEADS_STORE = "pending_leads";
+        var LS_KEY = "avtive.offlineLeadQueue.v1";
+        var SLUG_RE = /^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/i;
+        var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+        var params = new URLSearchParams(window.location.search);
+        var pathMatch = window.location.pathname.match(/^\/p\/([^/?#]+)/i);
+        var rawSlug = (params.get("slug") || (pathMatch ? decodeURIComponent(pathMatch[1]) : "")).trim().toLowerCase();
+        var rawSrc = (params.get("src") || "qr").trim().toLowerCase();
+        var source = rawSrc === "nfc" ? "nfc" : rawSrc === "link" || rawSrc === "shared_link" ? "shared_link" : "qr_code";
+
+        var connPill = document.getElementById("conn-pill");
+        var connText = document.getElementById("conn-text");
+        var queueBar = document.getElementById("queue-bar");
+        var queueText = document.getElementById("queue-text");
+        var syncBtn = document.getElementById("sync-btn");
+        var profileLabel = document.getElementById("profile-label");
+        var invalidBox = document.getElementById("invalid-box");
+        var form = document.getElementById("lead-form");
+        var formError = document.getElementById("form-error");
+        var submitBtn = document.getElementById("submit-btn");
+        var confirmBox = document.getElementById("confirm-box");
+        var confirmIcon = document.getElementById("confirm-icon");
+        var confirmTitle = document.getElementById("confirm-title");
+        var confirmText = document.getElementById("confirm-text");
+        var anotherBtn = document.getElementById("another-btn");
+
+        if (!SLUG_RE.test(rawSlug)) {
+          form.style.display = "none";
+          invalidBox.style.display = "block";
+        } else {
+          profileLabel.textContent = "Connect with @" + rawSlug;
+        }
+
+        function updateOnlineBadge() {
+          var online = navigator.onLine !== false;
+          connPill.className = online ? "pill pill-online" : "pill pill-offline";
+          connText.textContent = online ? "Online" : "Offline";
+        }
+
+        function makeId() {
+          if (window.crypto && typeof window.crypto.randomUUID === "function") {
+            return window.crypto.randomUUID();
+          }
+          return "lead-" + Date.now() + "-" + Math.random().toString(36).slice(2, 12);
+        }
+
+        function readLs() {
+          try {
+            var raw = window.localStorage.getItem(LS_KEY);
+            var arr = raw ? JSON.parse(raw) : [];
+            return Array.isArray(arr) ? arr : [];
+          } catch (e) {
+            return [];
+          }
+        }
+
+        function writeLs(items) {
+          try {
+            window.localStorage.setItem(LS_KEY, JSON.stringify(items));
+          } catch (e) {
+            // ignore quota errors
+          }
+        }
+
+        function openDb() {
+          return new Promise(function (resolve) {
+            if (!window.indexedDB) return resolve(null);
+            try {
+              var req = window.indexedDB.open(DB_NAME, DB_VERSION);
+              req.onupgradeneeded = function () {
+                var db = req.result;
+                if (!db.objectStoreNames.contains(LEADS_STORE)) {
+                  var s = db.createObjectStore(LEADS_STORE, { keyPath: "clientSubmissionId" });
+                  s.createIndex("by_slug", "slug", { unique: false });
+                }
+                if (!db.objectStoreNames.contains("cached_qr")) {
+                  db.createObjectStore("cached_qr", { keyPath: "slug" });
+                }
+              };
+              req.onsuccess = function () { resolve(req.result); };
+              req.onerror = function () { resolve(null); };
+            } catch (e) {
+              resolve(null);
+            }
+          });
+        }
+
+        function saveLead(entry) {
+          var ls = readLs().filter(function (i) { return i.clientSubmissionId !== entry.clientSubmissionId; });
+          ls.push(entry);
+          writeLs(ls);
+          return openDb().then(function (db) {
+            if (!db) return;
+            return new Promise(function (resolve) {
+              try {
+                var tx = db.transaction(LEADS_STORE, "readwrite");
+                tx.objectStore(LEADS_STORE).put(entry);
+                tx.oncomplete = function () { resolve(); };
+                tx.onerror = function () { resolve(); };
+              } catch (e) {
+                resolve();
+              }
+            });
+          });
+        }
+
+        function removeLead(id) {
+          writeLs(readLs().filter(function (i) { return i.clientSubmissionId !== id; }));
+          return openDb().then(function (db) {
+            if (!db) return;
+            return new Promise(function (resolve) {
+              try {
+                var tx = db.transaction(LEADS_STORE, "readwrite");
+                tx.objectStore(LEADS_STORE).delete(id);
+                tx.oncomplete = function () { resolve(); };
+                tx.onerror = function () { resolve(); };
+              } catch (e) {
+                resolve();
+              }
+            });
+          });
+        }
+
+        function getAllLeads() {
+          return openDb().then(function (db) {
+            var lsItems = readLs();
+            if (!db) return lsItems;
+            return new Promise(function (resolve) {
+              try {
+                var tx = db.transaction(LEADS_STORE, "readonly");
+                var req = tx.objectStore(LEADS_STORE).getAll();
+                req.onsuccess = function () {
+                  var map = {};
+                  lsItems.forEach(function (item) {
+                    if (item && item.clientSubmissionId) map[item.clientSubmissionId] = item;
+                  });
+                  (req.result || []).forEach(function (item) {
+                    if (item && item.clientSubmissionId) map[item.clientSubmissionId] = item;
+                  });
+                  resolve(Object.keys(map).map(function (k) { return map[k]; }));
+                };
+                req.onerror = function () { resolve(lsItems); };
+              } catch (e) {
+                resolve(lsItems);
+              }
+            });
+          });
+        }
+
+        function refreshQueueBar() {
+          return getAllLeads().then(function (all) {
+            var items = rawSlug ? all.filter(function (i) { return i.slug === rawSlug; }) : all;
+            if (items.length === 0) {
+              queueBar.style.display = "none";
+              return;
+            }
+            var hasFailed = items.some(function (i) { return i.syncStatus === "sync_failed"; });
+            queueBar.style.display = "flex";
+            queueBar.className = hasFailed ? "queue-bar failed" : "queue-bar";
+            queueText.textContent = items.length + (hasFailed ? " Sync Failed" : " Pending Sync");
+          });
+        }
+
+        var flushing = false;
+        function flushPending() {
+          if (flushing || navigator.onLine === false) return Promise.resolve();
+          flushing = true;
+          syncBtn.disabled = true;
+          syncBtn.textContent = "Syncing...";
+          return getAllLeads().then(function (all) {
+            var targets = all.filter(function (i) { return i && i.syncStatus !== "sync_failed"; });
+            return targets.reduce(function (chain, item) {
+              return chain.then(function () {
+                return fetch("/api/public/leads", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    clientSubmissionId: item.clientSubmissionId,
+                    slug: item.slug,
+                    source: item.source,
+                    visitorName: item.visitorName,
+                    visitorEmail: item.visitorEmail || "",
+                    visitorPhone: item.visitorPhone || "",
+                    location: item.location || "",
+                    customFields: item.customFields || {},
+                    communicationConsent: item.communicationConsent !== false,
+                    submittedOfflineAt: item.submittedOfflineAt
+                  })
+                }).then(function (res) {
+                  if (res.status === 201 || res.status === 200) {
+                    return removeLead(item.clientSubmissionId);
+                  }
+                  if (res.status === 400 || res.status === 403 || res.status === 404) {
+                    item.syncStatus = "sync_failed";
+                    item.retryCount = (item.retryCount || 0) + 1;
+                    item.lastError = "Server rejected (" + res.status + ")";
+                    return saveLead(item);
+                  }
+                  item.syncStatus = "pending_sync";
+                  item.retryCount = (item.retryCount || 0) + 1;
+                  return saveLead(item);
+                }).catch(function () {
+                  item.syncStatus = "pending_sync";
+                  item.retryCount = (item.retryCount || 0) + 1;
+                  return saveLead(item);
+                });
+              });
+            }, Promise.resolve());
+          }).finally(function () {
+            flushing = false;
+            syncBtn.disabled = false;
+            syncBtn.textContent = "Sync Now";
+            return refreshQueueBar();
+          });
+        }
+
+        function showError(msg) {
+          formError.textContent = msg;
+          formError.style.display = "block";
+        }
+
+        function showConfirmation(synced) {
+          form.style.display = "none";
+          confirmBox.style.display = "block";
+          if (synced) {
+            confirmIcon.className = "confirm-icon icon-synced";
+            confirmIcon.textContent = "✓";
+            confirmTitle.textContent = "Synced";
+            confirmText.textContent = "Your connection request has been sent.";
+          } else {
+            confirmIcon.className = "confirm-icon icon-pending";
+            confirmIcon.textContent = "•";
+            confirmTitle.textContent = "Pending Sync";
+            confirmText.textContent = "Your details have been saved. Your connection request will be sent when internet is available.";
+          }
+        }
+
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          formError.style.display = "none";
+
+          var name = document.getElementById("f-name").value.trim();
+          var email = document.getElementById("f-email").value.trim();
+          var phone = document.getElementById("f-phone").value.trim();
+          var company = document.getElementById("f-company").value.trim();
+          var designation = document.getElementById("f-designation").value.trim();
+          var consent = document.getElementById("f-consent").checked;
+
+          if (!name) {
+            showError("Please enter your full name.");
+            return;
+          }
+          if (email && !EMAIL_RE.test(email)) {
+            showError("Please enter a valid email address.");
+            return;
+          }
+          if (phone && (/[a-zA-Z]/.test(phone) || phone.replace(/\D/g, "").length < 7)) {
+            showError("Please enter a valid phone number.");
+            return;
+          }
+
+          var customFields = {};
+          if (company) customFields.company = company;
+          if (designation) customFields.designation = designation;
+
+          var entry = {
+            clientSubmissionId: makeId(),
+            slug: rawSlug,
+            source: source,
+            visitorName: name,
+            visitorEmail: email,
+            visitorPhone: phone,
+            location: "",
+            customFields: customFields,
+            communicationConsent: consent,
+            submittedOfflineAt: new Date().toISOString(),
+            syncStatus: "pending_sync",
+            retryCount: 0,
+            lastError: null
+          };
+
+          if (navigator.onLine === false) {
+            submitBtn.disabled = true;
+            saveLead(entry).then(function () {
+              form.reset();
+              submitBtn.disabled = false;
+              refreshQueueBar();
+              showConfirmation(false);
+            });
+            return;
+          }
+
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Sending...";
+          fetch("/api/public/leads", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              clientSubmissionId: entry.clientSubmissionId,
+              slug: entry.slug,
+              source: entry.source,
+              visitorName: entry.visitorName,
+              visitorEmail: entry.visitorEmail,
+              visitorPhone: entry.visitorPhone,
+              location: "",
+              customFields: entry.customFields,
+              communicationConsent: entry.communicationConsent,
+              submittedOfflineAt: null
+            })
+          }).then(function (res) {
+            if (res.status === 201 || res.status === 200) {
+              form.reset();
+              showConfirmation(true);
+              return;
+            }
+            return res.json().catch(function () { return {}; }).then(function (body) {
+              showError(body.error || "Could not submit your details. Please try again.");
+            });
+          }).catch(function () {
+            return saveLead(entry).then(function () {
+              form.reset();
+              refreshQueueBar();
+              showConfirmation(false);
+            });
+          }).finally(function () {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Connect";
+          });
+        });
+
+        anotherBtn.addEventListener("click", function () {
+          confirmBox.style.display = "none";
+          form.style.display = "flex";
+        });
+
+        syncBtn.addEventListener("click", function () {
+          flushPending();
+        });
+
+        window.addEventListener("online", function () {
+          updateOnlineBadge();
+          flushPending();
+        });
+        window.addEventListener("offline", updateOnlineBadge);
+
+        updateOnlineBadge();
+        refreshQueueBar().then(function () {
+          if (navigator.onLine !== false) flushPending();
+        });
+      })();
+    </script>
+  </body>
+</html>
