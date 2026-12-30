@@ -93,35 +93,19 @@ describe("Offline QR code & Lead Capture PWA support", () => {
     expect(readOfflineLeadQueue("alice-dev")[0].syncStatus).toBe("sync_failed");
   });
 
-  it("keeps the service worker security-first and serves /offline-lead.html for uncached /p/* offline QR scans", () => {
+  it("keeps the service worker security-first (never caches /api/* or protected workspace routes)", () => {
     const sw = readFile("public/sw.js");
     const offlineHtml = readFile("public/offline.html");
-    const offlineLead = readFile("public/offline-lead.html");
     const manifest = readFile("public/manifest.webmanifest");
 
-    expect(sw).toContain('"/offline-lead.html"');
     expect(sw).toContain('"/api/"');
     expect(sw).toContain('"/dashboard"');
     expect(sw).toContain('"/profile"');
     expect(sw).toContain('"/workspaces"');
     expect(sw).toContain('"/p/"');
-    expect(sw).toContain('caches.match("/offline-lead.html")');
+    expect(sw).toContain('"/offline.html"');
     expect(offlineHtml).toContain("No lead was submitted");
     expect(manifest).toContain('"name": "Avtive"');
-
-    // Offline HTML lead capture form must be self-contained with zero external assets
-    expect(offlineLead).not.toMatch(/https?:\/\//i);
-    expect(offlineLead).toContain("Full Name");
-    expect(offlineLead).toContain("Email");
-    expect(offlineLead).toContain("Phone Number");
-    expect(offlineLead).toContain("Company");
-    expect(offlineLead).toContain("Designation");
-    expect(offlineLead).toContain("avtive-offline-db");
-    expect(offlineLead).toContain("pending_leads");
-    expect(offlineLead).toContain("/api/public/leads");
-    expect(offlineLead).toContain(
-      "Your details have been saved. Your connection request will be sent when internet is available."
-    );
   });
 
   it("displays exact offline save message and caches QR PNGs offline in DashboardShareModal", () => {
@@ -133,7 +117,7 @@ describe("Offline QR code & Lead Capture PWA support", () => {
     );
 
     expect(modal.replace(/\s+/g, " ")).toContain(
-      "Your details have been saved. Your connection request will be sent when internet is available."
+      "Lead saved successfully. It will sync automatically when you&apos;re back online."
     );
     expect(modal).toContain("Pending Sync");
     expect(modal).toContain("Sync Failed");

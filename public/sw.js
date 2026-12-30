@@ -9,11 +9,10 @@
  * - Falls back to /offline.html honestly for uncached first-time offline visits.
  */
 
-const STATIC_CACHE = "avtive-static-v2";
-const PUBLIC_CARD_CACHE = "avtive-public-cards-v2";
+const STATIC_CACHE = "avtive-static-v1";
+const PUBLIC_CARD_CACHE = "avtive-public-cards-v1";
 
 const PRECACHE_URLS = [
-  "/offline-lead.html",
   "/offline.html",
   "/favicon.png",
   "/manifest.webmanifest",
@@ -54,8 +53,7 @@ function isStaticAsset(pathname) {
     pathname.startsWith("/launching/") ||
     pathname === "/favicon.png" ||
     pathname === "/manifest.webmanifest" ||
-    pathname === "/offline.html" ||
-    pathname === "/offline-lead.html"
+    pathname === "/offline.html"
   );
 }
 
@@ -144,9 +142,6 @@ self.addEventListener("fetch", (event) => {
           if (exact) return exact;
           const byPath = await caches.match(url.origin + pathname);
           if (byPath) return byPath;
-          // Serve self-contained offline HTML lead capture form preserving /p/{slug}?src=qr URL
-          const offlineLeadForm = await caches.match("/offline-lead.html");
-          if (offlineLeadForm) return offlineLeadForm;
           const offlinePage = await caches.match("/offline.html");
           return offlinePage || new Response("Offline", { status: 503 });
         })
