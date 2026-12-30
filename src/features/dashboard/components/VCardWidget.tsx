@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Check, Copy, IdCard, Lock, Pencil, QrCode, Share2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
+import { resolveCanonicalPublicOrigin } from "@/lib/public-origin";
 import { DashboardShareModal } from "./DashboardShareModal";
 
 type VCardTab = "profile" | "invite" | "share";
@@ -39,13 +40,14 @@ export function VCardWidget({
   const [copied, setCopied] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const subtitle = [title, organization].filter(Boolean).join(", ");
-  const relativeCardPath = `/p/${encodeURIComponent(publicSlug)}`;
-  const canShare = profileCompletionPercent >= 100;
+  const relativeCardPath = publicSlug
+    ? `/p/${encodeURIComponent(publicSlug)}`
+    : "";
+  const canShare = profileCompletionPercent >= 100 && Boolean(publicSlug);
 
   const handleCopyCardLink = async () => {
     if (!canShare) return;
-    const origin =
-      typeof window !== "undefined" ? window.location.origin : "";
+    const origin = resolveCanonicalPublicOrigin();
     const fullUrl = `${origin}${relativeCardPath}?src=qr`;
     try {
       await navigator.clipboard.writeText(fullUrl);
