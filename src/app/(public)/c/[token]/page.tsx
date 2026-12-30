@@ -58,7 +58,6 @@ export default async function ConnectionResponsePage({
         </div>
 
         <ConnectionResponseCard
-          token={cleanToken}
           ownerName={summary.owner_name || "Avtive Member"}
           ownerTitle={summary.owner_title ?? null}
           ownerSlug={summary.owner_slug ?? null}

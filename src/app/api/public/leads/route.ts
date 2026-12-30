@@ -93,9 +93,6 @@ export async function POST(request: NextRequest) {
   const ipHash = sha256Hex(clientIp).slice(0, 24);
   const rateKey = `lead:${data.slug}:${ipHash}`;
 
-  const responseToken = crypto.randomBytes(24).toString("hex");
-  const responseTokenHash = sha256Hex(responseToken);
-
   try {
     const admin = createAdminClient();
     const { data: rpcResult, error, status: rpcStatus } = await admin.rpc(
@@ -112,7 +109,9 @@ export async function POST(request: NextRequest) {
         p_custom_fields: data.customFields,
         p_communication_consent: data.communicationConsent,
         p_submitted_offline_at: data.submittedOfflineAt ?? null,
-        p_response_token_hash: responseTokenHash,
+        // Never issue a visitor-side self-approval token; only the profile owner
+        // can accept or reject incoming connection requests from their dashboard.
+        p_response_token_hash: null,
       }
     );
 
@@ -204,7 +203,6 @@ export async function POST(request: NextRequest) {
             connectionId: result.connection_id ?? null,
             followUpScheduled: Boolean(result.follow_up_scheduled),
             notificationEmailSent,
-            responseUrl: `/c/${responseToken}`,
           },
           { status: 201 }
         );

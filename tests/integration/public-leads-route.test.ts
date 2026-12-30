@@ -182,7 +182,7 @@ describe("Public Leads & Connection Response API routes (hardened)", () => {
     expect(json.status).toBe("created");
     expect(json.connectionId).toBe("conn-1");
     expect(json.followUpScheduled).toBe(true);
-    expect(json.responseUrl).toMatch(/^\/c\/[a-f0-9]{48}$/);
+    expect(json.responseUrl).toBeUndefined();
     expect(serverCreateClientMock).not.toHaveBeenCalled();
 
     expect(rpcMock).toHaveBeenCalledWith(
@@ -192,6 +192,7 @@ describe("Public Leads & Connection Response API routes (hardened)", () => {
         p_source: "qr_code",
         p_client_submission_id: "client-sub-0001",
         p_visitor_name: "Taylor Morgan",
+        p_response_token_hash: null,
         p_rate_key: expect.stringMatching(new RegExp(`^lead:${workspaceSlug}:[a-f0-9]{24}$`)),
       })
     );
@@ -267,79 +268,12 @@ describe("Public Leads & Connection Response API routes (hardened)", () => {
     expect(disabledRes.status).toBe(403);
   });
 
-  it("records recipient Accept / Reject via service_role RPC, blocks replay (409), expiry (410), and rate limit (429)", async () => {
-    rpcMock
-      .mockResolvedValueOnce({ data: { allowed: true, hits: 1, limit: 20 }, error: null })
-      .mockResolvedValueOnce({
-        data: {
-          status: "updated",
-          decision: "accepted",
-          owner_name: "Alex Rivera",
-          contact_name: "Taylor Morgan",
-        },
-        error: null,
-      });
-
-    const res = await respondConnectionPost(
-      makeJsonRequest("http://localhost:3000/api/public/connections/respond", {
-        token: "a".repeat(48),
-        decision: "accepted",
-      })
-    );
-
-    expect(res.status).toBe(200);
-    const json = await res.json();
-    expect(json.decision).toBe("accepted");
-    expect(rpcMock).toHaveBeenCalledWith(
-      "check_public_rate_limit",
-      expect.objectContaining({
-        p_bucket_key: expect.stringMatching(/^conn-respond:[a-f0-9]{24}$/),
-      })
-    );
-    expect(rpcMock).toHaveBeenCalledWith(
-      "respond_to_connection",
-      expect.objectContaining({
-        p_decision: "accepted",
-        p_token_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
-      })
-    );
-
-    // Replay blocked (409)
-    rpcMock
-      .mockResolvedValueOnce({ data: { allowed: true, hits: 2, limit: 20 }, error: null })
-      .mockResolvedValueOnce({
-        data: { status: "already_responded", decision: "accepted" },
-        error: null,
-      });
-    const replayRes = await respondConnectionPost(
-      makeJsonRequest("http://localhost:3000/api/public/connections/respond", {
-        token: "a".repeat(48),
-        decision: "rejected",
-      })
-    );
-    expect(replayRes.status).toBe(409);
-
-    // Expired link (410)
-    rpcMock
-      .mockResolvedValueOnce({ data: { allowed: true, hits: 3, limit: 20 }, error: null })
-      .mockResolvedValueOnce({ data: { status: "expired" }, error: null });
-    const expiredRes = await respondConnectionPost(
-      makeJsonRequest("http://localhost:3000/api/public/connections/respond", {
-        token: "b".repeat(48),
-        decision: "accepted",
-      })
-    );
-    expect(expiredRes.status).toBe(410);
-
-    // Rate limited (429)
-    rpcMock.mockResolvedValueOnce({ data: { allowed: false, hits: 21, limit: 20 }, error: null });
-    const limitedRes = await respondConnectionPost(
-      makeJsonRequest("http://localhost:3000/api/public/connections/respond", {
-        token: "c".repeat(48),
-        decision: "accepted",
-      })
-    );
-    expect(limitedRes.status).toBe(429);
+  it("blocks public visitor self-accept and self-reject requests with 403 without invoking respond_to_connection", async () => {
+    const acceptRes = await respondConnectionPost();
+    expect(acceptRes.status).toBe(403);
+    const json = await acceptRes.json();
+    expect(json.error).toMatch(/only the profile owner/i);
+    expect(rpcMock).not.toHaveBeenCalled();
   });
 
   it("returns 502 and logs sanitized server diagnostics without PII on invalid API key or permission errors", async () => {

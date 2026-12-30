@@ -8,7 +8,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import Link from "next/link";
 import {
   CheckCircle2,
   CloudOff,
@@ -53,7 +52,6 @@ type SubmitState =
   | {
       kind: "synced";
       duplicate: boolean;
-      responseUrl: string | null;
       followUpScheduled: boolean;
     }
   | { kind: "queued_offline"; queuedCount: number }
@@ -111,7 +109,6 @@ export function PublicLeadCaptureModal({
           kind: "synced",
           duplicate:
             result.syncedIds.length === 0 && result.duplicateIds.length > 0,
-          responseUrl: null,
           followUpScheduled: false,
         });
       }
@@ -319,7 +316,6 @@ export function PublicLeadCaptureModal({
 
       const data = (await response.json().catch(() => null)) as {
         status?: string;
-        responseUrl?: string | null;
         followUpScheduled?: boolean;
         error?: string;
       } | null;
@@ -329,7 +325,6 @@ export function PublicLeadCaptureModal({
         setSubmitState({
           kind: "synced",
           duplicate: response.status === 200,
-          responseUrl: data?.responseUrl ?? null,
           followUpScheduled: Boolean(data?.followUpScheduled),
         });
         return;
@@ -426,27 +421,18 @@ export function PublicLeadCaptureModal({
               <h3 className="text-base font-semibold text-gray-900">
                 {submitState.duplicate
                   ? "Already Synced"
-                  : "Contact Shared with " + ownerName}
+                  : "Your connection request has been sent successfully."}
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-gray-600">
                 {submitState.duplicate
-                  ? "Your contact submission was already synchronized — no duplicate connection was created."
-                  : `Your details were saved to ${ownerName}'s Avtive connections as pending.${
+                  ? "Your contact submission was already synchronized — no duplicate connection request was created."
+                  : `Your request is pending approval from ${ownerName}.${
                       submitState.followUpScheduled
                         ? " A follow-up has been scheduled."
                         : ""
                     }`}
               </p>
             </div>
-
-            {submitState.responseUrl ? (
-              <Link
-                href={submitState.responseUrl}
-                className="inline-flex h-10 w-full items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-xs font-semibold text-[#335CFF] hover:bg-blue-100"
-              >
-                Confirm or Manage Connection Status
-              </Link>
-            ) : null}
 
             <button
               type="button"
@@ -593,15 +579,6 @@ export function PublicLeadCaptureModal({
                 {submitState.message}
               </p>
             ) : null}
-
-            <div className="rounded-xl border border-gray-200 bg-[#F9FAFB] px-3 py-2.5 text-xs text-gray-700">
-              <p className="font-semibold text-gray-900">
-                Would you like to confirm this connection?
-              </p>
-              <p className="mt-0.5 text-[11px] text-gray-500">
-                Submitting sends a pending connection request to {ownerName}.
-              </p>
-            </div>
 
             <button
               type="submit"

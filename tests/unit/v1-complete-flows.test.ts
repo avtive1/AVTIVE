@@ -36,7 +36,9 @@ describe("AVTIVE V1 — Complete Product Flows", () => {
     expect(modal).toContain('document.documentElement.style.overflow = "hidden"');
     expect(modal).toContain('document.body.style.overflow = "hidden"');
     expect(modal).toContain('document.body.style.overscrollBehavior = "none"');
-    expect(modal).toContain("Would you like to confirm this connection?");
+    expect(modal).not.toContain("Would you like to confirm this connection?");
+    expect(modal).not.toContain("Confirm or Manage Connection Status");
+    expect(modal).toContain("Your connection request has been sent successfully.");
   });
 
   it("includes the centralized official Avtive logo in all transactional emails", () => {
