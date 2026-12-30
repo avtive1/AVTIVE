@@ -35,7 +35,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { PhoneInput } from "@/components/ui/phone-input";
 import { useActionFeedback } from "@/hooks/useActionFeedback";
 import { Textarea } from "@/components/ui/textarea";
 import { DashboardToolShell } from "@/features/dashboard/components/DashboardToolShell";
@@ -65,6 +64,7 @@ import {
   revokeViewerShareAction,
   revokeWorkspaceInvitationAction,
   revokeWorkspaceShareLinkAction,
+  setWorkspaceInviteSharingAction,
   setWorkspaceLifecycleAction,
   shareWithViewerAction,
   switchActiveWorkspaceAction,
@@ -123,6 +123,18 @@ const VIEWER_MODULES: {
   { key: "follow_ups", label: "Follow-ups" },
 ];
 
+function summarizeDefaultPermissions(role: WorkspaceRole): string[] {
+  const defaults = DEFAULT_ROLE_PERMISSIONS[role];
+  const lines: string[] = [];
+  for (const mod of WORKSPACE_MODULES) {
+    const acts = defaults[mod.key] ?? [];
+    if (acts.length === 0) continue;
+    const labels = acts.map((a) => PERMISSION_ACTION_LABELS[a] ?? a).join(", ");
+    lines.push(`${mod.label}: ${labels}`);
+  }
+  return lines;
+}
+
 /**
  * Simplified V1 Workspace Management organized into 5 clear sections:
  * Overview · Members · Invitations · Permissions · Advanced Settings.
@@ -167,10 +179,6 @@ export function WorkspacesManager({
   );
   const [createDescription, setCreateDescription] = useState("");
   const [createIconUrl, setCreateIconUrl] = useState<string | null>(null);
-  const [createContactEmail, setCreateContactEmail] = useState("");
-  const [createCountryCode, setCreateCountryCode] = useState("+1");
-  const [createPhone, setCreatePhone] = useState("");
-  const [createPhoneError, setCreatePhoneError] = useState("");
   const [creating, setCreating] = useState(false);
 
   // Invite Member modal state
@@ -187,6 +195,7 @@ export function WorkspacesManager({
   const [showCustomInvitePerms, setShowCustomInvitePerms] = useState(false);
   const [inviteCustomPerms, setInviteCustomPerms] =
     useState<WorkspaceModulePermissions>({});
+  const [grantPriorData, setGrantPriorData] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [latestInviteBanner, setLatestInviteBanner] = useState<{
     email: string;
@@ -237,14 +246,6 @@ export function WorkspacesManager({
   const [editIconUrl, setEditIconUrl] = useState<string | null>(
     activeWs.iconUrl
   );
-  const [editContactEmail, setEditContactEmail] = useState(
-    activeWs.contactEmail ?? ""
-  );
-  const [editCountryCode, setEditCountryCode] = useState(
-    activeWs.contactCountryCode || "+1"
-  );
-  const [editPhone, setEditPhone] = useState(activeWs.contactPhone ?? "");
-  const [editPhoneError, setEditPhoneError] = useState("");
   const editSignature = useMemo(
     () =>
       JSON.stringify({
@@ -253,20 +254,8 @@ export function WorkspacesManager({
         editType,
         editDescription,
         editIconUrl,
-        editContactEmail,
-        editCountryCode,
-        editPhone,
       }),
-    [
-      activeWs.id,
-      editName,
-      editType,
-      editDescription,
-      editIconUrl,
-      editContactEmail,
-      editCountryCode,
-      editPhone,
-    ]
+    [activeWs.id, editName, editType, editDescription, editIconUrl]
   );
   const editSaveFeedback = useActionFeedback(editSignature);
   const savingEdit = editSaveFeedback.isPending;
@@ -279,6 +268,10 @@ export function WorkspacesManager({
   const [transferTargetUserId, setTransferTargetUserId] = useState("");
   const [confirmTransfer, setConfirmTransfer] = useState(false);
 
+  const [allowInviteSharing, setAllowInviteSharing] = useState(
+    Boolean(activeWs.allowMemberInviteSharing)
+  );
+  const [savingInviteSharing, setSavingInviteSharing] = useState(false);
   const [hasActiveShareLink, setHasActiveShareLink] = useState(
     Boolean(activeWs.hasShareInviteLink)
   );
@@ -291,6 +284,7 @@ export function WorkspacesManager({
   );
   if (prevInviteSharingWsId !== activeWs.id) {
     setPrevInviteSharingWsId(activeWs.id);
+    setAllowInviteSharing(Boolean(activeWs.allowMemberInviteSharing));
     setHasActiveShareLink(Boolean(activeWs.hasShareInviteLink));
     setShareInviteUrl("");
   }
@@ -364,6 +358,27 @@ export function WorkspacesManager({
     await handleCopyShareLink();
   };
 
+  const handleToggleInviteSharing = async () => {
+    const nextValue = !allowInviteSharing;
+    setSavingInviteSharing(true);
+    setFeedback(null);
+    try {
+      const res = await setWorkspaceInviteSharingAction({
+        workspaceId: activeWs.id,
+        allowMemberInviteSharing: nextValue,
+      });
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.formError });
+        return;
+      }
+      setAllowInviteSharing(nextValue);
+      setFeedback({ type: "success", text: res.message });
+      router.refresh();
+    } finally {
+      setSavingInviteSharing(false);
+    }
+  };
+
   const handleReviewJoinRequest = async (
     requestId: string,
     decision: "accepted" | "rejected"
@@ -390,7 +405,7 @@ export function WorkspacesManager({
   const editLogoInputRef = useRef<HTMLInputElement | null>(null);
 
   // Sync active workspace inputs cleanly without useEffect setState
-  const currentActiveKey = `${activeWs.id}|${activeWs.name}|${activeWs.workspaceType ?? ""}|${activeWs.description ?? ""}|${activeWs.iconUrl ?? ""}|${activeWs.contactEmail ?? ""}|${activeWs.contactCountryCode ?? ""}|${activeWs.contactPhone ?? ""}`;
+  const currentActiveKey = `${activeWs.id}|${activeWs.name}|${activeWs.workspaceType ?? ""}|${activeWs.description ?? ""}|${activeWs.iconUrl ?? ""}`;
   const [prevActiveKey, setPrevActiveKey] = useState(currentActiveKey);
   if (prevActiveKey !== currentActiveKey) {
     setPrevActiveKey(currentActiveKey);
@@ -400,10 +415,6 @@ export function WorkspacesManager({
     );
     setEditDescription(activeWs.description ?? "");
     setEditIconUrl(activeWs.iconUrl);
-    setEditContactEmail(activeWs.contactEmail ?? "");
-    setEditCountryCode(activeWs.contactCountryCode || "+1");
-    setEditPhone(activeWs.contactPhone ?? "");
-    setEditPhoneError("");
     setConfirmLifecycle(null);
     setConfirmTransfer(false);
     setLatestInviteBanner(null);
@@ -501,7 +512,6 @@ export function WorkspacesManager({
   const handleCreateWorkspace = async (e: FormEvent) => {
     e.preventDefault();
     setCreating(true);
-    setCreatePhoneError("");
     setFeedback(null);
     try {
       const res = await createWorkspaceAction({
@@ -509,25 +519,15 @@ export function WorkspacesManager({
         workspaceType: createType,
         description: createDescription,
         iconUrl: createIconUrl,
-        contactEmail: createContactEmail,
-        contactCountryCode: createCountryCode,
-        contactPhone: createPhone,
         switchImmediately: true,
       });
       if (!res.ok) {
-        if (res.fieldErrors?.contactPhone) {
-          setCreatePhoneError(res.fieldErrors.contactPhone);
-        }
         setFeedback({ type: "error", text: res.formError });
         return;
       }
       setCreateName("");
       setCreateDescription("");
       setCreateIconUrl(null);
-      setCreateContactEmail("");
-      setCreateCountryCode("+1");
-      setCreatePhone("");
-      setCreatePhoneError("");
       setCreateModalOpen(false);
       setShareInviteUrl("");
       setHasActiveShareLink(false);
@@ -539,6 +539,7 @@ export function WorkspacesManager({
       setInviteRole("member");
       setInviteDept("");
       setShowCustomInvitePerms(false);
+      setGrantPriorData(false);
       setInviteModalOpen(true);
       router.refresh();
     } finally {
@@ -560,6 +561,7 @@ export function WorkspacesManager({
         ])
       )
     );
+    setGrantPriorData(false);
     setFeedback(null);
     setInviteModalOpen(true);
   };
@@ -604,7 +606,8 @@ export function WorkspacesManager({
         departmentName:
           inviteRole === "manager" || inviteRole === "member" ? inviteDept : "",
         modulePermissions: showCustomInvitePerms ? inviteCustomPerms : undefined,
-        grantPriorDataAccess: false,
+        grantPriorDataAccess:
+          activeWs.role === "owner" ? grantPriorData : false,
       });
       if (!res.ok) {
         setFeedback({ type: "error", text: res.formError });
@@ -789,7 +792,6 @@ export function WorkspacesManager({
     e.preventDefault();
     if (savingEdit) return;
     editSaveFeedback.start();
-    setEditPhoneError("");
     setFeedback(null);
     try {
       const res = await updateWorkspaceAction({
@@ -798,15 +800,9 @@ export function WorkspacesManager({
         workspaceType: activeWs.isPersonal ? "personal" : editType,
         description: editDescription,
         iconUrl: editIconUrl,
-        contactEmail: editContactEmail,
-        contactCountryCode: editCountryCode,
-        contactPhone: editPhone,
       });
       if (!res.ok) {
         editSaveFeedback.fail();
-        if (res.fieldErrors?.contactPhone) {
-          setEditPhoneError(res.fieldErrors.contactPhone);
-        }
         setFeedback({ type: "error", text: res.formError });
         return;
       }
@@ -894,7 +890,7 @@ export function WorkspacesManager({
       badge: pendingInvites.length > 0 ? pendingInvites.length : undefined,
     },
     { id: "permissions", label: "Permissions", icon: Shield },
-    { id: "settings", label: "Settings", icon: Settings2 },
+    { id: "settings", label: "Advanced Settings", icon: Settings2 },
   ];
 
   return (
@@ -902,7 +898,7 @@ export function WorkspacesManager({
       profile={profile}
       notifications={notifications}
       title="Workspaces"
-      subtitle="Manage your team, invite members, and control access."
+      subtitle="Switch between your Personal Workspace and business or team workspaces, manage collaborators, and control access."
       badge={`${ownedWorkspaceCount}/${MAX_WORKSPACES_PER_USER} Owned`}
       activeNav="workspaces"
     >
@@ -1050,8 +1046,8 @@ export function WorkspacesManager({
                   <p className="mt-1 text-xs text-gray-500">
                     {activeWs.description ||
                       (activeWs.isPersonal
-                        ? "Your private personal card and contacts."
-                        : "Shared team workspace for cards and contacts.")}
+                        ? "Your default Personal Workspace keeps your personal digital card, contacts, and notes private."
+                        : "Dedicated workspace with isolated cards, contacts, Connection History, Smart Notes, and reminders.")}
                   </p>
                 </div>
               </div>
@@ -1095,7 +1091,8 @@ export function WorkspacesManager({
                     Your Workspaces ({workspaces.length})
                   </h3>
                   <p className="text-xs text-gray-500">
-                    Choose a workspace to switch cards, contacts, and settings.
+                    Switching workspaces updates your digital card, contacts,
+                    Connection History, Smart Notes, and AI context immediately.
                   </p>
                 </div>
                 <span className="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-medium text-gray-600">
@@ -1468,6 +1465,37 @@ export function WorkspacesManager({
               </div>
             ) : null}
 
+            {canManageMembers && !activeWs.isPersonal ? (
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-[#F9FAFB] p-4">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-gray-900">
+                    Member Invite-Link Sharing
+                  </p>
+                  <p className="mt-0.5 text-xs text-gray-500">
+                    Allow authorized team members to share workspace invitation
+                    links. Receiving a link never grants automatic access —
+                    Owner or Admin approval is always required.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={allowInviteSharing}
+                  disabled={savingInviteSharing}
+                  onClick={() => void handleToggleInviteSharing()}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-60 ${
+                    allowInviteSharing ? "bg-[#335CFF]" : "bg-gray-300"
+                  }`}
+                >
+                  <span
+                    className={`inline-block size-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                      allowInviteSharing ? "translate-x-6" : "translate-x-1"
+                    }`}
+                  />
+                </button>
+              </div>
+            ) : null}
+
             {canManageMembers && !activeWs.isPersonal && joinRequests.length > 0 ? (
               <div className="mb-5 rounded-xl border border-gray-200 bg-white p-4">
                 <div className="mb-3">
@@ -1667,15 +1695,18 @@ export function WorkspacesManager({
           <div className="space-y-5">
             <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs">
               <h2 className="text-base font-semibold text-gray-900">
-                Roles &amp; Permissions
+                Workspace Roles &amp; Default Permissions
               </h2>
               <p className="mt-1 text-xs text-gray-500">
-                Simple roles make it clear who can manage your team.
+                Avtive uses five fixed roles so permissions stay predictable and
+                secure. Custom overrides can narrow access but can never promote
+                a role beyond its maximum authority.
               </p>
 
               <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
                 {WORKSPACE_ROLES.map((roleKey) => {
                   const meta = WORKSPACE_ROLE_DETAILS[roleKey];
+                  const summaryLines = summarizeDefaultPermissions(roleKey);
                   return (
                     <div
                       key={roleKey}
@@ -1692,6 +1723,18 @@ export function WorkspacesManager({
                       <p className="mt-1.5 text-xs leading-relaxed text-gray-600">
                         {meta.details}
                       </p>
+                      {summaryLines.length > 0 ? (
+                        <ul className="mt-3 space-y-1 border-t border-gray-200/80 pt-2.5 text-[11px] text-gray-600">
+                          {summaryLines.map((line) => (
+                            <li key={line}>• {line}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="mt-3 border-t border-gray-200/80 pt-2.5 text-[11px] font-medium text-amber-800">
+                          Zero default access — Owner or Admin shares specific
+                          modules below.
+                        </p>
+                      )}
                     </div>
                   );
                 })}
@@ -1836,14 +1879,14 @@ export function WorkspacesManager({
         {/* TAB 5: ADVANCED WORKSPACE SETTINGS */}
         {activeTab === "settings" ? (
           <div className="space-y-5">
-            {/* Edit Team Information */}
+            {/* Edit Workspace Details */}
             {canEditActive ? (
               <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-2xs">
                 <h2 className="text-base font-semibold text-gray-900">
-                  Team Information
+                  Workspace Details
                 </h2>
                 <p className="mt-0.5 text-xs text-gray-500">
-                  Update the name, logo, and contact info for{" "}
+                  Update the name, category, description, or logo shown for{" "}
                   <strong>{activeWs.name}</strong>.
                 </p>
 
@@ -1854,7 +1897,7 @@ export function WorkspacesManager({
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label htmlFor="edit-ws-name" className="text-xs">
-                        Team Name
+                        Workspace Name
                       </Label>
                       <Input
                         id="edit-ws-name"
@@ -1867,7 +1910,7 @@ export function WorkspacesManager({
                     {!activeWs.isPersonal ? (
                       <div className="space-y-1.5">
                         <Label htmlFor="edit-ws-type" className="text-xs">
-                          Team Type
+                          Workspace Type
                         </Label>
                         <select
                           id="edit-ws-type"
@@ -1883,41 +1926,6 @@ export function WorkspacesManager({
                         </select>
                       </div>
                     ) : null}
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="edit-ws-email" className="text-xs">
-                        Contact Email (optional)
-                      </Label>
-                      <Input
-                        id="edit-ws-email"
-                        type="email"
-                        maxLength={254}
-                        placeholder="team@company.com"
-                        value={editContactEmail}
-                        onChange={(e) => setEditContactEmail(e.target.value)}
-                        className="h-10 rounded-xl text-sm"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="edit-ws-phone" className="text-xs">
-                        Phone Number (optional)
-                      </Label>
-                      <PhoneInput
-                        id="edit-ws-phone"
-                        size="md"
-                        countryCode={editCountryCode}
-                        phone={editPhone}
-                        error={editPhoneError}
-                        onChange={({ countryCode, phone }) => {
-                          setEditCountryCode(countryCode);
-                          setEditPhone(phone);
-                          if (editPhoneError) setEditPhoneError("");
-                        }}
-                        placeholder="Team phone number"
-                      />
-                    </div>
                   </div>
 
                   <div className="space-y-1.5">
@@ -2278,40 +2286,6 @@ export function WorkspacesManager({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="create-ws-email" className="text-xs">
-                  Contact Email (optional)
-                </Label>
-                <Input
-                  id="create-ws-email"
-                  type="email"
-                  maxLength={254}
-                  placeholder="team@company.com"
-                  value={createContactEmail}
-                  onChange={(e) => setCreateContactEmail(e.target.value)}
-                  className="h-10 rounded-xl text-sm"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="create-ws-phone" className="text-xs">
-                  Phone Number (optional)
-                </Label>
-                <PhoneInput
-                  id="create-ws-phone"
-                  size="md"
-                  countryCode={createCountryCode}
-                  phone={createPhone}
-                  error={createPhoneError}
-                  onChange={({ countryCode, phone }) => {
-                    setCreateCountryCode(countryCode);
-                    setCreatePhone(phone);
-                    if (createPhoneError) setCreatePhoneError("");
-                  }}
-                  placeholder="Team phone number"
-                />
-              </div>
-
-              <div className="space-y-1.5">
                 <Label htmlFor="create-ws-desc" className="text-xs">
                   Description (optional)
                 </Label>
@@ -2644,7 +2618,7 @@ export function WorkspacesManager({
                   >
                     <span className="inline-flex items-center gap-1.5">
                       <SlidersHorizontal className="size-3.5 text-[#335CFF]" />
-                      <span>Adjust access (optional)</span>
+                      <span>Customize Permissions (optional)</span>
                     </span>
                     {showCustomInvitePerms ? (
                       <ChevronUp className="size-4 text-gray-400" />
@@ -2697,6 +2671,21 @@ export function WorkspacesManager({
                     </div>
                   ) : null}
                 </div>
+              ) : null}
+
+              {activeWs.role === "owner" ? (
+                <label className="flex items-start gap-2 text-xs text-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={grantPriorData}
+                    onChange={(e) => setGrantPriorData(e.target.checked)}
+                    className="mt-0.5 size-3.5 rounded border-gray-300 text-[#335CFF]"
+                  />
+                  <span>
+                    If this person previously belonged to this workspace,
+                    restore access to their prior workspace records.
+                  </span>
+                </label>
               ) : null}
 
               <div className="flex justify-end gap-2 pt-2">

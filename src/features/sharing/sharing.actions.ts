@@ -65,28 +65,6 @@ export async function saveSharingConfigAction(
   }
 
   const data = parsed.data;
-  // Temporarily block writes for Badge, Virtual Background, and Email Signature (Coming Soon).
-  // QR code settings (qrColor, qrStyle, qrLogoUrl) remain fully active.
-  const touchesComingSoonFeature =
-    data.badgeType !== undefined ||
-    data.badgeFields !== undefined ||
-    data.badgeCta !== undefined ||
-    data.vbColor !== undefined ||
-    data.vbFields !== undefined ||
-    data.vbSource !== undefined ||
-    data.vbImageUrl !== undefined ||
-    data.sigAvatarUrl !== undefined ||
-    data.sigBannerUrl !== undefined ||
-    data.sigLinkUrl !== undefined ||
-    data.sigFields !== undefined ||
-    data.sigDisclaimer !== undefined;
-  if (touchesComingSoonFeature) {
-    return {
-      ok: false,
-      formError: "This sharing feature is coming soon.",
-    };
-  }
-
   const payload: SharingInsert = {
     user_id: user.id,
     workspace_id: wsCtx.workspaceId,

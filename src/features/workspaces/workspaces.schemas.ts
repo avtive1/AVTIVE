@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { validateAndNormalizePhone } from "@/lib/validation/phone";
 import type { WorkspaceRole } from "./workspaces.types";
 
 export const WORKSPACE_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -105,32 +104,7 @@ export const createWorkspaceSchema = z.object({
     .optional()
     .nullable()
     .or(z.literal("")),
-  contactEmail: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .email("Please enter a valid contact email.")
-    .max(254)
-    .optional()
-    .nullable()
-    .or(z.literal("")),
-  contactCountryCode: z.string().trim().max(8).optional().nullable(),
-  contactPhone: z.string().trim().max(30).optional().nullable(),
   switchImmediately: z.boolean().optional().default(true),
-}).superRefine((data, ctx) => {
-  if (data.contactPhone && data.contactPhone.trim()) {
-    const check = validateAndNormalizePhone({
-      countryCode: data.contactCountryCode,
-      phone: data.contactPhone,
-    });
-    if (!check.valid) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["contactPhone"],
-        message: check.message,
-      });
-    }
-  }
 });
 
 export const updateWorkspaceSchema = z.object({
@@ -160,31 +134,6 @@ export const updateWorkspaceSchema = z.object({
     .optional()
     .nullable()
     .or(z.literal("")),
-  contactEmail: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .email("Please enter a valid contact email.")
-    .max(254)
-    .optional()
-    .nullable()
-    .or(z.literal("")),
-  contactCountryCode: z.string().trim().max(8).optional().nullable(),
-  contactPhone: z.string().trim().max(30).optional().nullable(),
-}).superRefine((data, ctx) => {
-  if (data.contactPhone && data.contactPhone.trim()) {
-    const check = validateAndNormalizePhone({
-      countryCode: data.contactCountryCode,
-      phone: data.contactPhone,
-    });
-    if (!check.valid) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["contactPhone"],
-        message: check.message,
-      });
-    }
-  }
 });
 
 export const inviteMemberSchema = z.object({

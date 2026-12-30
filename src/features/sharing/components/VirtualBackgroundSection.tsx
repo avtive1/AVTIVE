@@ -78,26 +78,81 @@ export function VirtualBackgroundSection({
   };
 
   const handleUploadBg = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
     e.target.value = "";
-    setErrorMessage("Virtual Background is coming soon.");
-    void setUploading;
-    return;
+    if (!file) return;
+
+    setErrorMessage("");
+    setStatusMessage("");
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("kind", "virtual-background");
+      const res = await fetch("/api/profile/media", {
+        method: "POST",
+        body: formData,
+      });
+      const json = (await res.json()) as {
+        ok: boolean;
+        url?: string;
+        error?: string;
+      };
+      if (!res.ok || !json.ok || !json.url) {
+        setErrorMessage(json.error || "Unable to upload background image.");
+        return;
+      }
+      setConfig((prev) => ({
+        ...prev,
+        vbSource: "upload",
+        vbImageUrl: json.url as string,
+      }));
+      setStatusMessage("Custom background uploaded. Click Update to save.");
+    } catch {
+      setErrorMessage("Network error while uploading background.");
+    } finally {
+      setUploading(false);
+    }
   };
 
   const handleSave = async () => {
-    setErrorMessage("Virtual Background is coming soon.");
-    void saveSharingConfigAction;
-    void saveFeedback;
-    void setSavedConfig;
-    void saving;
-    return;
+    if (saving) return;
+    saveFeedback.start();
+    setErrorMessage("");
+    setStatusMessage("");
+    try {
+      const res = await saveSharingConfigAction({
+        vbColor: config.vbColor,
+        vbFields: config.vbFields,
+        vbSource: config.vbSource,
+        vbImageUrl: config.vbImageUrl,
+      });
+      if (!res.ok) {
+        setErrorMessage(res.formError);
+        saveFeedback.fail();
+        return;
+      }
+      setSavedConfig(config);
+      saveFeedback.succeed(configSignature);
+      setStatusMessage("Virtual background settings saved.");
+    } catch {
+      setErrorMessage("Network error while saving virtual background settings.");
+      saveFeedback.fail();
+    }
   };
 
   const handleDownload = async () => {
-    setErrorMessage("Virtual Background is coming soon.");
-    void exportVirtualBackgroundPng;
-    void setDownloading;
-    return;
+    setErrorMessage("");
+    setDownloading(true);
+    try {
+      await exportVirtualBackgroundPng(card, config, bundle.qrProfileUrl);
+    } catch {
+      setErrorMessage(
+        "Unable to export virtual background PNG. Check image permissions or try another background."
+      );
+    } finally {
+      setDownloading(false);
+    }
   };
 
   const previewSlot = (
@@ -170,13 +225,14 @@ export function VirtualBackgroundSection({
 
       <Button
         type="button"
-        disabled
-        aria-disabled="true"
-        tabIndex={-1}
-        className="h-10 w-full cursor-not-allowed gap-2 rounded-xl bg-[#335CFF] text-xs font-semibold text-white opacity-50"
+        disabled={downloading}
+        onClick={() => void handleDownload()}
+        className="h-10 w-full gap-2 rounded-xl bg-[#335CFF] text-xs font-semibold text-white hover:bg-[#294EE0]"
       >
         <Download className="size-4" />
-        <span>Download Background (Coming Soon)</span>
+        <span>
+          {downloading ? "Rendering 1920×1080 PNG..." : "Download Background"}
+        </span>
       </Button>
     </div>
   );
@@ -191,20 +247,7 @@ export function VirtualBackgroundSection({
       sharingTableReady={bundle.sharingTableReady}
       previewSlot={previewSlot}
     >
-      <div className="space-y-4">
-        <div className="flex items-center justify-between gap-2 border-b border-gray-100 pb-3">
-          <h1 className="text-sm font-semibold text-gray-900">
-            Virtual Background
-          </h1>
-          <span className="rounded-full border border-gray-200 bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-500">
-            Coming Soon
-          </span>
-        </div>
-        <fieldset
-          disabled
-          aria-disabled="true"
-          className="pointer-events-none select-none space-y-5 opacity-60"
-        >
+      <div className="space-y-5">
         {/* Accent Color Picker */}
         <div className="space-y-2">
           <p className="text-xs font-semibold text-gray-800">Choose color</p>
@@ -401,7 +444,6 @@ export function VirtualBackgroundSection({
             })}
           </Button>
         </div>
-      </fieldset>
       </div>
     </SharingWorkspaceShell>
   );

@@ -10,7 +10,6 @@ import {
 } from "../leads.types";
 import {
   flushOfflineLeadQueue,
-  hydrateOfflineLeadQueueFromIdb,
   readOfflineLeadQueue,
   subscribeOfflineLeadQueue,
 } from "../offline-queue";
@@ -40,32 +39,23 @@ export function PublicCardClient({
   const [modalOpen, setModalOpen] = useState(
     autoOpenLeadCapture && leadCaptureConfig.enabled
   );
-  const queuedItems = useSyncExternalStore(
+  const queuedCount = useSyncExternalStore(
     subscribeOfflineLeadQueue,
-    () => readOfflineLeadQueue(card.usernameSlug),
-    () => []
-  );
-  const queuedCount = queuedItems.length;
-  const hasSyncFailed = queuedItems.some(
-    (item) => item.syncStatus === "sync_failed"
+    () => readOfflineLeadQueue(card.usernameSlug).length,
+    () => 0
   );
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
-    const syncIfOnline = async () => {
-      const hydrated = await hydrateOfflineLeadQueueFromIdb();
-      const pending = hydrated.filter(
-        (item) =>
-          item.slug === card.usernameSlug && item.syncStatus !== "sync_failed"
-      );
-      if (!navigator.onLine || pending.length === 0) return;
+    const handleOnline = async () => {
+      if (readOfflineLeadQueue(card.usernameSlug).length === 0) return;
       setSyncing(true);
       try {
         const res = await flushOfflineLeadQueue(card.usernameSlug);
         if (res.syncedIds.length > 0 || res.duplicateIds.length > 0) {
           setSyncNotice(
-            `Synced ${res.syncedIds.length + res.duplicateIds.length} lead(s).`
+            `Synchronized ${res.syncedIds.length + res.duplicateIds.length} offline contact submission(s).`
           );
         }
       } finally {
@@ -73,9 +63,8 @@ export function PublicCardClient({
       }
     };
 
-    void syncIfOnline();
-    window.addEventListener("online", syncIfOnline);
-    return () => window.removeEventListener("online", syncIfOnline);
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
   }, [card.usernameSlug]);
 
   const handleManualSync = async () => {
@@ -102,23 +91,19 @@ export function PublicCardClient({
       {queuedCount > 0 ? (
         <div
           role="status"
-          className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
-            hasSyncFailed
-              ? "border-red-200 bg-red-50 text-red-900"
-              : "border-amber-200 bg-amber-50 text-amber-900"
-          }`}
+          className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900"
         >
           <span className="inline-flex items-center gap-1.5">
             <CloudOff className="size-3.5 shrink-0" />
             <span>
-              {queuedCount} {hasSyncFailed ? "Sync Failed" : "Pending Sync"}
+              {queuedCount} offline contact exchange pending sync.
             </span>
           </span>
           <button
             type="button"
             disabled={syncing}
             onClick={() => void handleManualSync()}
-            className="inline-flex items-center gap-1 rounded-md border border-current/20 bg-white px-2 py-1 text-[11px] font-medium hover:bg-gray-50"
+            className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-100"
           >
             <RefreshCw className={`size-3 ${syncing ? "animate-spin" : ""}`} />
             <span>{syncing ? "Syncing..." : "Sync"}</span>

@@ -56,9 +56,6 @@ export type WorkspaceSummary = {
   role: WorkspaceRole;
   departmentName?: string | null;
   modulePermissions?: WorkspaceModulePermissions;
-  contactEmail?: string | null;
-  contactCountryCode?: string | null;
-  contactPhone?: string | null;
   ownerUserId: string;
   createdAt: string;
 };

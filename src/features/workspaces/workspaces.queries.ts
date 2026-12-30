@@ -361,45 +361,12 @@ export const getUserWorkspacesState = cache(async function getUserWorkspacesStat
     }
   }
 
-  // Load optional team contact info stored on workspace_cards
-  const memberWsIds = workspaceRows
-    .filter((row) => membershipByWs.has(row.id))
-    .map((row) => row.id);
-  const cardContactByWs = new Map<
-    string,
-    {
-      contactEmail: string | null;
-      contactCountryCode: string | null;
-      contactPhone: string | null;
-    }
-  >();
-  if (memberWsIds.length > 0) {
-    try {
-      const { data: cardRows } = await supabase
-        .from("workspace_cards")
-        .select(
-          "workspace_id, contact_email, contact_country_code, contact_phone"
-        )
-        .in("workspace_id", memberWsIds);
-      for (const c of cardRows ?? []) {
-        cardContactByWs.set(c.workspace_id, {
-          contactEmail: c.contact_email ?? null,
-          contactCountryCode: c.contact_country_code ?? null,
-          contactPhone: c.contact_phone ?? null,
-        });
-      }
-    } catch {
-      // Leave optional contact fields empty if unavailable
-    }
-  }
-
   // Only surface workspaces with a verified `workspace_members` row so users never see
   // an inaccessible workspace that fails on switch.
   const mappedAll: WorkspaceSummary[] = workspaceRows
     .filter((row) => membershipByWs.has(row.id))
     .map((row) => {
       const mem = membershipByWs.get(row.id)!;
-      const cardContact = cardContactByWs.get(row.id);
       const role: WorkspaceRole = mem.role;
       const status = normalizeLifecycleStatus(row.status, row.archived_at);
       return {
@@ -423,9 +390,6 @@ export const getUserWorkspacesState = cache(async function getUserWorkspacesStat
         role,
         departmentName: mem.departmentName ?? null,
         modulePermissions: mem.modulePermissions ?? {},
-        contactEmail: cardContact?.contactEmail ?? null,
-        contactCountryCode: cardContact?.contactCountryCode ?? null,
-        contactPhone: cardContact?.contactPhone ?? null,
         ownerUserId: row.owner_user_id,
         createdAt: row.created_at,
       };
