@@ -1,7 +1,5 @@
-import { VirtualBackgroundSection } from "@/features/sharing/components/VirtualBackgroundSection";
-import { getSharingWorkspaceBundle } from "@/features/sharing/sharing.queries";
+import { redirect } from "next/navigation";
 
-export default async function SharingVirtualBackgroundPage() {
-  const bundle = await getSharingWorkspaceBundle();
-  return <VirtualBackgroundSection bundle={bundle} />;
+export default function SharingVirtualBackgroundPage() {
+  redirect("/sharing/qr-code");
 }

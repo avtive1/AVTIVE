@@ -26,6 +26,7 @@ const SHARING_MENU_ITEMS: {
   label: string;
   href: string;
   Icon: typeof QrCode;
+  comingSoon?: boolean;
 }[] = [
     {
       id: "qr-code",
@@ -38,18 +39,21 @@ const SHARING_MENU_ITEMS: {
       label: "Create Event Badge",
       href: "/sharing/badge",
       Icon: IdCard,
+      comingSoon: true,
     },
     {
       id: "virtual-background",
       label: "Virtual Background",
       href: "/sharing/virtual-background",
       Icon: ImageIcon,
+      comingSoon: true,
     },
     {
       id: "email-signature",
       label: "Email Signature",
       href: "/sharing/email-signature",
       Icon: Mail,
+      comingSoon: true,
     },
   ];
 
@@ -227,7 +231,24 @@ export function SharingWorkspaceShell({
                   Select Menu
                 </p>
                 <nav aria-label="Sharing tools" className="space-y-1">
-                  {SHARING_MENU_ITEMS.map(({ id, label, href, Icon }) => {
+                  {SHARING_MENU_ITEMS.map(({ id, label, href, Icon, comingSoon }) => {
+                    if (comingSoon) {
+                      return (
+                        <div
+                          key={id}
+                          aria-disabled="true"
+                          className="flex cursor-not-allowed select-none items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-gray-400"
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <Icon className="size-4 shrink-0 text-gray-300" />
+                            <span className="truncate">{label}</span>
+                          </span>
+                          <span className="shrink-0 rounded-full border border-gray-200 bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-500">
+                            Coming Soon
+                          </span>
+                        </div>
+                      );
+                    }
                     const active = activeSection === id;
                     return (
                       <Link

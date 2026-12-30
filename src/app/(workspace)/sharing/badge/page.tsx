@@ -1,7 +1,5 @@
-import { EventBadgeSection } from "@/features/sharing/components/EventBadgeSection";
-import { getSharingWorkspaceBundle } from "@/features/sharing/sharing.queries";
+import { redirect } from "next/navigation";
 
-export default async function SharingBadgePage() {
-  const bundle = await getSharingWorkspaceBundle();
-  return <EventBadgeSection bundle={bundle} />;
+export default function SharingBadgePage() {
+  redirect("/sharing/qr-code");
 }
