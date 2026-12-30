@@ -10,8 +10,6 @@ import {
 } from "react";
 import Link from "next/link";
 import {
-  Briefcase,
-  Building2,
   CheckCircle2,
   CloudOff,
   Contact,
@@ -528,19 +526,15 @@ export function PublicLeadCaptureModal({
           <form onSubmit={handleSubmit} className="mt-4 space-y-3.5" noValidate>
             {enabledFields.map((field) => {
               const Icon =
-                field.key === "company"
-                  ? Building2
-                  : field.key === "designation"
-                    ? Briefcase
-                    : field.type === "email"
-                      ? Mail
-                      : field.type === "phone"
-                        ? Phone
-                        : field.type === "url"
-                          ? Globe
-                          : field.type === "textarea"
-                            ? FileText
-                            : User;
+                field.type === "email"
+                  ? Mail
+                  : field.type === "phone"
+                    ? Phone
+                    : field.type === "url"
+                      ? Globe
+                      : field.type === "textarea"
+                        ? FileText
+                        : User;
 
               return (
                 <div key={field.id} className="space-y-1">

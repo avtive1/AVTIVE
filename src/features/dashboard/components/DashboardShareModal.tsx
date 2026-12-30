@@ -19,7 +19,6 @@ import {
 } from "@/features/leads/offline-idb";
 import { QrCodePreviewCanvas } from "@/features/sharing/components/QrCodePreviewCanvas";
 import { renderQrToDataUrl, triggerPngDownload } from "@/features/sharing/qr-renderer";
-import { resolveCanonicalPublicOrigin } from "@/lib/public-origin";
 import { useModalFocusTrap } from "@/lib/accessibility/use-modal-focus";
 
 type DashboardShareModalProps = {
@@ -58,7 +57,8 @@ export function DashboardShareModal({
   const canShare = profileCompletionPercent >= 100 && Boolean(publicSlug);
   const publicUrl = useMemo(() => {
     if (!publicSlug) return "";
-    const origin = resolveCanonicalPublicOrigin();
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "https://www.avtive.app";
     return `${origin}/p/${encodeURIComponent(publicSlug)}?src=qr`;
   }, [publicSlug]);
 
@@ -80,10 +80,8 @@ export function DashboardShareModal({
     let active = true;
     void (async () => {
       const existing = await readCachedQrRecord(publicSlug);
-      if (active && existing?.dataUrl && existing.profileUrl === publicUrl) {
+      if (active && existing?.dataUrl) {
         setCachedQrDataUrl(existing.dataUrl);
-      } else if (active) {
-        setCachedQrDataUrl(null);
       }
       try {
         const png = await renderQrToDataUrl({

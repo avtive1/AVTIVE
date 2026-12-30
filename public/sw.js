@@ -9,8 +9,8 @@
  * - Falls back to /offline.html honestly for uncached first-time offline visits.
  */
 
-const STATIC_CACHE = "avtive-static-v3";
-const PUBLIC_CARD_CACHE = "avtive-public-cards-v3";
+const STATIC_CACHE = "avtive-static-v2";
+const PUBLIC_CARD_CACHE = "avtive-public-cards-v2";
 
 const PRECACHE_URLS = [
   "/offline-lead.html",
@@ -41,10 +41,8 @@ const PROTECTED_PREFIXES = [
 ];
 
 function isProtectedPath(pathname) {
-  return PROTECTED_PREFIXES.some((prefix) =>
-    prefix.endsWith("/")
-      ? pathname.startsWith(prefix)
-      : pathname === prefix || pathname.startsWith(prefix + "/")
+  return PROTECTED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(prefix + "/") || pathname.startsWith(prefix)
   );
 }
 
@@ -131,7 +129,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response && response.ok && response.type === "basic" && !response.redirected) {
+          if (response && response.ok && response.type === "basic") {
             const copy = response.clone();
             caches.open(PUBLIC_CARD_CACHE).then((cache) => {
               // Cache both full URL (with ?src=qr) and base pathname so offline reopen hits cleanly

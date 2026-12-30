@@ -17,12 +17,6 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { lookupPublicCardBySlug } from "@/features/cards/cards.queries";
-import { DEFAULT_LEAD_CAPTURE_FIELDS } from "@/features/leads/leads.types";
-import { isProtectedWorkspacePath } from "@/lib/auth/session-timeout";
-import {
-  appendQrSourceParam,
-  resolveCanonicalPublicOrigin,
-} from "@/lib/public-origin";
 import { resolveRequestSiteUrl } from "@/lib/site-url";
 
 const ROOT = process.cwd();
@@ -114,59 +108,5 @@ describe("QR Code Sharing & Public Card 404 Root-Cause Fixes", () => {
     expect(sharingQueriesSrc).toContain("hasPersistedSlug");
     expect(sharingQueriesSrc).toContain("!profile.card.isPublic");
     expect(sharingQueriesSrc).toContain("lookupPublicCardBySlug(rawSlug)");
-  });
-
-  it("canonicalizes QR origins to https://www.avtive.app and keeps /p/* public without login redirects", () => {
-    expect(resolveCanonicalPublicOrigin("https://avtive-git-feature-123.vercel.app")).toBe(
-      "https://www.avtive.app"
-    );
-    expect(resolveCanonicalPublicOrigin("https://avtive-rho.vercel.app")).toBe(
-      "https://www.avtive.app"
-    );
-    expect(resolveCanonicalPublicOrigin("https://avtive.app")).toBe(
-      "https://www.avtive.app"
-    );
-    expect(resolveCanonicalPublicOrigin("http://localhost:3000")).toBe(
-      "http://localhost:3000"
-    );
-
-    expect(appendQrSourceParam("https://www.avtive.app/p/alex-rivera")).toBe(
-      "https://www.avtive.app/p/alex-rivera?src=qr"
-    );
-    expect(
-      appendQrSourceParam("https://www.avtive.app/p/alex-rivera?ref=event")
-    ).toBe("https://www.avtive.app/p/alex-rivera?ref=event&src=qr");
-    expect(
-      appendQrSourceParam("https://www.avtive.app/p/alex-rivera?src=nfc")
-    ).toBe("https://www.avtive.app/p/alex-rivera?src=nfc");
-
-    expect(isProtectedWorkspacePath("/p/alex-rivera")).toBe(false);
-    expect(isProtectedWorkspacePath("/p/profile-owner")).toBe(false);
-    expect(isProtectedWorkspacePath("/dashboard")).toBe(true);
-    expect(isProtectedWorkspacePath("/profile")).toBe(true);
-
-    const fieldKeys = DEFAULT_LEAD_CAPTURE_FIELDS.map((f) => f.key);
-    expect(fieldKeys).toEqual([
-      "full_name",
-      "email",
-      "phone",
-      "company",
-      "designation",
-    ]);
-
-    const swSrc = readSrc("public/sw.js");
-    expect(swSrc).toContain("!response.redirected");
-    expect(swSrc).toContain('pathname === prefix || pathname.startsWith(prefix + "/")');
-    expect(swSrc).toContain('caches.match("/offline-lead.html")');
-
-    const shareModalSrc = readSrc(
-      "src/features/dashboard/components/DashboardShareModal.tsx"
-    );
-    expect(shareModalSrc).toContain("resolveCanonicalPublicOrigin()");
-    expect(shareModalSrc).toContain("existing.profileUrl === publicUrl");
-
-    const vcardSrc = readSrc("src/features/dashboard/components/VCardWidget.tsx");
-    expect(vcardSrc).toContain("resolveCanonicalPublicOrigin()");
-    expect(vcardSrc).toContain("Boolean(publicSlug)");
   });
 });

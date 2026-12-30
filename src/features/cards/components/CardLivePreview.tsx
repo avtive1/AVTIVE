@@ -29,7 +29,6 @@ import {
   type CardSectionKey,
 } from "@/features/profile/visibility";
 import { QrCodePreviewCanvas } from "@/features/sharing/components/QrCodePreviewCanvas";
-import { appendQrSourceParam } from "@/lib/public-origin";
 import {
   generateVCardString,
   type CardPreviewData,
@@ -357,7 +356,7 @@ export function CardLivePreview({
                 {profileUrl ? (
                   <div className="col-span-4 flex items-center justify-center rounded-2xl border border-gray-100 bg-white p-2 shadow-2xs">
                     <QrCodePreviewCanvas
-                      value={appendQrSourceParam(profileUrl)}
+                      value={`${profileUrl}?src=qr`}
                       size={84}
                       color="#111827"
                       style="square"
@@ -1083,7 +1082,7 @@ export function CardLivePreview({
               {profileUrl ? (
                 <div className="flex flex-col items-center rounded-2xl border border-gray-100 bg-[#F9FAFB] p-3 sm:col-span-5">
                   <QrCodePreviewCanvas
-                    value={appendQrSourceParam(profileUrl)}
+                    value={`${profileUrl}?src=qr`}
                     size={120}
                     color="#111827"
                     style="rounded"

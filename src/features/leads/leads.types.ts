@@ -242,26 +242,6 @@ export const DEFAULT_LEAD_CAPTURE_FIELDS: LeadCaptureField[] = [
     required: false,
     order: 2,
   },
-  {
-    id: "company",
-    key: "company",
-    label: "Company",
-    type: "text",
-    placeholder: "Your company",
-    enabled: true,
-    required: false,
-    order: 3,
-  },
-  {
-    id: "designation",
-    key: "designation",
-    label: "Designation",
-    type: "text",
-    placeholder: "Your role or title",
-    enabled: true,
-    required: false,
-    order: 4,
-  },
 ];
 
 export function createDefaultLeadCaptureConfig(
