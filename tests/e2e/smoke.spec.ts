@@ -279,15 +279,21 @@ test.describe("Public, One-Account Auth & Workspace Invite Smoke Flows", () => {
     await expect(page).toHaveURL(/\/register/);
   });
 
-  test("standardized ISO 639-1 language selector is searchable across auth pages", async ({
+  test("V1 website language indicator displays English-only LTR across auth pages", async ({
     page,
   }) => {
     await page.goto("/login");
-    await page.getByRole("button", { name: /Select language/i }).click();
-    const search = page.getByRole("searchbox", { name: /Search languages/i });
-    await expect(search).toBeVisible();
-    await search.fill("Urdu");
-    await expect(page.getByRole("option", { name: /اردو|Urdu/i }).first()).toBeVisible();
+    const langIndicator = page.getByLabel(/Website language:\s*English/i);
+    await expect(langIndicator).toBeVisible();
+    await expect(langIndicator).toContainText("English");
+    await expect(
+      page.getByRole("button", { name: /Select language/i })
+    ).toHaveCount(0);
+    const docLang = await page.evaluate(() => ({
+      lang: document.documentElement.lang,
+      dir: document.documentElement.dir,
+    }));
+    expect(docLang).toEqual({ lang: "en", dir: "ltr" });
   });
 
   test("public workspace invite link renders gracefully without forcing immediate login redirect", async ({
