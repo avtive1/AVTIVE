@@ -2,7 +2,11 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { createWorker, OEM, type Worker } from "tesseract.js";
-import { extractImages, renderPageAsImage } from "unpdf";
+import {
+  extractImages,
+  getDocumentProxy,
+  renderPageAsImage,
+} from "unpdf";
 import { preprocessImageForOcr, rotateOcrBuffer } from "@/lib/ocr/preprocess-image";
 
 export const MAX_OCR_PAGES = 4;
@@ -123,61 +127,88 @@ type CollectedPageImage = {
 
 async function collectScanImagesFromPdf(
   pdfBuffer: Buffer,
-  pagesToScan: number
+  pagesToScan: number,
+  existingProxy?: Awaited<ReturnType<typeof getDocumentProxy>> | null
 ): Promise<CollectedPageImage[]> {
   const collected: CollectedPageImage[] = [];
+  let ownedProxy: Awaited<ReturnType<typeof getDocumentProxy>> | null = null;
+  let proxy = existingProxy ?? null;
 
-  for (let pageNumber = 1; pageNumber <= pagesToScan; pageNumber += 1) {
-    let pageHasImage = false;
+  if (!proxy) {
     try {
-      const rawImages = await extractImages(
-        new Uint8Array(pdfBuffer),
-        pageNumber,
-        { format: "png" }
-      );
-      const eligible = rawImages
-        .filter(
-          (img) =>
-            img.width >= OCR_MIN_IMAGE_WIDTH &&
-            img.height >= OCR_MIN_IMAGE_HEIGHT &&
-            img.data.byteLength > 0
-        )
-        .sort((a, b) => b.width * b.height - a.width * a.height)
-        .slice(0, MAX_IMAGES_PER_PAGE);
-
-      for (const img of eligible) {
-        collected.push({
-          pageNumber,
-          pngBuffer: Buffer.from(img.data),
-        });
-        pageHasImage = true;
-      }
+      proxy = await getDocumentProxy(new Uint8Array(pdfBuffer));
+      ownedProxy = proxy;
     } catch {
-      // Fall through to full-page rendering fallback below when available.
-    }
-
-    // Fallback: attempt rendering the PDF page when embedded raster extraction yields no images
-    // (e.g., vector-outlined text or unsupported image filters). Fails gracefully when no canvas
-    // backend is installed in the serverless runtime.
-    if (!pageHasImage) {
       try {
-        const rendered = await renderPageAsImage(
-          new Uint8Array(pdfBuffer),
+        proxy = await getDocumentProxy(new Uint8Array(pdfBuffer), {
+          useSystemFonts: true,
+          useWasm: false,
+          disableFontFace: true,
+          standardFontDataUrl: undefined,
+          cMapUrl: undefined,
+          wasmUrl: undefined,
+        });
+        ownedProxy = proxy;
+      } catch {
+        proxy = null;
+      }
+    }
+  }
+
+  try {
+    for (let pageNumber = 1; pageNumber <= pagesToScan; pageNumber += 1) {
+      let pageHasImage = false;
+      try {
+        const rawImages = await extractImages(
+          proxy ?? new Uint8Array(pdfBuffer),
           pageNumber,
-          {
-            scale: 2,
-            format: "png",
-          }
+          { format: "png" }
         );
-        if (rendered && rendered.byteLength > 0) {
+        const eligible = rawImages
+          .filter(
+            (img) =>
+              img.width >= OCR_MIN_IMAGE_WIDTH &&
+              img.height >= OCR_MIN_IMAGE_HEIGHT &&
+              img.data.byteLength > 0
+          )
+          .sort((a, b) => b.width * b.height - a.width * a.height)
+          .slice(0, MAX_IMAGES_PER_PAGE);
+
+        for (const img of eligible) {
           collected.push({
             pageNumber,
-            pngBuffer: Buffer.from(rendered),
+            pngBuffer: Buffer.from(img.data),
           });
+          pageHasImage = true;
         }
       } catch {
-        // Canvas rendering unavailable in this runtime; handled cleanly by caller.
+        // Fall through to full-page rendering fallback below when available.
       }
+
+      if (!pageHasImage) {
+        try {
+          const rendered = await renderPageAsImage(
+            proxy ?? new Uint8Array(pdfBuffer),
+            pageNumber,
+            {
+              scale: 2,
+              format: "png",
+            }
+          );
+          if (rendered && rendered.byteLength > 0) {
+            collected.push({
+              pageNumber,
+              pngBuffer: Buffer.from(rendered),
+            });
+          }
+        } catch {
+          // Canvas rendering unavailable in this runtime; handled cleanly by caller.
+        }
+      }
+    }
+  } finally {
+    if (ownedProxy) {
+      await ownedProxy.loadingTask.destroy().catch(() => {});
     }
   }
 
@@ -236,6 +267,7 @@ export async function extractOcrTextFromPdfImages(
   options?: {
     maxPages?: number;
     timeoutMs?: number;
+    pdfProxy?: Awaited<ReturnType<typeof getDocumentProxy>> | null;
   }
 ): Promise<PdfOcrResult> {
   const pagesToScan = Math.max(
@@ -267,7 +299,11 @@ export async function extractOcrTextFromPdfImages(
 
   let scanImages: CollectedPageImage[];
   try {
-    scanImages = await collectScanImagesFromPdf(pdfBuffer, pagesToScan);
+    scanImages = await collectScanImagesFromPdf(
+      pdfBuffer,
+      pagesToScan,
+      options?.pdfProxy
+    );
   } catch (error) {
     return {
       ok: false,

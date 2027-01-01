@@ -4,6 +4,7 @@ import {
   extractLinks,
   extractText,
   extractTextItems,
+  getDocumentProxy,
   type StructuredTextItem,
 } from "unpdf";
 export { parseLocationParts } from "@/lib/location/location-utils";
@@ -482,39 +483,41 @@ export async function extractResumeContentFromBuffer(
     }
   }
 
-  // PDF extraction via unpdf (layout-aware text items + fallback text + annotation links + local OCR)
+  // PDF extraction via unpdf (single document proxy + resilient fallback + layout-aware text + OCR)
+  let pdfProxy: Awaited<ReturnType<typeof getDocumentProxy>> | null = null;
   try {
-    const pageWindow = Array.from(
-      { length: MAX_RESUME_PAGES },
-      (_, idx) => idx + 1
-    );
-    let totalPages = 0;
-    let combined = "";
+    const isPasswordError = (err: unknown): boolean => {
+      const message = err instanceof Error ? err.message.toLowerCase() : "";
+      const name = err instanceof Error ? err.name.toLowerCase() : "";
+      return (
+        name.includes("password") ||
+        message.includes("password") ||
+        message.includes("encrypted")
+      );
+    };
 
-    // Prefer coordinate-aware extraction so two-column layouts and line breaks stay clean.
-    // Pass a fresh Uint8Array copy to each unpdf call because PDF.js may detach transferred buffers.
     try {
-      const structured = await extractTextItems(new Uint8Array(buffer), {
-        pages: pageWindow,
+      pdfProxy = await getDocumentProxy(new Uint8Array(buffer));
+    } catch (primaryOpenErr) {
+      if (isPasswordError(primaryOpenErr)) {
+        throw primaryOpenErr;
+      }
+      // Retry with serverless-safe defaults when pdfjs-dist font/CMap/WASM assets
+      // cannot be loaded in the deployment runtime (e.g., ENOENT or WASM init failure).
+      console.warn("[resume-parser] retrying PDF open with serverless fallback", {
+        errorName: primaryOpenErr instanceof Error ? primaryOpenErr.name : "UnknownError",
       });
-      totalPages = structured.totalPages;
-      const reconstructedPages = structured.items
-        .map((pageItems) => reconstructPageLinesFromTextItems(pageItems).join("\n"))
-        .filter(Boolean);
-      combined = reconstructedPages.join("\n").trim();
-    } catch {
-      // Fallback to standard unpdf extractText below
+      pdfProxy = await getDocumentProxy(new Uint8Array(buffer), {
+        useSystemFonts: true,
+        useWasm: false,
+        disableFontFace: true,
+        standardFontDataUrl: undefined,
+        cMapUrl: undefined,
+        wasmUrl: undefined,
+      });
     }
 
-    if (!combined || totalPages === 0) {
-      const fallback = await extractText(new Uint8Array(buffer), {
-        pages: pageWindow,
-        mergePages: false,
-      });
-      totalPages = fallback.totalPages;
-      combined = fallback.text.join("\n").trim();
-    }
-
+    const totalPages = pdfProxy.numPages ?? 0;
     if (totalPages === 0) {
       throw new ResumeParseError(
         "EMPTY_FILE",
@@ -523,6 +526,35 @@ export async function extractResumeContentFromBuffer(
     }
 
     const pagesProcessed = Math.min(totalPages, MAX_RESUME_PAGES);
+    const pageWindow = Array.from(
+      { length: pagesProcessed },
+      (_, idx) => idx + 1
+    );
+    let combined = "";
+
+    // Prefer coordinate-aware extraction so two-column layouts and line breaks stay clean.
+    try {
+      const structured = await extractTextItems(pdfProxy, {
+        pages: pageWindow,
+      });
+      const reconstructedPages = structured.items
+        .map((pageItems) => reconstructPageLinesFromTextItems(pageItems).join("\n"))
+        .filter(Boolean);
+      combined = reconstructedPages.join("\n").trim();
+    } catch (layoutErr) {
+      console.warn("[resume-parser] extractTextItems failed; falling back to extractText", {
+        errorName: layoutErr instanceof Error ? layoutErr.name : "UnknownError",
+      });
+    }
+
+    if (!combined) {
+      const fallback = await extractText(pdfProxy, {
+        pages: pageWindow,
+        mergePages: false,
+      });
+      combined = fallback.text.join("\n").trim();
+    }
+
     const warnings: string[] = [];
     if (totalPages > MAX_RESUME_PAGES) {
       warnings.push(
@@ -530,7 +562,7 @@ export async function extractResumeContentFromBuffer(
       );
     }
 
-    const annotationLinks = await extractLinks(new Uint8Array(buffer), {
+    const annotationLinks = await extractLinks(pdfProxy, {
       pages: pageWindow,
     })
       .then((res) =>
@@ -542,7 +574,9 @@ export async function extractResumeContentFromBuffer(
     const alnumCount = combined.replace(/[^a-zA-Z0-9]/g, "").length;
 
     if (totalPages >= 1 && quality.needsOcr) {
-      const ocrResult = await extractOcrTextFromPdfImages(buffer, pagesProcessed);
+      const ocrResult = await extractOcrTextFromPdfImages(buffer, pagesProcessed, {
+      pdfProxy,
+    });
 
       if (!ocrResult.ok) {
         // If native text exists and is usable (e.g. a genuine short text resume with no raster images),
@@ -643,10 +677,18 @@ export async function extractResumeContentFromBuffer(
       );
     }
 
+    console.error("[resume-parser] PDF parse failed", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+
     throw new ResumeParseError(
       "UNREADABLE_FILE",
       "Could not parse this PDF file. Try another PDF/DOCX file or enter your details manually."
     );
+  } finally {
+    if (pdfProxy) {
+      await pdfProxy.loadingTask.destroy().catch(() => {});
+    }
   }
 }
 

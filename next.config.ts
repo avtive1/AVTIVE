@@ -33,12 +33,16 @@ const nextConfig: NextConfig = {
       "libphonenumber-js",
     ],
   },
-  serverExternalPackages: ["unpdf", "mammoth", "tesseract.js"],
+  serverExternalPackages: ["unpdf", "pdfjs-dist", "mammoth", "tesseract.js"],
   outputFileTracingIncludes: {
     "/api/onboarding/resume": [
       "./node_modules/@tesseract.js-data/eng/**/*",
       "./node_modules/tesseract.js/**/*",
       "./node_modules/tesseract.js-core/**/*",
+      "./node_modules/pdfjs-dist/package.json",
+      "./node_modules/pdfjs-dist/cmaps/**/*",
+      "./node_modules/pdfjs-dist/standard_fonts/**/*",
+      "./node_modules/pdfjs-dist/wasm/**/*",
     ],
     "/api/dashboard/card-scan": [
       "./node_modules/@tesseract.js-data/eng/**/*",
