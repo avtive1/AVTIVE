@@ -12,6 +12,7 @@ export type OnboardingProfileState = {
   accountType: AccountType;
   title: string;
   organization: string;
+  location: string;
   about: string;
   contactEmail: string;
   countryCode: string;

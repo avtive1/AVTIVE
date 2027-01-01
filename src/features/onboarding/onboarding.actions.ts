@@ -8,6 +8,7 @@ import {
 import { isPublicSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/client";
 import { validateAndNormalizePhone } from "@/lib/validation/phone";
+import { parseLocationParts } from "@/lib/location/location-utils";
 import {
   linkedinUrlSchema,
   reviewedOnboardingSchema,
@@ -297,6 +298,8 @@ export async function saveReviewedOnboardingDetails(
       }
     }
 
+    const locationParts = parseLocationParts(data.location);
+
     const coreWrites: PromiseLike<{ error: { message?: string } | null }>[] = [
       supabase.from("profiles").upsert(
         {
@@ -305,6 +308,13 @@ export async function saveReviewedOnboardingDetails(
           title: data.title,
           organization: data.organization,
           ...(initialSlug ? { username_slug: initialSlug } : {}),
+          ...(locationParts.location
+            ? {
+                location: locationParts.location,
+                ...(locationParts.city ? { city: locationParts.city } : {}),
+                ...(locationParts.country ? { country: locationParts.country } : {}),
+              }
+            : {}),
           ...(data.about?.trim() ? { about: data.about.trim() } : {}),
           updated_at: now,
         },

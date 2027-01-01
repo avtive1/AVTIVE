@@ -20,7 +20,8 @@ export default async function OnboardingDetailsPage({
     <AddDetailsForm
       userId={state.userId}
       fullName={state.fullName}
-      initialEmail={state.contactEmail || state.email}
+      initialEmail={state.contactEmail}
+      initialLocation={state.location}
       accountType={state.accountType}
       teamPromptCompleted={Boolean(state.teamPromptCompleted)}
       initial={state.initial}

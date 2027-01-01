@@ -63,6 +63,7 @@ describe("Onboarding reviewed details save & draft isolation", () => {
       email: "alice@avtive.app",
       countryCode: "+1",
       phone: "415 555 0199",
+      location: "Islamabad, Pakistan",
       about: "Designing intuitive digital identity tools.",
       websiteUrl: "https://avtive.app",
       skills: [{ id: "s1", name: "Design Systems", featured: true }],
@@ -85,6 +86,14 @@ describe("Onboarding reviewed details save & draft isolation", () => {
     expect(tablesCalled).toContain("profile_expertise_skills");
     expect(tablesCalled).toContain("social_links");
 
+    expect(mockUpsert.mock.calls[0]?.[0]).toMatchObject({
+      name: "Alice Edited",
+      title: "Staff Designer",
+      organization: "Avtive Studio",
+      city: "Islamabad",
+      country: "Pakistan",
+      location: "Islamabad, Pakistan",
+    });
     expect(mockUpsert.mock.calls[0]?.[1]).toEqual({ onConflict: "id" });
     expect(mockUpsert.mock.calls[1]?.[1]).toEqual({ onConflict: "user_id" });
     expect(mockUpsert.mock.calls[2]?.[1]).toEqual({ onConflict: "user_id" });

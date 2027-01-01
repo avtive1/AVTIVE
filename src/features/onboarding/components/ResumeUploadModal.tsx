@@ -87,6 +87,7 @@ function summarizeMissingFields(
   if (!parsed.organization.trim()) missing.push("Organization");
   if (!parsed.email.trim()) missing.push("Email");
   if (!parsed.phone.trim()) missing.push("Phone");
+  if (!parsed.location?.trim()) missing.push("Location");
   if (!parsed.about.trim()) missing.push("About");
   if (parsed.skills.length === 0) missing.push("Skills");
   if (missing.length === 0 && Array.isArray(apiMissing)) {
@@ -624,7 +625,7 @@ export function ResumeUploadModal({
   const currentMissingCount = isSuccess
     ? summarizeMissingFields(buildReviewedData()).length
     : 0;
-  const totalTrackedFields = 7;
+  const totalTrackedFields = 8;
   const extractedCount = Math.max(0, totalTrackedFields - currentMissingCount);
 
   return (

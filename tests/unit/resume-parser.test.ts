@@ -2,13 +2,16 @@ import zlib from "node:zlib";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import {
+  assessNativePdfTextQuality,
   assessResumeDocument,
   extractResumeContentFromBuffer,
   extractTextFromResumeBuffer,
   NOT_A_RESUME_ERROR_MESSAGE,
+  parseLocationParts,
   parseResumeText,
   ResumeParseError,
 } from "@/features/onboarding/resume-parser";
+import { scoreOcrCandidate } from "@/features/onboarding/resume-ocr";
 
 function buildMinimalTextPdf(textLine: string): Buffer {
   const safeText = textLine.replace(/[()\\]/g, " ");
@@ -487,5 +490,237 @@ describe("Local resume parser & binary extractors", () => {
     );
     expect(randomAssessment.isResume).toBe(false);
     expect(randomAssessment.status).toBe("not_resume");
+  });
+
+  it("A–Q: extracts all 5 target fields accurately across PDF, DOCX, TXT, two-column PDF, formatting variants, OCR recovery, and edge cases", async () => {
+    const buildMultiLinePdf = (lines: string[]): Buffer => {
+      const ops = lines
+        .map(
+          (l, idx) =>
+            `BT /F1 11 Tf 50 ${760 - idx * 18} Td (${l.replace(/[()\\]/g, " ")}) Tj ET`
+        )
+        .join("\n");
+      const objects = [
+        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n",
+        `4 0 obj\n<< /Length ${Buffer.byteLength(ops)} >>\nstream\n${ops}\nendstream\nendobj\n`,
+        "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+      ];
+      let body = "%PDF-1.4\n";
+      const offsets = [0];
+      for (const obj of objects) {
+        offsets.push(Buffer.byteLength(body));
+        body += obj;
+      }
+      const xrefOffset = Buffer.byteLength(body);
+      let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+      for (let i = 1; i <= objects.length; i += 1) {
+        xref += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+      }
+      return Buffer.from(
+        `${body}${xref}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`,
+        "latin1"
+      );
+    };
+
+    const buildTwoColumnPdf = (): Buffer => {
+      const leftLines = [
+        "Sarah Ahmed",
+        "Senior UI/UX Designer",
+        "Islamabad, Pakistan",
+        "sarah.ahmed@gmail.com",
+        "+92 300 5551234",
+        "Skills",
+        "Figma, Wireframing, Prototyping",
+      ];
+      const rightLines = [
+        "Experience",
+        "Senior UI/UX Designer | ABC Technologies",
+        "2022 - Present",
+        "Designed scalable SaaS experiences.",
+        "Junior Designer | Old Studio",
+        "2019 - 2021",
+        "Education",
+        "B.S. Design, NUST",
+      ];
+      const ops = [
+        ...leftLines.map(
+          (l, idx) => `BT /F1 10 Tf 40 ${740 - idx * 20} Td (${l}) Tj ET`
+        ),
+        ...rightLines.map(
+          (l, idx) => `BT /F1 10 Tf 320 ${740 - idx * 20} Td (${l}) Tj ET`
+        ),
+      ].join("\n");
+      const objects = [
+        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n",
+        `4 0 obj\n<< /Length ${Buffer.byteLength(ops)} >>\nstream\n${ops}\nendstream\nendobj\n`,
+        "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+      ];
+      let body = "%PDF-1.4\n";
+      const offsets = [0];
+      for (const obj of objects) {
+        offsets.push(Buffer.byteLength(body));
+        body += obj;
+      }
+      const xrefOffset = Buffer.byteLength(body);
+      let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+      for (let i = 1; i <= objects.length; i += 1) {
+        xref += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+      }
+      return Buffer.from(
+        `${body}${xref}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`,
+        "latin1"
+      );
+    };
+
+    // A: Text-based PDF with all 5 labeled fields
+    const pdfA = buildMultiLinePdf([
+      "Name: Sarah Ahmed",
+      "Email: sarah.ahmed@gmail.com",
+      "Location: Islamabad, Pakistan",
+      "Designation: Senior UI/UX Designer",
+      "Company: ABC Technologies",
+      "Skills: Figma, User Research, Design Systems",
+    ]);
+    const extA = await extractResumeContentFromBuffer(pdfA, "PDF");
+    const resA = parseResumeText(extA.text).parsed;
+    expect(resA.fullName).toBe("Sarah Ahmed");
+    expect(resA.email).toBe("sarah.ahmed@gmail.com");
+    expect(resA.location).toBe("Islamabad, Pakistan");
+    expect(resA.jobTitle).toBe("Senior UI/UX Designer");
+    expect(resA.organization).toBe("ABC Technologies");
+
+    // C: DOCX with all 5 fields
+    const docxC = await buildMinimalDocxBuffer([
+      "Sarah Ahmed",
+      "Senior UI/UX Designer | ABC Technologies",
+      "Islamabad, Pakistan | sarah.ahmed@gmail.com",
+      "Skills",
+      "Figma, Prototyping",
+    ]);
+    const extC = await extractResumeContentFromBuffer(docxC, "DOCX");
+    const resC = parseResumeText(extC.text).parsed;
+    expect(resC.fullName).toBe("Sarah Ahmed");
+    expect(resC.email).toBe("sarah.ahmed@gmail.com");
+    expect(resC.location).toBe("Islamabad, Pakistan");
+    expect(resC.jobTitle).toBe("Senior UI/UX Designer");
+    expect(resC.organization).toBe("ABC Technologies");
+
+    // D: TXT with all 5 fields
+    const txtD = await extractResumeContentFromBuffer(
+      Buffer.from(
+        [
+          "Name: Sarah Ahmed",
+          "Email: sarah.ahmed@gmail.com",
+          "Location: Islamabad, Pakistan",
+          "Designation: Senior UI/UX Designer",
+          "Company: ABC Technologies",
+        ].join("\n"),
+        "utf8"
+      ),
+      "TXT"
+    );
+    const resD = parseResumeText(txtD.text).parsed;
+    expect(resD.fullName).toBe("Sarah Ahmed");
+    expect(resD.email).toBe("sarah.ahmed@gmail.com");
+    expect(resD.location).toBe("Islamabad, Pakistan");
+    expect(resD.jobTitle).toBe("Senior UI/UX Designer");
+    expect(resD.organization).toBe("ABC Technologies");
+
+    // E & F: Uppercase, lowercase, middle initial, hyphenated & apostrophe names
+    expect(parseResumeText("SARAH AHMED\nUI/UX Designer").parsed.fullName).toBe("Sarah Ahmed");
+    expect(parseResumeText("sarah ahmed\nProduct Designer").parsed.fullName).toBe("Sarah Ahmed");
+    expect(parseResumeText("Anne-Marie O'Brien\nProduct Manager").parsed.fullName).toBe("Anne-Marie O'Brien");
+    expect(parseResumeText("Sarah A. Ahmed\nData Analyst").parsed.fullName).toBe("Sarah A. Ahmed");
+    expect(parseResumeText("Candidate Name: Tariq Mahmood\nQA Engineer").parsed.fullName).toBe("Tariq Mahmood");
+    expect(parseResumeText("University of Oxford\nB.S. Computer Science").parsed.fullName).toBe("");
+
+    // G: Email in alternate header position + OCR spacing/punctuation recovery
+    expect(
+      parseResumeText("London, United Kingdom\nsarah.ahmed @ gmail . com\nSarah Ahmed").parsed.email
+    ).toBe("sarah.ahmed@gmail.com");
+    expect(
+      parseResumeText("Sarah Ahmed\nContact: sarah.ahmed(at)gmail.com").parsed.email
+    ).toBe("sarah.ahmed@gmail.com");
+    expect(
+      parseResumeText("Sarah Ahmed\navatar.png\nresume.pdf").parsed.email
+    ).toBe("");
+
+    // H: Location formats without explicit label (and never treats location as Job Title / Org!)
+    for (const [line, expectedCity, expectedCountry] of [
+      ["Islamabad, Pakistan", "Islamabad", "Pakistan"],
+      ["Based in Islamabad, Pakistan", "Islamabad", "Pakistan"],
+      ["Lahore, Punjab, Pakistan", "Lahore, Punjab", "Pakistan"],
+      ["Dubai, UAE", "Dubai", "UAE"],
+      ["London, United Kingdom", "London", "United Kingdom"],
+    ] as const) {
+      const parsedLoc = parseResumeText(`Sarah Ahmed\n${line}\nUI/UX Designer`).parsed;
+      expect(parsedLoc.location).toContain(expectedCity);
+      expect(parsedLoc.jobTitle).toBe("UI/UX Designer");
+      expect(parsedLoc.organization).toBe("");
+      const parts = parseLocationParts(parsedLoc.location);
+      expect(parts.city).toBe(expectedCity);
+      expect(parts.country).toBe(expectedCountry);
+    }
+
+    // I & J: Headline designation and pipe-separated Role | Company
+    const resIJ = parseResumeText(
+      [
+        "Hamza Malik",
+        "Senior Software Engineer | ABC Technologies",
+        "hamza@abctech.io",
+        "Dubai, UAE",
+      ].join("\n")
+    ).parsed;
+    expect(resIJ.fullName).toBe("Hamza Malik");
+    expect(resIJ.jobTitle).toBe("Senior Software Engineer");
+    expect(resIJ.organization).toBe("ABC Technologies");
+    expect(resIJ.location).toBe("Dubai, UAE");
+
+    // K: Multiple experiences -> selects MOST RECENT job title & company (2-line format)
+    const resK = parseResumeText(
+      [
+        "Zainab Raza",
+        "zainab@example.com",
+        "Lahore, Pakistan",
+        "Experience",
+        "MERN Stack Developer",
+        "NextGen Digital",
+        "2023 - Present",
+        "Built SaaS apps.",
+        "Junior Developer",
+        "Legacy Soft",
+        "2020 - 2022",
+      ].join("\n")
+    ).parsed;
+    expect(resK.jobTitle).toBe("MERN Stack Developer");
+    expect(resK.organization).toBe("NextGen Digital");
+
+    // M: Two-column PDF layout reconstructed cleanly
+    const twoCol = await extractResumeContentFromBuffer(buildTwoColumnPdf(), "PDF");
+    const resM = parseResumeText(twoCol.text).parsed;
+    expect(resM.fullName).toBe("Sarah Ahmed");
+    expect(resM.email).toBe("sarah.ahmed@gmail.com");
+    expect(resM.location).toBe("Islamabad, Pakistan");
+    expect(resM.jobTitle).toBe("Senior UI/UX Designer");
+    expect(resM.organization).toBe("ABC Technologies");
+
+    // N: Corrupted / watermark-only native PDF text detection + OCR candidate scoring
+    expect(assessNativePdfTextQuality("Scanned with CamScanner").needsOcr).toBe(true);
+    expect(assessNativePdfTextQuality("(cid:12) (cid:45) (cid:89) text here").needsOcr).toBe(true);
+    expect(assessNativePdfTextQuality("\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD broken").needsOcr).toBe(true);
+    expect(
+      scoreOcrCandidate("Sarah Ahmed Senior UI/UX Designer Experience Skills sarah@gmail.com", 70)
+    ).toBeGreaterThan(scoreOcrCandidate("### @@@ ???", 70));
+
+    // O: Missing email & location stay empty (never fabricated)
+    const resO = parseResumeText(
+      ["Bilal Khan", "Product Designer", "Studio One", "Experience", "Designed web apps."].join("\n")
+    ).parsed;
+    expect(resO.email).toBe("");
+    expect(resO.location).toBeUndefined();
   });
 });

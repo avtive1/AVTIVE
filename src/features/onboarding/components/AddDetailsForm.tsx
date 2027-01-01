@@ -45,6 +45,7 @@ type AddDetailsFormProps = {
   avatarUrl?: string | null;
   initialTitle?: string;
   initialOrganization?: string;
+  initialLocation?: string;
   initialAbout?: string;
   initialCountryCode?: string;
   initialPhone?: string;
@@ -111,6 +112,9 @@ type ReviewedSectionProps = {
   reviewedPhone: string;
   setReviewedPhone: (v: string) => void;
   phoneError?: string;
+  reviewedLocation: string;
+  setReviewedLocation: (v: string) => void;
+  locationError?: string;
   reviewedWebsite: string;
   setReviewedWebsite: (v: string) => void;
   reviewedAbout: string;
@@ -141,6 +145,9 @@ function ReviewedSectionPanel({
   reviewedPhone,
   setReviewedPhone,
   phoneError,
+  reviewedLocation,
+  setReviewedLocation,
+  locationError,
   reviewedWebsite,
   setReviewedWebsite,
   reviewedAbout,
@@ -229,9 +236,26 @@ function ReviewedSectionPanel({
             >
               Full Name
             </Label>
-            <span className="text-[11px] text-gray-400">
-              {reviewedFullName.length}/100
-            </span>
+            <div className="flex items-center gap-1.5">
+              {draft.parsed.fullName ? (
+                reviewedFullName.trim() !== draft.parsed.fullName.trim() ? (
+                  <Badge variant="primary" size="sm" className="text-[10px]">
+                    Edited
+                  </Badge>
+                ) : (
+                  <Badge variant="success" size="sm" className="text-[10px]">
+                    Extracted
+                  </Badge>
+                )
+              ) : !reviewedFullName.trim() ? (
+                <Badge variant="warning" size="sm" className="text-[10px]">
+                  Missing
+                </Badge>
+              ) : null}
+              <span className="text-[11px] text-gray-400">
+                {reviewedFullName.length}/100
+              </span>
+            </div>
           </div>
           <Input
             id="reviewed-full-name"
@@ -244,12 +268,29 @@ function ReviewedSectionPanel({
         </div>
 
         <div className="space-y-1">
-          <Label
-            htmlFor="reviewed-email"
-            className="text-xs font-medium text-gray-700"
-          >
-            Contact Email
-          </Label>
+          <div className="flex items-center justify-between">
+            <Label
+              htmlFor="reviewed-email"
+              className="text-xs font-medium text-gray-700"
+            >
+              Contact Email
+            </Label>
+            {draft.parsed.email ? (
+              reviewedEmail.trim() !== draft.parsed.email.trim() ? (
+                <Badge variant="primary" size="sm" className="text-[10px]">
+                  Edited
+                </Badge>
+              ) : (
+                <Badge variant="success" size="sm" className="text-[10px]">
+                  Extracted
+                </Badge>
+              )
+            ) : !reviewedEmail.trim() ? (
+              <Badge variant="warning" size="sm" className="text-[10px]">
+                Missing
+              </Badge>
+            ) : null}
+          </div>
           <Input
             id="reviewed-email"
             type="email"
@@ -283,6 +324,46 @@ function ReviewedSectionPanel({
         </div>
 
         <div className="space-y-1">
+          <div className="flex items-center justify-between">
+            <Label
+              htmlFor="reviewed-location"
+              className="text-xs font-medium text-gray-700"
+            >
+              Location
+            </Label>
+            {draft.parsed.location ? (
+              reviewedLocation.trim() !== draft.parsed.location.trim() ? (
+                <Badge variant="primary" size="sm" className="text-[10px]">
+                  Edited
+                </Badge>
+              ) : (
+                <Badge variant="success" size="sm" className="text-[10px]">
+                  Extracted
+                </Badge>
+              )
+            ) : !reviewedLocation.trim() ? (
+              <Badge variant="warning" size="sm" className="text-[10px]">
+                Missing
+              </Badge>
+            ) : null}
+          </div>
+          <Input
+            id="reviewed-location"
+            maxLength={120}
+            value={reviewedLocation}
+            onChange={(e) => setReviewedLocation(e.target.value)}
+            placeholder="City, Country"
+            aria-invalid={Boolean(locationError)}
+            className="h-10 rounded-lg border-gray-200 bg-white text-sm"
+          />
+          {locationError ? (
+            <p role="alert" className="text-xs font-medium text-red-600">
+              {locationError}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="space-y-1 sm:col-span-2">
           <Label
             htmlFor="reviewed-website"
             className="text-xs font-medium text-gray-700"
@@ -503,6 +584,7 @@ export function AddDetailsForm({
   avatarUrl,
   initialTitle = "",
   initialOrganization = "",
+  initialLocation = "",
   initialAbout = "",
   initialCountryCode = "+1",
   initialPhone = "",
@@ -575,6 +657,12 @@ export function AddDetailsForm({
     (typeof edited?.phone === "string" ? edited.phone : "") ||
       draft?.parsed.phone ||
       initialPhone ||
+      ""
+  );
+  const [reviewedLocation, setReviewedLocation] = useState(
+    (typeof edited?.location === "string" ? edited.location : "") ||
+      draft?.parsed.location ||
+      initialLocation ||
       ""
   );
   const [reviewedWebsite, setReviewedWebsite] = useState(
@@ -651,6 +739,12 @@ export function AddDetailsForm({
         draft.parsed.phone ||
         initialPhone
     );
+    setReviewedLocation(
+      (typeof e?.location === "string" ? e.location : "") ||
+        draft.parsed.location ||
+        initialLocation ||
+        ""
+    );
     setReviewedWebsite(
       (typeof e?.websiteUrl === "string" ? e.websiteUrl : "") ||
         draft.parsed.websiteUrl ||
@@ -689,10 +783,7 @@ export function AddDetailsForm({
         phone: reviewedPhone,
         websiteUrl: reviewedWebsite,
         about: reviewedAbout,
-        location:
-          (typeof draft?.edited?.location === "string"
-            ? draft.edited.location
-            : draft?.parsed.location) ?? "",
+        location: reviewedLocation,
         skills: reviewedSkills,
         services: reviewedServices,
         socialLinks: reviewedSocialLinks,
@@ -719,6 +810,7 @@ export function AddDetailsForm({
         effectiveTitle.trim() ||
         effectiveOrganization.trim() ||
         reviewedPhone.trim() ||
+        reviewedLocation.trim() ||
         reviewedAbout.trim() ||
         reviewedSkills.length > 0
       ) {
@@ -748,6 +840,7 @@ export function AddDetailsForm({
     reviewedEmail,
     reviewedCountryCode,
     reviewedPhone,
+    reviewedLocation,
     reviewedWebsite,
     reviewedAbout,
     reviewedSkills,
@@ -770,6 +863,7 @@ export function AddDetailsForm({
     setReviewedEmail(initialEmail);
     setReviewedCountryCode(initialCountryCode);
     setReviewedPhone(initialPhone);
+    setReviewedLocation(initialLocation);
     setReviewedWebsite(initialWebsite);
     setReviewedAbout(initialAbout);
     setReviewedSkills(initialSkills);
@@ -807,6 +901,7 @@ export function AddDetailsForm({
       email: reviewedEmail,
       countryCode: reviewedCountryCode,
       phone: reviewedPhone,
+      location: reviewedLocation,
       about: reviewedAbout,
       websiteUrl: reviewedWebsite,
       ...(reviewedSkills.length > 0 ? { skills: reviewedSkills.slice(0, 20) } : {}),
@@ -1043,6 +1138,9 @@ export function AddDetailsForm({
               reviewedPhone={reviewedPhone}
               setReviewedPhone={setReviewedPhone}
               phoneError={fieldErrors.phone}
+              reviewedLocation={reviewedLocation}
+              setReviewedLocation={setReviewedLocation}
+              locationError={fieldErrors.location}
               reviewedWebsite={reviewedWebsite}
               setReviewedWebsite={setReviewedWebsite}
               reviewedAbout={reviewedAbout}
@@ -1118,6 +1216,22 @@ export function AddDetailsForm({
                       setReviewedPhone(phone);
                     }}
                     error={fieldErrors.phone}
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <Label
+                    htmlFor="manual-location"
+                    className="text-xs text-gray-700"
+                  >
+                    Location
+                  </Label>
+                  <Input
+                    id="manual-location"
+                    maxLength={120}
+                    value={reviewedLocation}
+                    onChange={(e) => setReviewedLocation(e.target.value)}
+                    placeholder="City, Country"
+                    className="h-10 bg-white text-sm"
                   />
                 </div>
                 <div className="space-y-1 sm:col-span-2">

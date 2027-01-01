@@ -32,3 +32,42 @@ export function splitLegacyLocation(
   }
   return { city: raw, country: "" };
 }
+
+/**
+ * Splits a parsed location string (e.g. "Islamabad, Pakistan" or "Lahore, Punjab, Pakistan")
+ * into existing `profiles.city`, `profiles.country`, and `profiles.location` values without
+ * inventing missing segments. Safe for both client and server bundles.
+ */
+export function parseLocationParts(rawLocation?: string | null): {
+  city: string;
+  country: string;
+  location: string;
+} {
+  const cleaned = (rawLocation ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(
+      /^(?:location|current\s+location|based\s+in|located\s+in|residence|city)\s*[:\-–]?\s+/i,
+      ""
+    )
+    .replace(/[.;]+$/g, "")
+    .trim();
+  if (!cleaned) {
+    return { city: "", country: "", location: "" };
+  }
+
+  const parts = cleaned
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length >= 3) {
+    const country = parts[parts.length - 1];
+    const city = parts.slice(0, -1).join(", ");
+    return { city, country, location: `${city}, ${country}` };
+  }
+  if (parts.length === 2) {
+    const [first, second] = parts;
+    return { city: first, country: second, location: `${first}, ${second}` };
+  }
+  return { city: cleaned, country: "", location: cleaned };
+}

@@ -412,6 +412,11 @@ export const reviewedOnboardingSchema = workDetailsSchema
       .optional(),
     countryCode: z.string().trim().max(8).optional(),
     phone: z.string().trim().max(30).optional(),
+    location: z
+      .string()
+      .trim()
+      .max(120, "Location must be 120 characters or fewer.")
+      .optional(),
     about: z
       .string()
       .trim()

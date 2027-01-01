@@ -257,6 +257,7 @@ export async function POST(request: NextRequest) {
   if (!parsed.organization.trim()) missingFields.push("Organization");
   if (!parsed.email.trim()) missingFields.push("Email");
   if (!parsed.phone.trim()) missingFields.push("Phone");
+  if (!parsed.location?.trim()) missingFields.push("Location");
   if (!parsed.about.trim()) missingFields.push("About");
   if (parsed.skills.length === 0) missingFields.push("Skills");
 

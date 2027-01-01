@@ -1,14 +1,15 @@
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { createWorker, OEM, type Worker } from "tesseract.js";
-import { extractImages } from "unpdf";
-import { preprocessImageForOcr } from "@/lib/ocr/preprocess-image";
+import { extractImages, renderPageAsImage } from "unpdf";
+import { preprocessImageForOcr, rotateOcrBuffer } from "@/lib/ocr/preprocess-image";
 
-export const MAX_OCR_PAGES = 3;
+export const MAX_OCR_PAGES = 4;
 export const MAX_IMAGES_PER_PAGE = 4;
 export const OCR_MIN_IMAGE_WIDTH = 120;
 export const OCR_MIN_IMAGE_HEIGHT = 40;
-export const OCR_TIMEOUT_MS = 25_000;
+export const OCR_TIMEOUT_MS = 35_000;
 
 export type PdfOcrResult =
   | {
@@ -16,6 +17,7 @@ export type PdfOcrResult =
       text: string;
       pagesProcessed: number;
       imagesProcessed: number;
+      averageConfidence: number;
     }
   | {
       ok: false;
@@ -49,19 +51,44 @@ function findExistingFile(candidates: string[]): string | null {
 
 /**
  * Resolves packaged local Tesseract worker and English traineddata paths so
- * scanned PDF OCR runs strictly in-house without fetching from external CDNs.
+ * scanned PDF OCR runs strictly in-house without fetching from external CDNs
+ * across local dev, tests, and serverless production builds.
  */
 export function resolveLocalOcrAssets(): ResolvedOcrAssets | null {
   const cwd = process.cwd();
-  const langPath = findExistingDir(
-    [
-      path.join(cwd, "node_modules", "@tesseract.js-data", "eng", "4.0.0"),
-      path.join(cwd, "..", "node_modules", "@tesseract.js-data", "eng", "4.0.0"),
-    ],
-    "eng.traineddata.gz"
-  );
+  let resolvedLangPkg: string | null = null;
+  let resolvedWorkerFile: string | null = null;
+  let resolvedTesseractPkg: string | null = null;
 
-  const workerPath = findExistingFile([
+  try {
+    const req = createRequire(import.meta.url);
+    try {
+      resolvedLangPkg = req.resolve("@tesseract.js-data/eng/package.json");
+    } catch {
+      resolvedLangPkg = null;
+    }
+    try {
+      resolvedWorkerFile = req.resolve("tesseract.js/src/worker-script/node/index.js");
+    } catch {
+      resolvedWorkerFile = null;
+    }
+    try {
+      resolvedTesseractPkg = req.resolve("tesseract.js/package.json");
+    } catch {
+      resolvedTesseractPkg = null;
+    }
+  } catch {
+    // Ignore createRequire fallback failures
+  }
+
+  const langCandidates = [
+    path.join(cwd, "node_modules", "@tesseract.js-data", "eng", "4.0.0"),
+    path.join(cwd, "..", "node_modules", "@tesseract.js-data", "eng", "4.0.0"),
+    path.join(cwd, ".next", "server", "node_modules", "@tesseract.js-data", "eng", "4.0.0"),
+    ...(resolvedLangPkg ? [path.join(path.dirname(resolvedLangPkg), "4.0.0")] : []),
+  ];
+
+  const workerCandidates = [
     path.join(cwd, "node_modules", "tesseract.js", "src", "worker-script", "node", "index.js"),
     path.join(
       cwd,
@@ -73,7 +100,14 @@ export function resolveLocalOcrAssets(): ResolvedOcrAssets | null {
       "node",
       "index.js"
     ),
-  ]);
+    ...(resolvedWorkerFile ? [resolvedWorkerFile] : []),
+    ...(resolvedTesseractPkg
+      ? [path.join(path.dirname(resolvedTesseractPkg), "src", "worker-script", "node", "index.js")]
+      : []),
+  ];
+
+  const langPath = findExistingDir(langCandidates, "eng.traineddata.gz");
+  const workerPath = findExistingFile(workerCandidates);
 
   if (!langPath || !workerPath) {
     return null;
@@ -94,36 +128,107 @@ async function collectScanImagesFromPdf(
   const collected: CollectedPageImage[] = [];
 
   for (let pageNumber = 1; pageNumber <= pagesToScan; pageNumber += 1) {
-    const rawImages = await extractImages(
-      new Uint8Array(pdfBuffer),
-      pageNumber,
-      { format: "png" }
-    );
-
-    const eligible = rawImages
-      .filter(
-        (img) =>
-          img.width >= OCR_MIN_IMAGE_WIDTH &&
-          img.height >= OCR_MIN_IMAGE_HEIGHT &&
-          img.data.byteLength > 0
-      )
-      .sort((a, b) => b.width * b.height - a.width * a.height)
-      .slice(0, MAX_IMAGES_PER_PAGE);
-
-    for (const img of eligible) {
-      collected.push({
+    let pageHasImage = false;
+    try {
+      const rawImages = await extractImages(
+        new Uint8Array(pdfBuffer),
         pageNumber,
-        pngBuffer: Buffer.from(img.data),
-      });
+        { format: "png" }
+      );
+      const eligible = rawImages
+        .filter(
+          (img) =>
+            img.width >= OCR_MIN_IMAGE_WIDTH &&
+            img.height >= OCR_MIN_IMAGE_HEIGHT &&
+            img.data.byteLength > 0
+        )
+        .sort((a, b) => b.width * b.height - a.width * a.height)
+        .slice(0, MAX_IMAGES_PER_PAGE);
+
+      for (const img of eligible) {
+        collected.push({
+          pageNumber,
+          pngBuffer: Buffer.from(img.data),
+        });
+        pageHasImage = true;
+      }
+    } catch {
+      // Fall through to full-page rendering fallback below when available.
+    }
+
+    // Fallback: attempt rendering the PDF page when embedded raster extraction yields no images
+    // (e.g., vector-outlined text or unsupported image filters). Fails gracefully when no canvas
+    // backend is installed in the serverless runtime.
+    if (!pageHasImage) {
+      try {
+        const rendered = await renderPageAsImage(
+          new Uint8Array(pdfBuffer),
+          pageNumber,
+          {
+            scale: 2,
+            format: "png",
+          }
+        );
+        if (rendered && rendered.byteLength > 0) {
+          collected.push({
+            pageNumber,
+            pngBuffer: Buffer.from(rendered),
+          });
+        }
+      } catch {
+        // Canvas rendering unavailable in this runtime; handled cleanly by caller.
+      }
     }
   }
 
   return collected;
 }
 
+const OCR_RESUME_KEYWORDS =
+  /\b(?:experience|education|skills|summary|profile|objective|projects|email|phone|contact|developer|engineer|designer|manager|analyst|director|consultant|technologies|university|location|designation|company|organization)\b/gi;
+
+/**
+ * Scores an OCR candidate using both Tesseract confidence and actual text quality
+ * so low-confidence garbage does not beat a cleaner preprocessed/rotated pass.
+ */
+export function scoreOcrCandidate(text: string, confidence: number): number {
+  const cleaned = text.trim();
+  if (!cleaned) return -1;
+
+  const nonWs = cleaned.replace(/\s+/g, "");
+  if (nonWs.length === 0) return -1;
+
+  const alnum = cleaned.replace(/[^a-zA-Z0-9]/g, "");
+  const alnumRatio = alnum.length / nonWs.length;
+  const words = cleaned.split(/\s+/).filter((w) => /[a-zA-Z]{2,}/.test(w));
+  const keywordHits = new Set(
+    (cleaned.match(OCR_RESUME_KEYWORDS) ?? []).map((k) => k.toLowerCase())
+  ).size;
+  const hasEmail = /[A-Za-z0-9._%+-]+\s*[@(]\s*[A-Za-z0-9.-]+\s*[.,]\s*[A-Za-z]{2,}/.test(
+    cleaned
+  );
+
+  const lengthBonus = Math.min(20, alnum.length / 20);
+  const wordBonus = Math.min(18, words.length * 0.6);
+  const keywordBonus = Math.min(20, keywordHits * 4);
+  const emailBonus = hasEmail ? 8 : 0;
+  const qualityPenalty = alnumRatio < 0.55 ? (0.55 - alnumRatio) * 60 : 0;
+
+  return (
+    confidence * 0.8 +
+    lengthBonus +
+    wordBonus +
+    keywordBonus +
+    emailBonus -
+    qualityPenalty
+  );
+}
+
 /**
  * Extracts text locally from scanned/image-based PDFs via unpdf raster PNG extraction
- * and self-hosted tesseract.js English OCR within strict page and timeout bounds.
+ * (with optional page-render fallback) and self-hosted tesseract.js English OCR within
+ * strict page and timeout bounds. Compares preprocessed, thresholded, inverted, and
+ * rotated variants using confidence + text-quality scoring.
  */
 export async function extractOcrTextFromPdfImages(
   pdfBuffer: Buffer,
@@ -138,6 +243,7 @@ export async function extractOcrTextFromPdfImages(
     Math.min(totalPages, options?.maxPages ?? MAX_OCR_PAGES)
   );
   const timeoutMs = options?.timeoutMs ?? OCR_TIMEOUT_MS;
+  const deadline = Date.now() + timeoutMs;
 
   if (pagesToScan === 0) {
     return {
@@ -188,7 +294,25 @@ export async function extractOcrTextFromPdfImages(
   let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
   let timedOut = false;
 
-  const runWorkerRecognition = async (): Promise<string[]> => {
+  const recognizeCandidate = async (
+    activeWorker: Worker,
+    img: Buffer
+  ): Promise<{ text: string; confidence: number; score: number }> => {
+    const result = await activeWorker.recognize(img);
+    const text = (result?.data?.text ?? "").trim();
+    const confidence =
+      typeof result?.data?.confidence === "number" ? result.data.confidence : 0;
+    return {
+      text,
+      confidence,
+      score: scoreOcrCandidate(text, confidence),
+    };
+  };
+
+  const runWorkerRecognition = async (): Promise<{
+    pageTexts: string[];
+    confidences: number[];
+  }> => {
     const createdWorker = await createWorker("eng", OEM.LSTM_ONLY, {
       langPath: assets.langPath,
       workerPath: assets.workerPath,
@@ -199,7 +323,7 @@ export async function extractOcrTextFromPdfImages(
 
     if (timedOut) {
       await createdWorker.terminate().catch(() => {});
-      return [];
+      return { pageTexts: [], confidences: [] };
     }
     worker = createdWorker;
 
@@ -209,35 +333,65 @@ export async function extractOcrTextFromPdfImages(
     });
 
     const pageTexts: string[] = [];
+    const confidences: number[] = [];
+
     for (const item of scanImages) {
-      if (timedOut) break;
+      if (timedOut || Date.now() >= deadline - 1500) break;
       const prepared = await preprocessImageForOcr(item.pngBuffer);
-      const result = await worker.recognize(prepared.primary);
-      let recognized = (result?.data?.text ?? "").trim();
-      const confidence =
-        typeof result?.data?.confidence === "number" ? result.data.confidence : 0;
-      if (
-        !timedOut &&
-        prepared.thresholded &&
-        (confidence < 55 || recognized.replace(/\s+/g, "").length < 25)
-      ) {
-        const retry = await worker.recognize(prepared.thresholded);
-        const retryText = (retry?.data?.text ?? "").trim();
-        const retryConfidence =
-          typeof retry?.data?.confidence === "number" ? retry.data.confidence : 0;
-        if (
-          retryText.replace(/\s+/g, "").length > 0 &&
-          (recognized.length === 0 || retryConfidence > confidence + 5)
-        ) {
-          recognized = retryText;
+      let best = await recognizeCandidate(worker, prepared.primary);
+
+      const hasBudgetForRetry = () => !timedOut && Date.now() < deadline - 4000;
+      const needsRetry =
+        best.confidence < 68 ||
+        best.text.replace(/[^a-zA-Z0-9]/g, "").length < 30;
+
+      if (needsRetry && prepared.thresholded && hasBudgetForRetry()) {
+        const retry = await recognizeCandidate(worker, prepared.thresholded);
+        if (retry.score > best.score) {
+          best = retry;
         }
       }
-      if (recognized) {
-        pageTexts.push(recognized);
+
+      if (
+        (best.confidence < 62 ||
+          best.text.replace(/[^a-zA-Z0-9]/g, "").length < 25) &&
+        prepared.inverted &&
+        hasBudgetForRetry()
+      ) {
+        const invertedRetry = await recognizeCandidate(worker, prepared.inverted);
+        if (invertedRetry.score > best.score) {
+          best = invertedRetry;
+        }
+      }
+
+      // Rotation fallback only for severely degraded / sideways scans without EXIF metadata
+      const alphaWordCount = best.text
+        .split(/\s+/)
+        .filter((w) => /[a-zA-Z]{3,}/.test(w)).length;
+      if (
+        best.confidence < 42 &&
+        alphaWordCount < 4 &&
+        hasBudgetForRetry()
+      ) {
+        for (const angle of [90, 270, 180] as const) {
+          if (!hasBudgetForRetry()) break;
+          const rotatedBuf = await rotateOcrBuffer(prepared.primary, angle);
+          if (!rotatedBuf) continue;
+          const rotResult = await recognizeCandidate(worker, rotatedBuf);
+          if (rotResult.score > best.score + 4) {
+            best = rotResult;
+            if (best.confidence >= 65) break;
+          }
+        }
+      }
+
+      if (best.text) {
+        pageTexts.push(best.text);
+        confidences.push(best.confidence);
       }
     }
 
-    return pageTexts;
+    return { pageTexts, confidences };
   };
 
   try {
@@ -249,19 +403,26 @@ export async function extractOcrTextFromPdfImages(
     });
 
     const recognitionPromise = runWorkerRecognition();
-    // Prevent unhandled rejection if worker terminates while recognize() is still in flight
     recognitionPromise.catch(() => {});
 
-    const recognizedSegments = await Promise.race([
+    const { pageTexts, confidences } = await Promise.race([
       recognitionPromise,
       timeoutPromise,
     ]);
 
+    const averageConfidence =
+      confidences.length > 0
+        ? Math.round(
+            confidences.reduce((sum, val) => sum + val, 0) / confidences.length
+          )
+        : 0;
+
     return {
       ok: true,
-      text: recognizedSegments.join("\n").trim(),
+      text: pageTexts.join("\n").trim(),
       pagesProcessed: pagesToScan,
       imagesProcessed: scanImages.length,
+      averageConfidence,
     };
   } catch (error) {
     if (error instanceof Error && error.message === "OCR_TIMEOUT") {
@@ -270,7 +431,7 @@ export async function extractOcrTextFromPdfImages(
         reason: "OCR_TIMEOUT",
         pagesProcessed: pagesToScan,
         errorMessage:
-          "OCR took too long while reading this scanned PDF. Please upload a clearer 1–3 page scan, a text-based PDF/DOCX, or enter your details manually.",
+          "OCR took too long while reading this scanned PDF. Please upload a clearer 1–4 page scan, a text-based PDF/DOCX, or enter your details manually.",
       };
     }
 

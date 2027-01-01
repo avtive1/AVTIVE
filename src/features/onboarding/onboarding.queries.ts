@@ -1,6 +1,7 @@
 import { requireAuthenticatedUser } from "@/features/auth/auth.queries";
 import { normalizeVCardTheme } from "@/features/cards/cards.types";
 import { isPublicSupabaseConfigured } from "@/lib/env";
+import { formatCityCountry } from "@/lib/location/location-utils";
 import { createClient } from "@/lib/supabase/server";
 import type {
   ExtractedPortfolioLink,
@@ -101,6 +102,9 @@ function parseDraftRow(
     organization: typeof pf.organization === "string" ? pf.organization : "",
     about: typeof pf.about === "string" ? pf.about : "",
     websiteUrl: typeof pf.websiteUrl === "string" ? pf.websiteUrl : "",
+    ...(typeof pf.location === "string" && pf.location.trim()
+      ? { location: pf.location.trim() }
+      : {}),
     skills: parseSkillsArray(pf.skills),
     services: parseStringArray(pf.services),
     socialLinks: Array.isArray(pf.socialLinks)
@@ -167,8 +171,11 @@ export async function getOnboardingState(): Promise<OnboardingProfileState> {
   let profileTitle = typeof meta.title === "string" ? meta.title : "";
   let organization =
     typeof meta.organization === "string" ? meta.organization : "";
+  let location = "";
   let about = "";
-  let contactEmail = email;
+  // Keep contact email strictly separate from the authenticated login email
+  // so resume review never displays or saves user.email as an extracted field.
+  let contactEmail = "";
   let countryCode = "+1";
   let phone = "";
   let websiteUrl = "";
@@ -197,7 +204,7 @@ export async function getOnboardingState(): Promise<OnboardingProfileState> {
       ] = await Promise.all([
         supabase
           .from("profiles")
-          .select("name, title, organization, about, avatar_url")
+          .select("name, title, organization, city, country, location, about, avatar_url")
           .eq("id", user.id)
           .maybeSingle(),
         supabase
@@ -242,6 +249,11 @@ export async function getOnboardingState(): Promise<OnboardingProfileState> {
         if (profileResult.data.organization?.trim()) {
           organization = profileResult.data.organization.trim();
         }
+        location = formatCityCountry(
+          profileResult.data.city,
+          profileResult.data.country,
+          profileResult.data.location
+        );
         if (profileResult.data.about?.trim()) {
           about = profileResult.data.about.trim();
         }
@@ -317,6 +329,7 @@ export async function getOnboardingState(): Promise<OnboardingProfileState> {
     accountType,
     title: profileTitle,
     organization,
+    location,
     about,
     contactEmail,
     countryCode,

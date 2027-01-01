@@ -121,7 +121,9 @@ describe("POST /api/onboarding/resume", () => {
         jobTitle: string;
         organization: string;
         email: string;
+        location?: string;
       };
+      missingFields?: string[];
     };
 
     expect(data.ok).toBe(true);
@@ -132,6 +134,7 @@ describe("POST /api/onboarding/resume", () => {
     expect(data.parsed.jobTitle).toBe("Product Director");
     expect(data.parsed.organization).toBe("Horizon Tech");
     expect(data.parsed.email).toBe("alice@horizontech.io");
+    expect(data.missingFields).toContain("Location");
   });
 
   it(
