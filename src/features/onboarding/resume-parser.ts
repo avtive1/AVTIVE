@@ -343,9 +343,16 @@ function reconstructPageLinesFromTextItems(items: StructuredTextItem[]): string[
 
 /**
  * Evaluates whether natively extracted PDF text is sufficient or whether OCR fallback
- * should run (catches empty scans, scanner watermarks, CID/glyph corruption, and partial text).
+ * should run (catches empty scans, scanner watermarks, CID/glyph corruption, partial
+ * text layers, and hybrid PDFs with incomplete core resume fields).
  */
-export function assessNativePdfTextQuality(rawText: string): {
+export function assessNativePdfTextQuality(
+  rawText: string,
+  options?: {
+    parsed?: ParsedResumeData;
+    hasEmbeddedImages?: boolean;
+  }
+): {
   needsOcr: boolean;
   reason: string | null;
 } {
@@ -385,18 +392,116 @@ export function assessNativePdfTextQuality(rawText: string): {
   }
 
   // Sparse text that lacks both contact info and any resume section marker is likely
-  // a scanned PDF carrying only a tiny header/footer text layer.
+  // a scanned PDF carrying only a tiny header/footer text layer. Skip unnecessary OCR
+  // when we positively know the PDF has zero embedded raster images.
   const hasEmail = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(
     withoutWatermarks
   );
   const hasSection = RESUME_SECTION_DETECTORS.some((d) =>
     d.pattern.test(withoutWatermarks)
   );
-  if (alnum.length < 80 && !hasEmail && !hasSection) {
+  if (
+    alnum.length < 80 &&
+    !hasEmail &&
+    !hasSection &&
+    options?.hasEmbeddedImages !== false
+  ) {
     return { needsOcr: true, reason: "sparse_unstructured_text" };
   }
 
+  // Field-level completeness check catches hybrid PDFs where native text has a valid
+  // heading/email or >25 chars but the actual role, company, location, or body are scanned.
+  if (options?.parsed) {
+    const p = options.parsed;
+    const coreCount = [
+      p.fullName,
+      p.email,
+      p.phone,
+      p.location ?? "",
+      p.jobTitle,
+      p.organization,
+    ].filter((v) => v.trim().length > 0).length;
+
+    const missingRoleAndOrg = !p.jobTitle.trim() && !p.organization.trim();
+
+    if (options.hasEmbeddedImages && coreCount < 4) {
+      return { needsOcr: true, reason: "hybrid_incomplete_fields" };
+    }
+
+    if (
+      options.hasEmbeddedImages !== false &&
+      coreCount < 3 &&
+      alnum.length < 220
+    ) {
+      return { needsOcr: true, reason: "incomplete_core_fields" };
+    }
+
+    if (options.hasEmbeddedImages && missingRoleAndOrg && p.skills.length === 0) {
+      return { needsOcr: true, reason: "hybrid_missing_body" };
+    }
+  }
+
   return { needsOcr: false, reason: null };
+}
+
+function countCoreFields(parsed: ParsedResumeData): number {
+  return [
+    parsed.fullName,
+    parsed.email,
+    parsed.phone,
+    parsed.location ?? "",
+    parsed.jobTitle,
+    parsed.organization,
+  ].filter((v) => v.trim().length > 0).length;
+}
+
+function scoreParsedResumeCandidate(
+  text: string,
+  parsed: ParsedResumeData,
+  method: ResumeExtractionMethod
+): number {
+  const coreFields = countCoreFields(parsed);
+  const assessment = assessResumeDocument(text, parsed, method);
+  const richBonus =
+    (parsed.skills.length > 0 ? 3 : 0) +
+    (parsed.about.trim() ? 2 : 0) +
+    (parsed.services.length > 0 ? 1 : 0) +
+    (parsed.socialLinks.length > 0 ? 1 : 0);
+  const coreWeights =
+    (parsed.fullName.trim() ? 10 : 0) +
+    (parsed.email.trim() ? 12 : 0) +
+    ((parsed.location ?? "").trim() ? 10 : 0) +
+    (parsed.jobTitle.trim() ? 10 : 0) +
+    (parsed.organization.trim() ? 10 : 0) +
+    (parsed.phone.trim() ? 6 : 0);
+  const validityBonus = assessment.isResume ? 20 : 0;
+  return validityBonus + coreWeights + coreFields * 4 + richBonus + Math.min(8, assessment.score);
+}
+
+/**
+ * Fast non-decoding check for embedded raster image XObjects in the first few pages
+ * so hybrid PDFs (vector text + scanned images) trigger field-level OCR reliably.
+ */
+async function detectEmbeddedImagesInPdf(
+  pdfProxy: Awaited<ReturnType<typeof getDocumentProxy>>,
+  maxPagesToInspect: number
+): Promise<boolean> {
+  const pages = Math.max(0, Math.min(pdfProxy.numPages ?? 0, maxPagesToInspect));
+  if (pages === 0) return false;
+  // Standard PDF.js OPS codes for image painting: paintImageXObject=85, paintInlineImageXObject=86, paintImageMaskXObject=83
+  const IMAGE_OPS = new Set([83, 85, 86, 87, 88]);
+  for (let p = 1; p <= pages; p += 1) {
+    try {
+      const page = await pdfProxy.getPage(p);
+      const opList = await page.getOperatorList();
+      if (opList?.fnArray?.some((op: number) => IMAGE_OPS.has(op))) {
+        return true;
+      }
+    } catch {
+      // Non-fatal: continue without image hint
+    }
+  }
+  return false;
 }
 
 function mergeTextWithoutDuplicates(primaryText: string, secondaryText: string): string {
@@ -496,10 +601,17 @@ export async function extractResumeContentFromBuffer(
       );
     };
 
+    const isInvalidPdfError = (err: unknown): boolean => {
+      const name = err instanceof Error ? err.name.toLowerCase() : "";
+      return name.includes("invalidpdf");
+    };
+
+    const startedAt = Date.now();
+
     try {
       pdfProxy = await getDocumentProxy(new Uint8Array(buffer));
     } catch (primaryOpenErr) {
-      if (isPasswordError(primaryOpenErr)) {
+      if (isPasswordError(primaryOpenErr) || isInvalidPdfError(primaryOpenErr)) {
         throw primaryOpenErr;
       }
       // Retry with serverless-safe defaults when pdfjs-dist font/CMap/WASM assets
@@ -570,18 +682,42 @@ export async function extractResumeContentFromBuffer(
       )
       .catch(() => [] as string[]);
 
-    const quality = assessNativePdfTextQuality(combined);
+    const nativeParsedResult = parseResumeText(combined, { annotationLinks });
+    const hasEmbeddedImages = await detectEmbeddedImagesInPdf(
+      pdfProxy,
+      Math.min(pagesProcessed, 3)
+    );
+    const quality = assessNativePdfTextQuality(combined, {
+      parsed: nativeParsedResult.parsed,
+      hasEmbeddedImages,
+    });
     const alnumCount = combined.replace(/[^a-zA-Z0-9]/g, "").length;
+    const softFallbackAllowed =
+      alnumCount >= 25 &&
+      (quality.reason === "sparse_unstructured_text" ||
+        quality.reason === "incomplete_core_fields" ||
+        quality.reason === "hybrid_incomplete_fields" ||
+        quality.reason === "hybrid_missing_body");
 
     if (totalPages >= 1 && quality.needsOcr) {
       const ocrResult = await extractOcrTextFromPdfImages(buffer, pagesProcessed, {
-      pdfProxy,
-    });
+        pdfProxy,
+      });
 
       if (!ocrResult.ok) {
-        // If native text exists and is usable (e.g. a genuine short text resume with no raster images),
-        // only fail when native text is genuinely too sparse/corrupted.
-        if (alnumCount >= 25 && quality.reason === "sparse_unstructured_text") {
+        if (softFallbackAllowed) {
+          console.info("[resume-parser] extraction complete", {
+            stage: "native_soft_fallback",
+            method: "text",
+            ocrReason: quality.reason,
+            totalPages,
+            pagesProcessed,
+            nativeCharCount: combined.length,
+            ocrCharCount: 0,
+            hasEmbeddedImages,
+            extractedFieldCount: nativeParsedResult.extractedFieldCount,
+            durationMs: Date.now() - startedAt,
+          });
           return {
             text: combined,
             method: "text",
@@ -600,7 +736,7 @@ export async function extractResumeContentFromBuffer(
 
       const ocrAlnumCount = ocrResult.text.replace(/[^a-zA-Z0-9]/g, "").length;
       if (ocrAlnumCount < 20) {
-        if (alnumCount >= 25 && quality.reason === "sparse_unstructured_text") {
+        if (softFallbackAllowed) {
           return {
             text: combined,
             method: "text",
@@ -610,20 +746,86 @@ export async function extractResumeContentFromBuffer(
             warnings,
           };
         }
+        // Blank text-only PDFs (no embedded raster images) produce empty OCR text;
+        // surface SCANNED_PDF so callers know the PDF contained no readable content.
+        if (ocrResult.embeddedImageCount === 0) {
+          throw new ResumeParseError(
+            "SCANNED_PDF",
+            "This PDF appears blank or does not contain readable text. Please upload a valid PDF/DOCX resume or enter your details manually."
+          );
+        }
         throw new ResumeParseError(
           "OCR_FAILED",
           "Local OCR could not extract readable text from the scanned PDF images. Please upload a clearer scan, a text-based PDF/DOCX, or enter your details manually."
         );
       }
 
-      // Merge useful native text (if clean/partial) with OCR text without duplicate lines
-      const mergedText =
+      const canMergeNative =
         alnumCount >= 25 &&
         quality.reason !== "cid_encoding_corruption" &&
         quality.reason !== "replacement_glyphs" &&
-        quality.reason !== "symbol_corruption"
-          ? mergeTextWithoutDuplicates(combined, ocrResult.text)
-          : ocrResult.text;
+        quality.reason !== "symbol_corruption" &&
+        quality.reason !== "fragmented_text";
+
+      const mergedText = canMergeNative
+        ? mergeTextWithoutDuplicates(combined, ocrResult.text)
+        : ocrResult.text;
+
+      // Compare parsed quality across native-only, OCR-only, and merged text so
+      // hybrid PDFs recover maximum accurate fields without corrupting clean native text.
+      const ocrParsedResult = parseResumeText(ocrResult.text, { annotationLinks });
+      const mergedParsedResult = canMergeNative
+        ? parseResumeText(mergedText, { annotationLinks })
+        : ocrParsedResult;
+
+      const nativeScore = softFallbackAllowed
+        ? scoreParsedResumeCandidate(combined, nativeParsedResult.parsed, "text")
+        : -1;
+      const ocrScore = scoreParsedResumeCandidate(
+        ocrResult.text,
+        ocrParsedResult.parsed,
+        "ocr"
+      );
+      const mergedScore = scoreParsedResumeCandidate(
+        mergedText,
+        mergedParsedResult.parsed,
+        "ocr"
+      );
+
+      if (
+        softFallbackAllowed &&
+        nativeScore > ocrScore &&
+        nativeScore > mergedScore
+      ) {
+        console.info("[resume-parser] extraction complete", {
+          stage: "native_preferred_over_ocr",
+          method: "text",
+          ocrReason: quality.reason,
+          totalPages,
+          pagesProcessed,
+          nativeCharCount: combined.length,
+          ocrCharCount: ocrResult.text.length,
+          ocrConfidence: ocrResult.averageConfidence,
+          embeddedImageCount: ocrResult.embeddedImageCount,
+          renderedPagesCount: ocrResult.renderedPagesCount,
+          renderedDimensions: ocrResult.diagnostics.renderedDimensions,
+          extractedFieldCount: nativeParsedResult.extractedFieldCount,
+          durationMs: Date.now() - startedAt,
+        });
+        return {
+          text: combined,
+          method: "text",
+          pagesProcessed,
+          totalPages,
+          links: annotationLinks,
+          warnings,
+        };
+      }
+
+      const bestText =
+        mergedScore >= ocrScore ? mergedText : ocrResult.text;
+      const bestParsed =
+        mergedScore >= ocrScore ? mergedParsedResult : ocrParsedResult;
 
       if (totalPages > ocrResult.pagesProcessed && totalPages <= MAX_RESUME_PAGES) {
         warnings.push(
@@ -635,8 +837,25 @@ export async function extractResumeContentFromBuffer(
         `Scanned PDF detected: extracted text locally using on-device OCR across ${ocrResult.pagesProcessed} page${ocrResult.pagesProcessed === 1 ? "" : "s"}. Review all fields before saving.`
       );
 
+      console.info("[resume-parser] extraction complete", {
+        stage: "ocr_selected",
+        method: "ocr",
+        ocrReason: quality.reason,
+        selectedSource: mergedScore >= ocrScore ? "merged" : "ocr_only",
+        totalPages,
+        pagesProcessed: ocrResult.pagesProcessed,
+        nativeCharCount: combined.length,
+        ocrCharCount: ocrResult.text.length,
+        ocrConfidence: ocrResult.averageConfidence,
+        embeddedImageCount: ocrResult.embeddedImageCount,
+        renderedPagesCount: ocrResult.renderedPagesCount,
+        renderedDimensions: ocrResult.diagnostics.renderedDimensions,
+        extractedFieldCount: bestParsed.extractedFieldCount,
+        durationMs: Date.now() - startedAt,
+      });
+
       return {
-        text: mergedText,
+        text: bestText,
         method: "ocr",
         pagesProcessed: ocrResult.pagesProcessed,
         totalPages,
@@ -651,6 +870,18 @@ export async function extractResumeContentFromBuffer(
         "No readable text could be extracted from this PDF."
       );
     }
+
+    console.info("[resume-parser] extraction complete", {
+      stage: "native_text",
+      method: "text",
+      totalPages,
+      pagesProcessed,
+      nativeCharCount: combined.length,
+      ocrCharCount: 0,
+      hasEmbeddedImages,
+      extractedFieldCount: nativeParsedResult.extractedFieldCount,
+      durationMs: Date.now() - startedAt,
+    });
 
     return {
       text: combined,
@@ -704,7 +935,11 @@ export async function extractTextFromResumeBuffer(
 }
 
 function cleanLine(value: string): string {
-  return value.replace(/\s+/g, " ").trim();
+  return value
+    .replace(/\b(?:Ul|U1|U\||U)\s*\/\s*UX\b/g, "UI/UX")
+    .replace(/\bUI\s*\/\s*(?:Ul|U1|U\|)\b/g, "UI/UX")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 const INVALID_EMAIL_EXTENSIONS = new Set([
@@ -1240,12 +1475,15 @@ function groupLinesBySection(lines: string[]): SectionBuckets {
     }
 
     const inlineSectionMatch = line.match(
-      /^(skills|technical skills|core competencies|competencies|key skills|services|offerings|summary|about|about me|professional summary)\s*[:\-]\s*(.+)$/i
+      /^(skills|technical skills|core competencies|competencies|key skills|services|offerings|summary|about|about me|professional summary|education|academic background|certifications|experience)\s*[:\-]\s*(.+)$/i
     );
     if (inlineSectionMatch) {
       const label = inlineSectionMatch[1].toLowerCase();
       if (/skills|competencies/.test(label)) current = "skills";
       else if (/services|offerings/.test(label)) current = "services";
+      else if (/education|academic/.test(label)) current = "education";
+      else if (/certifications/.test(label)) current = "other";
+      else if (/experience/.test(label)) current = "experience";
       else current = "about";
       if (!sections[current]) sections[current] = [];
       sections[current].push(inlineSectionMatch[2]);
@@ -1578,7 +1816,7 @@ export function parseResumeText(
             organization = nextClean;
           }
         }
-        break;
+        if (jobTitle && organization) break;
       }
     }
   }

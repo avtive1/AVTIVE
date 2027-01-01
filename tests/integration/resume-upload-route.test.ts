@@ -19,6 +19,10 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { POST } from "@/app/api/onboarding/resume/route";
+import {
+  buildHybridPdf,
+  buildScannedSingleImagePdf,
+} from "../helpers/pdf-fixtures";
 
 function uploadRequestWithFile(file: File | null) {
   const formData = new FormData();
@@ -242,19 +246,65 @@ describe("POST /api/onboarding/resume", () => {
         return Buffer.concat(parts);
       };
 
-      const scanFile = new File([new Uint8Array(buildScanPdf(false))], "scan.pdf", {
-        type: "application/pdf",
-      });
+      const scanFile = new File(
+        [new Uint8Array(buildScannedSingleImagePdf())],
+        "scan.pdf",
+        {
+          type: "application/pdf",
+        }
+      );
       const okRes = await POST(uploadRequestWithFile(scanFile));
       expect(okRes.status).toBe(200);
       const okJson = (await okRes.json()) as {
         ok: boolean;
         extractionMethod?: string;
+        parsed: {
+          fullName: string;
+          email: string;
+          location?: string;
+          jobTitle: string;
+          organization: string;
+        };
+        missingFields: string[];
         warnings: string[];
       };
       expect(okJson.ok).toBe(true);
       expect(okJson.extractionMethod).toBe("ocr");
       expect(okJson.warnings.some((w) => w.includes("OCR"))).toBe(true);
+      expect(okJson.parsed.fullName).toBe("Sarah Ahmed");
+      expect(okJson.parsed.email).toBe("sarah.ahmed@gmail.com");
+      expect(okJson.parsed.location).toBe("Islamabad, Pakistan");
+      expect(okJson.parsed.jobTitle).toBe("Senior UI/UX Designer");
+      expect(okJson.parsed.organization).toBe("ABC Technologies");
+      expect(okJson.missingFields).toContain("Phone");
+
+      const hybridFile = new File(
+        [new Uint8Array(buildHybridPdf())],
+        "hybrid-resume.pdf",
+        {
+          type: "application/pdf",
+        }
+      );
+      const hybridRes = await POST(uploadRequestWithFile(hybridFile));
+      expect(hybridRes.status).toBe(200);
+      const hybridJson = (await hybridRes.json()) as {
+        ok: boolean;
+        extractionMethod?: string;
+        parsed: {
+          fullName: string;
+          email: string;
+          location?: string;
+          jobTitle: string;
+          organization: string;
+        };
+      };
+      expect(hybridJson.ok).toBe(true);
+      expect(hybridJson.extractionMethod).toBe("ocr");
+      expect(hybridJson.parsed.fullName).toBe("Sarah Ahmed");
+      expect(hybridJson.parsed.email).toBe("sarah.ahmed@gmail.com");
+      expect(hybridJson.parsed.location).toBe("Islamabad, Pakistan");
+      expect(hybridJson.parsed.jobTitle).toBe("Senior UI/UX Designer");
+      expect(hybridJson.parsed.organization).toBe("ABC Technologies");
 
       const blankScanFile = new File([new Uint8Array(buildScanPdf(true))], "blank-scan.pdf", {
         type: "application/pdf",

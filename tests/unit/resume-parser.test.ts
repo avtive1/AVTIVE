@@ -11,7 +11,21 @@ import {
   parseResumeText,
   ResumeParseError,
 } from "@/features/onboarding/resume-parser";
-import { scoreOcrCandidate } from "@/features/onboarding/resume-ocr";
+import {
+  runOcrAssetSelfCheck,
+  scoreOcrCandidate,
+} from "@/features/onboarding/resume-ocr";
+import {
+  buildCorruptedLayerScannedPdf,
+  buildHybridPdf,
+  buildLowResScannedPdf,
+  buildMultiImageScannedPdf,
+  buildMultiPageScannedPdf,
+  buildNormalTextPdf,
+  buildRotatedScannedPdf,
+  buildScannedSingleImagePdf,
+  buildTwoColumnScannedPdf,
+} from "../helpers/pdf-fixtures";
 
 function buildMinimalTextPdf(textLine: string): Buffer {
   const safeText = textLine.replace(/[()\\]/g, " ");
@@ -723,4 +737,107 @@ describe("Local resume parser & binary extractors", () => {
     expect(resO.email).toBe("");
     expect(resO.location).toBeUndefined();
   });
+
+  it(
+    "OCR self-check initializes local Tesseract worker with zero CDN fetches",
+    { timeout: 25_000 },
+    async () => {
+      const check = await runOcrAssetSelfCheck({ initWorker: true });
+      expect(check).toMatchObject({
+        ok: true,
+        assetsResolved: true,
+        hasLangData: true,
+        hasWorkerScript: true,
+        hasCoreWasm: true,
+        workerInitialized: true,
+      });
+    }
+  );
+
+  it(
+    "A–I: extracts real resume fields across scanned, hybrid, multi-image, two-column, low-res, rotated, corrupted, normal text, and multi-page PDFs",
+    { timeout: 120_000 },
+    async () => {
+      const expectSarahFields = (parsed: ReturnType<typeof parseResumeText>["parsed"]) => {
+        expect(parsed.fullName).toBe("Sarah Ahmed");
+        expect(parsed.email).toBe("sarah.ahmed@gmail.com");
+        expect(parsed.location).toBe("Islamabad, Pakistan");
+        expect(parsed.jobTitle).toBe("Senior UI/UX Designer");
+        expect(parsed.organization).toBe("ABC Technologies");
+      };
+
+      // A. Fully scanned single-image PDF
+      const extA = await extractResumeContentFromBuffer(buildScannedSingleImagePdf(), "PDF");
+      expect(extA.method).toBe("ocr");
+      expectSarahFields(parseResumeText(extA.text).parsed);
+
+      // B. Hybrid PDF (vector header + embedded logo + scanned body)
+      const extB = await extractResumeContentFromBuffer(buildHybridPdf(), "PDF");
+      expect(extB.method).toBe("ocr");
+      expectSarahFields(parseResumeText(extB.text).parsed);
+
+      // C. Multi-embedded-image PDF (logo + badge + scanned body)
+      const extC = await extractResumeContentFromBuffer(buildMultiImageScannedPdf(), "PDF");
+      expect(extC.method).toBe("ocr");
+      expectSarahFields(parseResumeText(extC.text).parsed);
+
+      // D. Two-column scanned resume PDF
+      const extD = await extractResumeContentFromBuffer(buildTwoColumnScannedPdf(), "PDF");
+      expect(extD.method).toBe("ocr");
+      expectSarahFields(parseResumeText(extD.text).parsed);
+
+      // E. Low-resolution scanned resume PDF
+      const extE = await extractResumeContentFromBuffer(buildLowResScannedPdf(), "PDF");
+      expect(extE.method).toBe("ocr");
+      expectSarahFields(parseResumeText(extE.text).parsed);
+
+      // F. Rotated 90° scanned PDF
+      const extF = await extractResumeContentFromBuffer(buildRotatedScannedPdf(), "PDF");
+      expect(extF.method).toBe("ocr");
+      expectSarahFields(parseResumeText(extF.text).parsed);
+
+      // G. Partial/corrupted native text layer PDF
+      const extG = await extractResumeContentFromBuffer(buildCorruptedLayerScannedPdf(), "PDF");
+      expect(extG.method).toBe("ocr");
+      expectSarahFields(parseResumeText(extG.text).parsed);
+
+      // H. Normal text-based PDF (must NOT run unnecessary OCR)
+      const extH = await extractResumeContentFromBuffer(buildNormalTextPdf(), "PDF");
+      expect(extH.method).toBe("text");
+      expectSarahFields(parseResumeText(extH.text).parsed);
+
+      // I. Multi-page scanned resume PDF
+      const extI = await extractResumeContentFromBuffer(buildMultiPageScannedPdf(), "PDF");
+      expect(extI.method).toBe("ocr");
+      expect(extI.pagesProcessed).toBe(2);
+      const resI = parseResumeText(extI.text).parsed;
+      expectSarahFields(resI);
+      expect(resI.skills.map((s) => s.name.toLowerCase())).toEqual([
+        "figma",
+        "wireframing",
+        "prototyping",
+      ]);
+
+      // Field-level native quality check detects incomplete hybrid text layers
+      expect(
+        assessNativePdfTextQuality("Sarah Ahmed\nsarah.ahmed@gmail.com\nExperience\nSkills", {
+          parsed: parseResumeText("Sarah Ahmed\nsarah.ahmed@gmail.com\nExperience\nSkills").parsed,
+          hasEmbeddedImages: true,
+        }).needsOcr
+      ).toBe(true);
+      // Preserves legitimate short text resume with complete core fields
+      const shortClean = [
+        "Sarah Ahmed",
+        "Senior UI/UX Designer | ABC Technologies",
+        "sarah.ahmed@gmail.com",
+        "Islamabad, Pakistan",
+      ].join("\n");
+      expect(
+        assessNativePdfTextQuality(shortClean, {
+          parsed: parseResumeText(shortClean).parsed,
+          hasEmbeddedImages: false,
+        }).needsOcr
+      ).toBe(false);
+    }
+  );
 });

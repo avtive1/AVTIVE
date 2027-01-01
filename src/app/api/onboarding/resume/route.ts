@@ -163,6 +163,7 @@ export async function POST(request: NextRequest) {
   };
 
   // Parse before uploading so unreadable/failed scans never leave orphaned objects in Storage.
+  const startedAt = Date.now();
   let extraction: Awaited<ReturnType<typeof extractResumeContentFromBuffer>>;
   let parsed: ReturnType<typeof parseResumeText>["parsed"];
   let extractedFieldCount: number;
@@ -198,6 +199,12 @@ export async function POST(request: NextRequest) {
     parseWarnings = parsedResult.warnings;
   } catch (error) {
     if (error instanceof ResumeParseError) {
+      console.warn("[onboarding/resume] parse rejected", {
+        stage: "parse",
+        fileType: docType,
+        code: error.code,
+        durationMs: Date.now() - startedAt,
+      });
       return NextResponse.json(
         {
           ok: false,
@@ -209,6 +216,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    console.error("[onboarding/resume] unexpected parse error", {
+      stage: "parse",
+      fileType: docType,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      durationMs: Date.now() - startedAt,
+    });
     return NextResponse.json(
       {
         ok: false,
@@ -289,6 +302,18 @@ export async function POST(request: NextRequest) {
   } catch {
     // Graceful fallback if Migration #17 has not yet been applied
   }
+
+  console.info("[onboarding/resume] parsed successfully", {
+    stage: "complete",
+    fileType: docType,
+    method: extraction.method,
+    pagesProcessed: extraction.pagesProcessed,
+    totalPages: extraction.totalPages,
+    extractedFieldCount,
+    missingFieldsCount: missingFields.length,
+    storageUploaded: storageStatus.uploaded,
+    durationMs: Date.now() - startedAt,
+  });
 
   return NextResponse.json(
     {
