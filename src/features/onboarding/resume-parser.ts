@@ -936,8 +936,8 @@ export async function extractTextFromResumeBuffer(
 
 function cleanLine(value: string): string {
   return value
-    .replace(/\b(?:U[Il1|]?)\s*(?:\/|\|)\s*(?:J?UX|IUX|Ul|U1|U\|)\b/g, "UI/UX")
-    .replace(/\bU[Il1|][JI1|]UX\b/g, "UI/UX")
+    .replace(/\bU[Il1|J\/]{1,3}UX\b/g, "UI/UX")
+    .replace(/\bU[Il1|]?\s*\/\s*(?:J?UX|IUX|Ul|U1|U\|)\b/g, "UI/UX")
     .replace(/\s+/g, " ")
     .trim();
 }
